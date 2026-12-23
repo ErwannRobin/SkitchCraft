@@ -34,7 +34,7 @@ export function fingerprint() {
 
 /** The key of a video's pictures: what changes every frame, but not which scenes it has. */
 export const pictureKey = (o, quality, print = fingerprint()) =>
-  hash([print, o.lang, o.format, o.res, o.fps, o.theme, o.platform, !!o.keys, quality]);
+  hash([print, o.lang, o.format, o.res, o.fps, o.theme, o.platform, !!o.keys, !!o.zoom, quality]);
 
 /** A key per scene of a timeline: the scene itself (its steps and times) and every scene before it. */
 export function sceneKeys(plan, picture) {

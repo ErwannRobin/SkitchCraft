@@ -1,6 +1,6 @@
 // The studio's "App demo" video: the real app, used by a pointer, recorded frame by frame on the server
 // (app-demo/pipeline.mjs). It cannot be drawn live like the promo, so the player plays a quick draft of the current
-// setup (720p, 24 fps), recorded again when a setting that changes the picture or the sound changes.
+// setup (DRAFT in app-demo/pipeline.mjs), recorded again when a setting that changes the picture or the sound changes.
 
 import { CONTAINER_NOTES, estimateSize, formatSize } from '/plan.js';
 
@@ -13,7 +13,7 @@ const EXPORT_ONLY = ['res', 'fps', 'quality', 'container'];
 export function start({ cfg, api, esc, pollJobs }) {
   const A = cfg.app;
   const o = { ...A.defaults };
-  const BOOL = ['sfx', 'keys'];
+  const BOOL = ['sfx', 'keys', 'zoom'];
   const q = new URLSearchParams(location.search);
   for (const k of Object.keys(o)) if (q.has(k)) o[k] = BOOL.includes(k) ? q.get(k) === '1' : q.get(k);
   o.length = +o.length; o.fps = +o.fps;
@@ -116,8 +116,11 @@ export function start({ cfg, api, esc, pollJobs }) {
         if (wanted !== setup) return;
         if (d.state === 'done') {
           $('#app-loading').hidden = true;
+          // the scenes really recorded: one the app no longer matches is left out
+          if (d.plan) { plan = d.plan; paint(); paintChapters(); }
           if (!video.src.endsWith(d.url)) { video.src = d.url; video.load(); }
-          $('#app-draft-note').textContent = `Draft: ${cfg.app.draft.res}, ${cfg.app.draft.fps} fps. The export records it again at the settings on the right.${d.problems?.length ? ` ${d.problems.join(' ')}` : ''}`;
+          $('#app-draft-note').textContent = `Draft: ${cfg.app.draft.res}, ${cfg.app.draft.fps} fps. The export records it again at the settings on the right.`;
+          if (d.problems?.length) showError(d.problems.join('\n'), d.skipped?.length > 0);
           return;
         }
         if (d.state === 'failed') {

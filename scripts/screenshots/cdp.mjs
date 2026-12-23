@@ -1,6 +1,6 @@
 // Minimal Chrome DevTools Protocol driver (no dependencies): headless Chrome, one page, a few helpers.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,16 +13,30 @@ const CANDIDATES = [
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** `gpu`: draw with the GPU instead of SwiftShader (faster; the screenshots keep the software renderer). */
+/**
+ * `gpu`: draw with the GPU instead of SwiftShader (faster; the screenshots keep the software renderer).
+ * `port` 0: Chrome takes a free port itself, so several can run at once without ever meeting on the same one.
+ */
 export async function launch({ width = 1280, height = 800, scale = 2, port = 9340, gpu = false } = {}) {
   const bin = CANDIDATES.find((c) => existsSync(c));
   if (!bin) throw new Error('Chrome not found: set CHROME=/path/to/chrome');
   const profile = mkdtempSync(join(tmpdir(), 'sc-shots-'));
   const chrome = spawn(bin, ['--headless=new', `--remote-debugging-port=${port}`, ...(gpu ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     '--hide-scrollbars', '--lang=en-US', '--font-render-hinting=none', `--window-size=${width},${height}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
-  let targets;
-  for (let i = 0; i < 100 && !targets; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(100); } }
-  const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+  let target;
+  for (let i = 0; i < 200 && !target && chrome.exitCode === null; i++) {
+    try {
+      const at = port || +readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+      target = (await (await fetch(`http://127.0.0.1:${at}/json`)).json()).find((t) => t.type === 'page');
+    } catch { /* not listening yet */ }
+    if (!target) await sleep(100);
+  }
+  if (!target) {
+    chrome.kill('SIGKILL');
+    rmSync(profile, { recursive: true, force: true });
+    throw new Error(`Chrome did not start (${bin})`);
+  }
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener('open', r));
   let id = 0; const pending = new Map(), listeners = new Map();
   ws.addEventListener('message', (m) => {

@@ -120,11 +120,11 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
      */
     'POST /api/app/draft': async (body) => {
       const o = appOptions(appStudioOptions(body)), key = JSON.stringify({ ...o, ...DRAFT }); // the export's settings do not change the draft
-      if (draft?.key !== key || (body.retry && draft.state === 'failed')) {
+      if (draft?.key !== key || (body.retry && (draft.state === 'failed' || draft.skipped?.length))) {
         draft?.ctrl.abort();
         const d = draft = { key, state: 'running', phase: 'setup', done: 0, total: 0, ctrl: new AbortController() };
         app.video(o, { draft: true, signal: d.ctrl.signal, onProgress: (p) => Object.assign(d, { phase: p.phase, done: p.done ?? d.done, total: p.total ?? d.total }) })
-          .then((r) => Object.assign(d, { state: 'done', url: `/api/app/drafts/${basename(r.file)}`, problems: r.problems }))
+          .then((r) => Object.assign(d, { state: 'done', url: `/api/app/drafts/${basename(r.file)}`, problems: r.problems, skipped: r.skipped, plan: r.plan }))
           .catch((e) => Object.assign(d, { state: d.ctrl.signal.aborted ? 'cancelled' : 'failed', error: e.message }));
       }
       const { ctrl, key: _, ...st } = draft;

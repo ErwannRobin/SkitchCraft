@@ -9,8 +9,11 @@
 //   { type: 'text' }                      letters at a human rhythm
 //   { wait: seconds }
 //   { run: 'js' }                         runs in the page, off the timeline (`len`: seconds it takes)
-//   any step: `show` (the pointer on or off), `cursor` (force a shape), `cue` ([effect, at, gain]: a sound),
+//   any step: `zoom` ([times, target]: with the camera on, it goes that much closer to the target, by default the
+//   step's own; it comes back by itself for a target it does not show, and at the next scene), `show` (the pointer on or off), `cursor` (force a shape), `cue` ([effect, at, gain]: a sound),
 //   `until` (a selector: the page's clock moves off camera at the step's end until it is on the page)
+//   `check` (JS that must be true in the page at the step's end, a moment later at most: the step did its work)
+//   `adds` (how many annotations the step must have added to the picture by its end)
 //   `type` steps: `into` (the field the letters go to: focused if needed, an error if it is not there)
 // Targets: a CSS selector, or { sel, text, exact, nth, fx, fy, dx, dy } (text: in its label, title or text), or
 // { pic: [x, y] } (pixels of the picture on screen), or { at: [fx, fy] } (a fraction of the window).
@@ -18,9 +21,9 @@ import { DASHBOARD_TEXT } from '../../scripts/screenshots/manifest.mjs';
 import { LENGTHS } from './plan.js';
 
 const tool = (label) => ({ sel: 'button.tool', text: label });
+/** A `check`: at least `n` elements of a selector are on the page. */
+const count = (sel, n = 1) => `document.querySelectorAll(${JSON.stringify(sel)}).length >= ${n}`;
 const pic = (x, y) => ({ pic: [x, y] });
-/** The first letters of a text, to type in a search box (whole words in languages without spaces). */
-const start = (s, n = 6) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map((g) => g.segment).slice(0, n).join('').trim();
 
 /**
  * The scenes, for a language. `ui`: the app's own translation of an English text, to find a control by its label or
@@ -46,11 +49,11 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
       steps: [
         { move: tool(ui('Arrow')), go: 0.5 },
         { wait: 0.15 },
-        { drag: [pic(1500, 590), pic(1650, 432)], span: 0.55 },
+        { drag: [pic(1500, 590), pic(1650, 432)], span: 0.55, adds: 1 },
         { click: tool(ui('Text')) },
-        { click: pic(780, 610) },
+        { click: pic(780, 610), zoom: [1.45, pic(1150, 520)] },
         { type: callout },
-        { key: 'Enter' },
+        { key: 'Enter', adds: 1 },
         { move: pic(1250, 1000), go: 0.45 },
       ],
     },
@@ -59,11 +62,11 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
       needs: 'dashboard',
       steps: [
         { click: tool(ui('Shape')) },
-        { drag: [pic(1400, 160), pic(1892, 426)], span: 0.7 },
+        { drag: [pic(1400, 160), pic(1892, 426)], span: 0.7, adds: 1 },
         { key: 'n', len: 0.3 },
-        { click: pic(500, 205) },
-        { click: pic(960, 205) },
-        { click: pic(2030, 205) },
+        { click: pic(500, 205), adds: 1 },
+        { click: pic(960, 205), adds: 1 },
+        { click: pic(2030, 205), adds: 1 },
         { key: 'Escape' },
       ],
     },
@@ -89,11 +92,11 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
         { click: { sel: 'button.icon-btn', text: ui('Toggle stickers panel') }, unless: '.stamp-btn' },
         { wait: 0.3 },
         { click: { sel: '.stamp-btn', nth: 0 } },
-        { click: pic(1080, 1230) },
+        { click: pic(1080, 1230), adds: 1 },
         { click: { sel: 'input', text: ui('Search emoji') } },
-        { type: 'party' },
-        { click: { sel: 'button.sticker', nth: 1 } },
-        { click: pic(1240, 880) },
+        { type: 'party', zoom: [1.35] },
+        { click: { sel: 'button.sticker', text: ':tada:' } },
+        { click: pic(1240, 880), adds: 1 },
         { key: 'Escape', len: 0.25 },
         // the panel closed again: it would stay open in the scenes after (the app remembers it)
         { click: { sel: 'button.icon-btn', text: ui('Toggle stickers panel') } },
@@ -104,9 +107,9 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
       needs: 'dashboard',
       steps: [
         { click: tool(ui('Redact')) },
-        // from the right: the callout's text can reach the column's left edge (a press on it would move it)
-        { drag: [pic(2204, 588), pic(1876, 630)], span: 0.45 },
-        { drag: [pic(2204, 694), pic(1876, 736)], span: 0.45, go: 0.45 },
+        // not the first address: the callout's text reaches over it in some languages (a press on it would move it)
+        { drag: [pic(2204, 694), pic(1876, 736)], span: 0.45, zoom: [1.6, pic(1900, 700)], adds: 1 },
+        { drag: [pic(2204, 800), pic(1876, 842)], span: 0.45, go: 0.45, adds: 1 },
         { key: 'Escape', len: 0.25 },
         { move: pic(1500, 1000), go: 0.4 },
       ],
@@ -130,23 +133,26 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
       needs: 'dashboard',
       steps: [
         { key: 'Mod+k', len: 0.5 },
-        { type: start(ui('Upscale 2×')) },
+        { type: ui('Upscale 2×'), rate: 20, zoom: [1.3, 'input:focus'] },
         { wait: 0.3 },
-        { key: 'Enter', len: 1.1 },
+        { key: 'Enter', len: 1.1, zoom: [1], check: `document.querySelector('.sb-dims').textContent.includes('4800')` },
         { key: 'Mod+/', len: 1.4 },
         { key: 'Escape', len: 0.3 },
       ],
     },
-    // copy, then the export sheet and its formats
+    // copy, then the two sheets: Share with its places, Save As with every format
     share: {
       needs: 'dashboard',
       steps: [
         { key: 'Mod+c', len: 0.9 },
         { click: { sel: 'button.split-main', text: ui('Share') } },
-        { wait: 0.4 },
-        { click: { sel: '.link-btn', nth: 0 } },
-        { wait: 0.9 },
-        { click: { sel: '.dlg-btn', text: ui('Cancel') } },
+        { move: { sel: '.dlg-share .send-tile', nth: 1 }, zoom: [1.3, '.dlg-share'], until: '.dlg-share' },
+        { wait: 0.5 },
+        { key: 'Escape', len: 0.3 },
+        { key: 'Shift+Mod+s', len: 0.6 },
+        { click: { sel: '.dlg-export .link-btn', text: ui('More formats…') }, zoom: [1.25, '.dlg-export'] },
+        { wait: 0.8 },
+        { key: 'Escape', len: 0.3, zoom: [1] },
       ],
     },
     // a landscape from the filmstrip: crop it, then its colours (the advanced tools)
@@ -159,11 +165,11 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
         { click: { sel: '.sb-icon', nth: 0 } },
         { click: tool(ui('Crop')) },
         { drag: [pic(260, 170), pic(2140, 1230)], span: 0.7 },
-        { click: { sel: '.ctx-btn.primary' } },
+        { click: { sel: '.ctx-btn.primary' }, check: count('.sb-crop') },
         { wait: 0.3 },
         { click: { sel: '.adv-switch' }, unless: '.adv-switch.on' },
         { click: { sel: '.cmd-btn', text: ui('Adjust colours…') } },
-        { drag: [{ sel: 'input[type=range]', nth: 1, fx: 0.5 }, { sel: 'input[type=range]', nth: 1, fx: 0.78 }], span: 0.6 },
+        { drag: [{ sel: 'input[type=range]', nth: 1, fx: 0.5 }, { sel: 'input[type=range]', nth: 1, fx: 0.78 }], span: 0.6, zoom: [1.35] },
         { drag: [{ sel: 'input[type=range]', nth: 4, fx: 0.5 }, { sel: 'input[type=range]', nth: 4, fx: 0.85 }], span: 0.6, go: 0.4 },
         { wait: 0.3 },
         { click: { sel: 'button', text: ui('Apply'), exact: true } },

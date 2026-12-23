@@ -216,10 +216,17 @@ function score(K, plan) {
   for (let n = 0; n < 4; n++) pluck(outroAt + 1.2 + n * beat, hz(FINAL.pad[(n * 2) % FINAL.pad.length] + 12), 0.35 - n * 0.06, n % 2 ? 0.3 : -0.3);
 }
 
+const SLICE = 1; // s
 /** The music of a timeline as a 16-bit stereo WAV file's bytes. */
 export async function renderMusic(plan) {
   const ac = new OfflineAudioContext(2, Math.ceil((plan.length + 0.5) * SR), SR);
-  score(synthKit(ac), plan);
+  // the notes are made a slice at a time, shortly before they sound: with a whole video's notes connected from the
+  // start, the browser walks through all of them for every instant (a 90 s video took over a minute)
+  const K = synthKit(ac), notes = [];
+  score(Object.fromEntries(Object.entries(K).map(([name, play]) => [name, (...a) => notes.push([a[0], play, a])])), plan);
+  const make = (until) => { for (let i = 0; i < notes.length;) { if (notes[i][0] >= until) { i++; continue; } const [[, play, a]] = notes.splice(i, 1); play(...a); } };
+  make(2 * SLICE);
+  for (let t = SLICE; t < plan.length; t += SLICE) ac.suspend(t).then(() => { make(t + 2 * SLICE); ac.resume(); });
   return wav(await ac.startRendering());
 }
 

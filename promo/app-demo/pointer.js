@@ -31,7 +31,7 @@ export function install(platform) {
   fade.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483646;pointer-events:none;display:none;';
   // the key badge (option): the keys just pressed, at the bottom centre
   const badge = document.createElement('div');
-  badge.style.cssText = 'position:fixed;left:50%;bottom:7%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;display:none;padding:.32em .7em;border-radius:.45em;'
+  badge.style.cssText = 'position:fixed;left:0;top:0;transform-origin:0 0;z-index:2147483647;pointer-events:none;display:none;padding:.32em .7em;border-radius:.45em;'
     + 'font:600 26px/1.2 -apple-system,"Segoe UI",system-ui,sans-serif;letter-spacing:.04em;color:#fff;background:rgba(20,20,24,.78);box-shadow:0 4px 18px rgba(0,0,0,.3);white-space:nowrap;';
   const attach = () => { if (!el.isConnected) document.documentElement.append(fade, badge, el); };
   // no native tooltips: a `title` under the pointer is kept aside while it is there (headless Chrome can stop
@@ -69,9 +69,10 @@ export function install(platform) {
       fade.style.display = '';
       fade.style.opacity = String(opacity);
     },
-    /** The key badge: `text` at `opacity` (0 hides it). */
-    badge(text, opacity) {
+    /** The key badge: `text` at `opacity` (0 hides it), its bottom centre at (x, y), `size` times its size (the camera's close-ups enlarge it). */
+    badge(text, opacity, x, y, size = 1) {
       attach();
+      badge.style.transform = `translate(${x}px, ${y}px) scale(${size}) translate(-50%, -100%)`;
       badge.style.display = opacity > 0 ? '' : 'none';
       badge.textContent = text;
       badge.style.opacity = String(opacity);

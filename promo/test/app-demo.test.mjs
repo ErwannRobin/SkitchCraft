@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { LANGUAGES } from '../../site/public/locales/index.js';
-import { keyLabel } from '../app-demo/director.mjs';
-import { APP_DEFAULTS, appOptions, appStrings, appTranslator } from '../app-demo/pipeline.mjs';
-import { LENGTHS, VIEWPORTS, cues, fileName, pixels, stepParts, timeline } from '../app-demo/plan.js';
+import { Director, SceneError, keyLabel } from '../app-demo/director.mjs';
+import { APP_DEFAULTS, AppPipeline, appOptions, appStrings, appTranslator } from '../app-demo/pipeline.mjs';
+import { LENGTHS, VIEWPORTS, cues, ease, fileName, pixels, stepParts, timeline, travel } from '../app-demo/plan.js';
+import { split } from '../app-demo/record.mjs';
 import { STATES, STORYBOARDS, scenes, storyboard } from '../app-demo/scenes.js';
 
 const KINDS = ['move', 'click', 'drag', 'key', 'type', 'wait', 'run'];
@@ -81,9 +82,10 @@ test('options: defaults, checks, file names, frame sizes', () => {
   assert.throws(() => appOptions({ format: '4:3' }), /Unknown format/);
   assert.throws(() => appOptions({ platform: 'linux' }), /Unknown platform/);
   assert.throws(() => appOptions({ scenes: 'open,nope' }), /Unknown scene "nope"/);
-  assert.equal(fileName(appOptions({ lang: 'fr', theme: 'dark' })), 'skitchcraft-app-fr-16x10-30s-dark.mp4');
-  assert.equal(fileName(appOptions({ scenes: 'open,pdf' })), 'skitchcraft-app-en-16x10-open+pdf-light.mp4', 'a custom cut is named by its scenes');
+  assert.equal(fileName(appOptions({ lang: 'fr', theme: 'dark' })), 'skitchcraft-app-fr-16x10-30s-dark-60fps.mp4');
+  assert.equal(fileName(appOptions({ scenes: 'open,pdf' })), 'skitchcraft-app-en-16x10-open+pdf-light-60fps.mp4', 'a custom cut is named by its scenes');
   assert.equal(fileName(appOptions({ format: '9:16', res: '4K', fps: 60, platform: 'windows', container: 'webm' })), 'skitchcraft-app-en-9x16-30s-light-windows-4k-60fps.webm');
+  assert.equal(fileName(appOptions({ fps: 30, zoom: false })), 'skitchcraft-app-en-16x10-30s-light-nozoom.mp4');
   for (const f of Object.keys(VIEWPORTS)) {
     const { w, h } = pixels(f, '1080p');
     assert.equal(Math.min(w, h), 1080, f);
@@ -101,10 +103,65 @@ test('the key badge reads as on each platform', () => {
   assert.equal(keyLabel('Escape'), null, 'Escape and Enter are not shortcuts worth a badge');
 });
 
+test('the frames are shared between Chromes: each one once, in order, later parts shorter', () => {
+  const all = Array.from({ length: 1800 }, (_, i) => i);
+  for (const jobs of [1, 2, 4, 6]) {
+    const parts = split(all, jobs);
+    assert.equal(parts.length, jobs);
+    assert.deepEqual(parts.flat(), all);
+    if (jobs > 1) assert.ok(parts[0].length > parts[1].length);
+  }
+  assert.equal(split(all.slice(0, 10), 6).length, 1, 'a few frames are not worth a second Chrome');
+  assert.deepEqual(split([], 4), []);
+  assert.deepEqual(split([1700], 4), [[1700]]);
+});
+
+test('the pointer and the camera move smoothly', () => {
+  assert.equal(ease(0), 0);
+  assert.equal(ease(1), 1);
+  assert.ok(travel(50, 0.6) < travel(300, 0.6) && travel(5000, 0.6) === 0.6, 'short ways are quicker, none takes longer than its step');
+  const d = new Director({ send: async () => ({}) }, { fps: 60, zoom: true });
+  d.win = { w: 1280, h: 800 };
+  d.wide();
+  assert.equal(d.closeness, 1);
+  d.lookAt(1.5, { x: 1270, y: 10 });
+  assert.equal(d.sees({ x: 1000, y: 300 }), true);
+  assert.equal(d.sees({ x: 20, y: 300 }), false);
+  let before = 1, jump = 0;
+  for (let i = 0; i < 120; i++) {
+    d.follow();
+    const { x, y, w } = d.view;
+    assert.ok(x >= 0 && y >= 0 && x + w <= 1280.001 && y + (w * 800) / 1280 <= 800.001, 'never past the window');
+    jump = Math.max(jump, d.closeness - before);
+    before = d.closeness;
+  }
+  assert.ok(Math.abs(d.closeness - 1.5) < 0.01, 'there after 2 s');
+  assert.ok(jump < 0.03, `no jolt (${jump})`);
+});
+
+test('a scene the app no longer matches is left out, not the whole video', async () => {
+  const p = new AppPipeline({ eleven: null, base: '', out: tmpdir() });
+  try {
+    const { plan, value, skipped } = await p.withoutBroken(appOptions({ length: 30 }), async (plan) => {
+      if (plan.scenes.some((s) => s.id === 'share')) throw new SceneError('share', 'not on screen: .gone');
+      return 'made';
+    });
+    assert.equal(value, 'made');
+    assert.deepEqual(plan.scenes.map((s) => s.id), ['open', 'annotate', 'steps', 'redact']);
+    assert.deepEqual(skipped, [{ scene: 'share', message: 'not on screen: .gone' }]);
+    await assert.rejects(p.withoutBroken(appOptions({ length: 30 }), async () => { throw new Error('no ffmpeg'); }), /no ffmpeg/);
+    await assert.rejects(p.withoutBroken(appOptions({ scenes: 'open' }), async () => { throw new SceneError('open', 'gone'); }), /gone/);
+  } finally { p.dispose(); }
+});
+
+test('every scene still plays on the real app', { skip: !process.env.APP_DEMO_SMOKE && 'set APP_DEMO_SMOKE=1 (builds the app; needs Chrome)', timeout: 300000 }, async () => {
+  const p = new AppPipeline({ eleven: null, base: '', out: tmpdir(), gpu: false });
+  try { assert.deepEqual(await p.rehearse(appOptions({ length: 90 })), { skipped: [], errors: [] }); } finally { p.dispose(); }
+});
+
 test('a short render of the real app', { skip: !process.env.APP_DEMO_SMOKE && 'set APP_DEMO_SMOKE=1 (builds the app; needs Chrome and ffmpeg)', timeout: 600000 }, async () => {
   const { serve } = await import('../../scripts/screenshots/cdp.mjs');
   const { ElevenLabs } = await import('../eleven.mjs');
-  const { AppPipeline } = await import('../app-demo/pipeline.mjs');
   const { ROOTS } = await import('../studio.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'sc-app-demo-test-'));
   const { base, stop } = await serve(ROOTS);

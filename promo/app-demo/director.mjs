@@ -2,10 +2,9 @@
 // CDP virtual time, paused between frames, so timers, animations and transitions move only by one frame at a time and
 // every frame is the same in every render. Input goes through CDP (Input.dispatch*), so the app reacts as to a person;
 // the pointer is drawn over the page (pointer.js).
-import { T, stepParts, typingTimes } from './plan.js';
+import { T, ease, stepParts, travel, typingTimes } from './plan.js';
 import { install } from './pointer.js';
 
-const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const lerp = (a, b, p) => a + (b - a) * p;
 
 /** Keys the app reads by name; their codes for CDP. */
@@ -55,33 +54,50 @@ function locate(target) {
   return { x: x + (target.dx ?? 0), y: y + (target.dy ?? 0), w, h };
 }
 
+/** A scene that cannot play on the app as it is (a control it looks for is not there): the video can go on without it. */
+export class SceneError extends Error {
+  constructor(scene, message) { super(message); this.scene = scene; }
+}
+/** The page's own errors (a target not found), as opposed to a Chrome that stopped answering. */
+const missing = (message) => Object.assign(new Error(message), { missing: true });
+/** How many annotations the picture has, in the page. */
+const ITEMS = `(document.querySelector('svg.annot-layer > g > g')?.children.length ?? 0)`;
+/** How long a step waits for its target to appear (ms, real time), and how fast the camera follows (1/s). */
+const FIND = 4000, CAMERA = 5.5;
+
 export class Director {
   /**
    * `page`: a cdp.mjs page already on the app; `fps`; `platform`: mac or windows (⌘ or Ctrl); `capture(frame)`:
    * returns the frame (base64 JPEG) or null, called once per frame on camera.
    */
-  constructor(page, { fps = 30, platform = 'mac', quality = 90, keys = false, onFrame = () => {}, signal } = {}) {
+  constructor(page, { fps = 30, platform = 'mac', quality = 90, keys = false, zoom = false, onFrame = () => {}, signal } = {}) {
     // every call to the page has a time limit: a page that stops answering fails the render instead of hanging it
     const send = page.send;
     const timed = (method, params) => Promise.race([send(method, params), new Promise((_, rej) => setTimeout(() => rej(new Error(`The page did not answer ${method} in 20 s`)), 20000))]);
     page = { ...page, send: timed, eval: async (expression) => {
       const r = await timed('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+      if (r.exceptionDetails) throw missing(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return r.result?.value;
     } };
-    Object.assign(this, { page, fps, platform, quality, keys, onFrame, signal });
-    this.badge = null; // the key badge: { text, from (frame), shown (opacity drawn) }
+    Object.assign(this, { page, fps, platform, quality, keys, zoom, onFrame, signal });
+    this.badge = null; // the key badge: { text, from (frame) }
     this.frame = 0;
     this.ptr = { x: 0, y: 0, visible: false, press: 0 };
     this.buttons = 0;
     this.last = null; // the last frame taken (base64), for the cross-fade
+    // the camera: the part of the window it shows (CSS pixels; the height follows), where it goes, and its speed
+    this.win = { w: 0, h: 0 };
+    this.view = this.aim = null;
+    this.speed = { x: 0, y: 0, w: 0 };
     this.pending = []; // mouse moves sent, not yet taken by the page (see input)
   }
 
   async setup() {
     await this.page.eval(`(${install})(${JSON.stringify(this.platform)})`);
-    this.budgetDone = null;
-    this.page.on('Emulation.virtualTimeBudgetExpired', () => { this.budgetDone?.(); this.budgetDone = null; });
+    [this.win.w, this.win.h] = await this.page.eval('[innerWidth, innerHeight]');
+    this.wide();
+    if (!this.budgetDone) this.page.on('Emulation.virtualTimeBudgetExpired', () => { this.budgetDone(); this.budgetDone = () => {}; });
+    this.budgetDone = () => {};
     // the clock runs free for a moment first, so every timer already set fires now (the app's far-off ones too):
     // with one of them still pending, Chrome can stop drawing frames once the mouse moves (seen in headless Chrome
     // at frames shorter than 100 ms; the cause inside Chrome is not known)
@@ -166,28 +182,80 @@ export class Director {
     } else await this.input('Input.insertText', { text: ch });
   }
 
-  async locate(target) {
+  /** Where a target is; `wait`: how long (ms) it may take to appear. The page's clock moves off camera meanwhile. */
+  async locate(target, wait = FIND) {
     const t = typeof target === 'string' ? { sel: target } : target;
-    return this.page.eval(`(${locate})(${JSON.stringify(t)})`);
+    for (const t0 = performance.now(); ;) {
+      try { return await this.page.eval(`(${locate})(${JSON.stringify(t)})`); } catch (e) {
+        if (!e.missing || performance.now() - t0 > wait) throw e;
+      }
+      this.signal?.throwIfAborted();
+      await this.advance(16);
+      await new Promise((r) => setTimeout(r, 40));
+    }
   }
 
-  /** Draws the pointer, moves the clock one frame, and takes the frame (on camera). */
-  async tick({ camera = true, fade } = {}) {
+  /** The camera shows the whole window, at once (a cut). */
+  wide() {
+    this.view = { x: 0, y: 0, w: this.win.w };
+    this.aim = { ...this.view };
+    this.speed = { x: 0, y: 0, w: 0 };
+  }
+
+  /** The camera goes `z` times closer to `at` (CSS pixels), never past the window's edges. */
+  lookAt(z, at) {
+    const w = this.win.w / z, h = this.win.h / z, within = (v, max) => Math.max(0, Math.min(max, v));
+    this.aim = { x: within(at.x - w / 2, this.win.w - w), y: within(at.y - h / 2, this.win.h - h), w };
+  }
+
+  /** Whether the camera will show a point, with some room round it. */
+  sees({ x, y }) {
+    const { w } = this.aim, h = (w * this.win.h) / this.win.w, room = 0.06;
+    return w >= this.win.w - 0.5 || (x > this.aim.x + room * w && x < this.aim.x + (1 - room) * w && y > this.aim.y + room * h && y < this.aim.y + (1 - room) * h);
+  }
+
+  /** One frame of the camera's way: a critically damped spring, so it starts and stops softly even when redirected. */
+  follow(dt = 1 / this.fps) {
+    const e = Math.exp(-CAMERA * dt);
+    for (const k of ['x', 'y', 'w']) {
+      const off = this.view[k] - this.aim[k], c = this.speed[k] + CAMERA * off;
+      this.view[k] = this.aim[k] + (off + c * dt) * e;
+      this.speed[k] = (this.speed[k] - CAMERA * c * dt) * e;
+    }
+    const v = this.view, ratio = this.win.h / this.win.w;
+    v.w = Math.min(v.w, this.win.w);
+    v.x = Math.max(0, Math.min(this.win.w - v.w, v.x));
+    v.y = Math.max(0, Math.min(this.win.h - v.w * ratio, v.y));
+  }
+
+  /** How close the camera is now (1: the whole window). */
+  get closeness() { const z = this.win.w / this.view.w; return z < 1.0005 ? 1 : z; }
+
+  /**
+   * Draws the pointer, moves the clock one frame, and takes the frame. `camera`: true, false (nothing drawn: much
+   * faster) or 'peek' (taken for the director only: the frame a cut fades from, or the first ones after a fast start).
+   */
+  async tick({ camera = true, fade, frames = 1 } = {}) {
     this.signal?.throwIfAborted();
-    await this.advance(1000 / this.fps);
-    if (!camera) { await this.flush(); this.frame++; return; } // counted all the same: a key badge's age is in frames
+    await this.advance((frames * 1000) / this.fps);
+    this.follow(frames / this.fps);
+    if (!camera) { await this.flush(); this.frame += frames; return; } // counted all the same: a key badge's age is in frames
     const { x, y, visible, press, force } = this.ptr;
     let badge = '';
     if (this.badge) {
       const age = (this.frame - this.badge.from) / this.fps, opacity = +Math.max(0, Math.min(1, 1 - (age - BADGE.show) / BADGE.fade)).toFixed(3);
-      if (opacity !== this.badge.shown) { badge = `window.__pointer.badge(${JSON.stringify(this.badge.text)}, ${opacity}), `; this.badge.shown = opacity; }
+      const v = this.view, z = this.closeness, where = [v.x + v.w / 2, v.y + 0.93 * (this.win.h / z), 1 / z].map((n) => +n.toFixed(3));
+      badge = `window.__pointer.badge(${JSON.stringify(this.badge.text)}, ${opacity}, ${where}), `;
       if (!opacity) this.badge = null;
     }
     await this.page.eval(`(window.__pointer || (${install})(${JSON.stringify(this.platform)}), ${badge}${fade === undefined ? '' : `window.__pointer.fade(${fade ? (fade.src ? JSON.stringify(fade.src) : 'undefined') : 'null'}, ${fade?.opacity ?? 0}), `}window.__pointer.draw(${x}, ${y}, ${JSON.stringify({ visible, press, force })}))`);
+    // a close-up moves the page under Chrome's own mouse while the frame is taken: the moves are handed over before
+    if (this.closeness > 1) await this.flush();
     const r = await this.capture();
     await this.flush();
     this.last = r.data;
-    await this.onFrame(this.frame++, r.data);
+    const f = this.frame++;
+    if (camera !== 'peek') await this.onFrame(f, r.data);
   }
 
   /**
@@ -196,7 +264,10 @@ export class Director {
    */
   async capture() {
     // one request: Chrome answers screenshots in turn, so a second one would only queue behind the first
-    const shot = this.page.send('Page.captureScreenshot', { format: 'jpeg', quality: this.quality, optimizeForSpeed: true });
+    // (a close-up is a clip of the page, drawn again at its scale: as sharp as the whole window)
+    const { x, y, w } = this.view, z = this.closeness;
+    const clip = z > 1 ? { clip: { x, y, width: w, height: this.win.h / z, scale: z } } : {};
+    const shot = this.page.send('Page.captureScreenshot', { format: 'jpeg', quality: this.quality, optimizeForSpeed: true, ...clip });
     shot.catch(() => {});
     for (let attempt = 0; ; attempt++) {
       const r = await Promise.race([shot, new Promise((r) => setTimeout(() => r(null), attempt ? 1000 : 3000))]);
@@ -208,45 +279,70 @@ export class Director {
   }
 
   /**
-   * Plays one scene of a timeline (plan.js), from its start to its end, a frame each 1/fps s. `camera` false runs it
-   * without taking frames (a setup off camera). `fadeFrom`: a frame to fade out over the scene's lead (a cut).
+   * Plays one scene of a timeline (plan.js), from its start to its end, a frame each 1/fps s. `shoot(frame)`: what to
+   * do with each (tick's `camera`); `stop`: the last frame to play; `stride`: only
+   * every nth frame is played (a scene that is only passed through off camera). `fadeFrom`: a frame to fade out over the scene's
+   * lead (a cut). A step whose target never comes throws a SceneError.
    */
-  async scene(scene, { camera = true, fadeFrom = null } = {}) {
+  async scene(scene, { shoot = () => true, stop = Infinity, stride = 1, fadeFrom = null } = {}) {
     const steps = scene.steps;
     const first = Math.round(scene.start * this.fps), end = Math.round((scene.start + scene.dur) * this.fps);
     let i = -1, run = null, fading = false;
-    for (let f = first; f < end; f++) {
+    if (this.zoom) this.lookAt(1, { x: 0, y: 0 }); // each scene starts from the whole window
+    for (let f = first; f < end && f <= stop; f += stride) {
+      const camera = shoot(f);
       const t = f / this.fps - scene.start - scene.lead; // time in the scene's steps (< 0 during the cross-fade)
       // the steps that start by this frame (each one's targets are looked for when it starts)
       while (i + 1 < steps.length && t >= steps[i + 1].at) {
-        if (run) await this.finish(run);
-        try { run = await this.start(steps[++i]); } catch (e) { throw new Error(`Scene "${scene.id}", step ${i + 1} (${JSON.stringify(steps[i]).slice(0, 120)}): ${e.message.split('\n')[0]}`); }
+        if (run) await this.end(scene, i, run, camera);
+        run = await this.part(scene, ++i, () => this.start(steps[i]));
       }
-      if (run) await this.play(run, t - run.step.at);
+      if (run) await this.part(scene, i, () => this.play(run, t - run.step.at));
       let fade;
-      if (fadeFrom && t < 0) {
+      if (camera && fadeFrom && t < 0) {
         fade = { src: fading ? undefined : `data:image/jpeg;base64,${fadeFrom}`, opacity: ease(Math.min(1, -t / scene.lead)) };
         fading = true;
       } else if (fading) { fade = null; fading = false; }
-      await this.tick({ camera, fade });
+      await this.tick({ camera, fade, frames: stride });
     }
-    if (run) await this.finish(run);
+    if (stop < end - 1) return;
+    if (run) await this.end(scene, i, run, shoot(end - 1));
     if (fading) await this.page.eval('window.__pointer?.fade(null, 0)');
+  }
+
+  /** Runs a part of a step; what the page lacks becomes a SceneError that says where. */
+  async part(scene, i, fn) {
+    try { return await fn(); } catch (e) {
+      if (!e.missing) throw e;
+      throw new SceneError(scene.id, `Scene "${scene.id}", step ${i + 1} (${JSON.stringify(scene.steps[i]).slice(0, 120)}): ${e.message.split('\n')[0].replace(/^Error: /, '')}`);
+    }
+  }
+
+  /** Ends a step. Off camera the steps go by much faster than the app's workers: they get a moment of real time. */
+  async end(scene, i, run, camera) {
+    await this.part(scene, i, () => this.finish(run));
+    if (!camera) await new Promise((r) => setTimeout(r, 20));
   }
 
   /** A step about to play: its targets found, its times known. */
   async start(step) {
     const p = stepParts(step), run = { step, p, fired: new Set(), from: { x: this.ptr.x, y: this.ptr.y } };
+    if (step.adds) run.items = await this.page.eval(ITEMS);
     if (step.run) await this.page.eval(step.run);
     // a click that is not needed (the panel is already open…): the pointer goes there, nothing is pressed
     if (step.unless && await this.page.eval(`[...document.querySelectorAll(${JSON.stringify(step.unless)})].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left < innerWidth && r.right > 0 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(e).visibility !== 'hidden'; })`)) run.skip = true;
     const target = step.move ?? step.click ?? (step.drag ? step.drag[0] : null);
     if (target) { run.to = await this.locate(target); this.ptr.visible = true; }
+    if (this.zoom) {
+      // `zoom`: the camera goes there with the step; a target it would not show brings it back to the whole window
+      if (step.zoom) this.lookAt(step.zoom[0], step.zoom[1] ? await this.locate(step.zoom[1]) : run.to ?? this.ptr);
+      if (run.to && !this.sees(run.to)) this.lookAt(1, run.to);
+    }
     if (step.drag) run.path = step.drag;
     if (step.type !== undefined) {
       run.typing = typingTimes(step.type, step.rate);
       // the letters go into this field, never onto the app's one-key shortcuts (a field that did not open fails)
-      if (step.into && !await this.page.eval(`(() => { const e = document.querySelector(${JSON.stringify(step.into)}); if (!e) return false; if (document.activeElement !== e) e.focus(); return true; })()`)) throw new Error(`not on screen: ${step.into}`);
+      if (step.into && !await this.page.eval(`(() => { const e = document.querySelector(${JSON.stringify(step.into)}); if (!e) return false; if (document.activeElement !== e) e.focus(); return true; })()`)) throw missing(`not on screen: ${step.into}`);
     }
     if (step.show !== undefined) this.ptr.visible = step.show;
     if (step.cursor !== undefined) this.ptr.force = step.cursor;
@@ -255,7 +351,7 @@ export class Director {
 
   /** The pointer's way from `a` to `b`: a slight arc, eased. */
   static along(a, b, p) {
-    const e = ease(p), dx = b.x - a.x, dy = b.y - a.y, arc = Math.sin(Math.PI * e) * 0.08;
+    const e = ease(p), dx = b.x - a.x, dy = b.y - a.y, arc = Math.sin(Math.PI * e) * 0.06;
     return { x: lerp(a.x, b.x, e) - dy * arc, y: lerp(a.y, b.y, e) + dx * arc };
   }
 
@@ -264,6 +360,7 @@ export class Director {
     const { step, p } = run;
     const once = async (k, fn) => { if (!run.fired.has(k)) { run.fired.add(k); await fn(); } };
     const goTo = async (to, from, dur, local) => {
+      dur = travel(Math.hypot(to.x - from.x, to.y - from.y), dur);
       const at = dur > 0 ? Director.along(from, to, Math.min(1, Math.max(0, local / dur))) : to;
       if (at.x !== this.ptr.x || at.y !== this.ptr.y) { Object.assign(this.ptr, at); await this.mouse('mouseMoved'); }
     };
@@ -276,9 +373,10 @@ export class Director {
       }
     }
     if (step.drag) {
-      // reach the first point, press, follow the others, release
-      await goTo(run.to, run.from, p.go, t);
-      if (t >= p.press) {
+      // reach the first point, press, follow the others, release (once pressed, never back to the first point: the
+      // app would see the drag jump to its start on every frame)
+      if (!run.fired.has('down')) await goTo(run.to, run.from, p.go, t);
+      if (t >= p.press && !run.fired.has('up')) {
         await once('down', async () => { this.buttons = 1; this.ptr.press = 1; this.mods = this.modMask(step.mods); await this.mouse('mousePressed', { clickCount: 1 }); });
         if (!run.points) {
           run.points = [run.to];
@@ -298,7 +396,7 @@ export class Director {
     if (step.key && t >= 0 && !run.skip) await once('key', async () => {
       await this.key(step.key);
       const text = this.keys ? keyLabel(step.key, this.platform) : null;
-      if (text) this.badge = { text, from: this.frame, shown: -1 };
+      if (text) this.badge = { text, from: this.frame };
     });
     if (run.typing) for (const [k, at] of run.typing.at.entries()) if (t >= at) await once(`l${k}`, () => this.letter(run.typing.letters[k]));
     // the press ring fades after a release
@@ -312,10 +410,17 @@ export class Director {
     // camera until it is there, so the video shows no loading
     if (run.step.until) {
       for (let i = 0; !await this.page.eval(`!!document.querySelector(${JSON.stringify(run.step.until)})`); i++) {
-        if (i >= 200) throw new Error(`not on screen after 10 s: ${run.step.until}`);
+        if (i >= 200) throw missing(`not on screen after 10 s: ${run.step.until}`);
         await this.advance(50);
         await new Promise((r) => setTimeout(r, 50));
       }
+    }
+    // what the step must have done: an app that changed can take the input and do something else
+    const did = run.step.adds ? `${ITEMS} === ${run.items + run.step.adds}` : run.step.check;
+    if (did) for (const t0 = performance.now(); !await this.page.eval(did);) {
+      if (performance.now() - t0 > FIND) throw missing(run.step.adds ? `it added ${await this.page.eval(ITEMS) - run.items} annotations to the picture, not ${run.step.adds}` : `it did not do its work: ${did}`);
+      await this.advance(16);
+      await new Promise((r) => setTimeout(r, 40));
     }
     if (run.to && !run.step.drag) Object.assign(this.ptr, { x: run.to.x, y: run.to.y });
   }
