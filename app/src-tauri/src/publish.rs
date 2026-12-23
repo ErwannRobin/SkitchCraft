@@ -763,13 +763,7 @@ pub(crate) fn client() -> Result<reqwest::Client, CmdError> {
 }
 
 fn client_builder() -> reqwest::ClientBuilder {
-    // reqwest is built without a TLS provider of its own (as for the updater): use ring.
-    // ring is deprecated for lacking post-quantum key exchange. The switch to aws-lc-rs is tracked in
-    // https://github.com/ErwannRobin/SkitchCraft/issues/266.
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
+    // reqwest is built without a TLS provider of its own: it uses the one `run()` installed (tls.rs).
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .user_agent(user_agent())
@@ -1634,6 +1628,8 @@ mod tests {
 
     #[test]
     fn the_copy_is_put_alone_with_its_version() {
+        // what `run()` does first: a client cannot be built without a provider
+        crate::tls::install_provider();
         let client = upload_client().unwrap();
         let request = document_request(
             &client,
