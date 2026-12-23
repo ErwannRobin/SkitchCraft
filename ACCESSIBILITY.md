@@ -27,6 +27,10 @@ Our target is [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA for the app's i
 - **SkitchCraft Cloud and the website.** The share page, the web library, the account and sign-in pages and the public
   pages pass the same automatic rules, down to a screen 320 px wide.
 - **No time limits.** Nothing in the app closes or expires while you are working.
+- **Messages that go away.** A notification popup waits while you point at it or while it has the focus. Short
+  confirmations ("Copied…") leave after 3 seconds, longer texts stay up to 4.5 seconds, and errors and popups with a
+  button stay 8 to 9 seconds. Every message is kept in the notification centre (Window → Notifications), which the
+  "All notifications" button above a popup opens.
 
 ## Known problems
 
