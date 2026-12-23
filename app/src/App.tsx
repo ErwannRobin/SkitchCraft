@@ -66,7 +66,7 @@ import { ShortcutsSheet } from './ui/ShortcutsSheet';
 import { StatusBar, type ZoomChoice } from './ui/StatusBar';
 import { StickerPanel } from './ui/StickerPanel';
 import { loadJson, saveJson } from './ui/storage';
-import { Toasts, useToasts } from './ui/Toasts';
+import { Toasts, useToasts, type ToastAction } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { TitleBar, useWindowState } from './platform/TitleBar';
 import { MediaView } from './media/MediaView';
@@ -555,6 +555,9 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, liveDocIds]);
   const onDocCreated = useCallback((s: ImageSummary) => { if (s.docId !== docRef.current?.docId) derived.current.set(s.docId, { born: Date.now() }); }, []);
   const notify = useCallback<Notify>((type, title, detail, action) => { push(type, title, detail, action); }, [push]);
+  /** The button of a "Saved" notification: shows the file in its folder (the browser demo has no folders). */
+  const revealAction = useCallback((path: string): ToastAction | undefined => (webDemo ? undefined
+    : { label: mac ? 'Show in Finder' : 'Show in folder', run: () => { backend.revealInFolder(path).catch(fail); } }), [backend, fail]);
   const support = useSupport({ backend, version: APP_VERSION, notify });
   const animatedEditRef = useRef<(op: EditOp) => boolean>(() => false);
   const edits = useImageEdits({ backend, annotator: ann, displayDoc, fileDocId: doc?.docId ?? null, onDocCreated, notify, animatedEdit: (op) => animatedEditRef.current(op) });
@@ -589,8 +592,8 @@ export default function App({ backend }: { backend: Backend }) {
     const a = annot.current;
     if (!a.annotations.some((x) => !isLinkNote(x))) return;
     a.clear();
-    push('edit', t('Annotations cleared'), t('Press {keys} to bring them back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }));
-  }, [push]);
+    push('edit', t('Annotations cleared'), t('Press {keys} to bring them back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: undo });
+  }, [push, undo]);
 
   const preloadAround = useCallback((l: FolderListing, i: number) => {
     const paths = [l.entries[i + 1]?.path, l.entries[i - 1]?.path].filter((p): p is string => !!p && !isPdfPath(p));
@@ -966,7 +969,7 @@ export default function App({ backend }: { backend: Backend }) {
   const exportSnap = useCallback((d: { path: string; docId: number; width?: number; height?: number } | null) =>
     snapshotForExport(d, annot.current, undefined, { grow: !(d && (pdfPages.current.has(d.path) || isPdfPagePicture(d.path) || animated.current.has(d.path))) }), []);
   const saveFlow = useSave({
-    backend, dialogs, notify, fail, mac,
+    backend, dialogs, notify, fail, mac, revealAction,
     current: () => {
       const d = docRef.current; const dd = annot.current.displayDoc;
       const snapshot = exportSnap(dd);
@@ -1190,10 +1193,10 @@ export default function App({ backend }: { backend: Backend }) {
       // only the first save says where it went (and warns when something is obscured: the file keeps what is under it)
       if (!known || ask) {
         const hidden = snap.pictureAnnotations.some((a) => a.kind === 'redaction');
-        push('save', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target);
+        push('save', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target, revealAction(target));
       }
     } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, markSaved, push, fail, withVideoProgress, savedSource]);
+  }, [backend, markSaved, push, fail, withVideoProgress, savedSource, revealAction]);
   /** What each page of a PDF holds now (the page shown from the annotator, the others from their kept history). */
   const pdfSpecs = async (current: string, pages: string[]): Promise<{ histories: Map<string, History>; specs: PdfPageSpec[] }> => {
     const histories = new Map<string, History>();
@@ -1245,12 +1248,12 @@ export default function App({ backend }: { backend: Backend }) {
       const first = !pdf.out || ask;
       pdf.out = target;
       for (const [p, h] of histories) markSaved(p, h);
-      if (first) push('save', t('Saved'), target);
+      if (first) push('save', t('Saved'), target, revealAction(target));
       const limits = pdfSaveLimits(notes);
       if (limits.length) push('pdf', t('Some edited text could not be saved exactly'), limits.map((l) => t(l.text, { n: l.n })).join('\n'));
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, markSaved, push, fail]);
+  }, [backend, markSaved, push, fail, revealAction]);
   savePdfRef.current = savePdf;
   /** Opens a `.skitchcraft` document: its picture with every object back, ready to edit. */
   const openDocumentFile = useCallback(async (path: string) => {
@@ -1293,9 +1296,9 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       await withVideoProgress(d.path, 'Saving video…', async () => backend.exportAnimated(await savedSource(d.path), snap.pictureAnnotations, snap.crop ?? null, out));
       markSaved(nav.path, annot.current.snapshot());
-      push('save', t('Saved'), out);
+      push('save', t('Saved'), out, revealAction(out));
     } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, markSaved, push, fail, withVideoProgress, savedSource]);
+  }, [backend, markSaved, push, fail, withVideoProgress, savedSource, revealAction]);
 
   // ---- media: save a rotated / flipped copy (same format)
   const saveMediaCopy = useCallback(async () => {
@@ -1307,8 +1310,8 @@ export default function App({ backend }: { backend: Backend }) {
     const out = await backend.pickMediaSavePath(beside(m.path, `${stem}${tx.rotate || tx.flip ? '-rotated' : ''}.${ext}`), ext).catch(() => null);
     if (!out) return;
     setBusy(true); busyRef.current = true;
-    try { await backend.saveMedia(m.path, out, tx); push('save', t('Saved'), out); } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, push, fail]);
+    try { await backend.saveMedia(m.path, out, tx); push('save', t('Saved'), out, revealAction(out)); } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, push, fail, revealAction]);
 
   // ---- recovery: autosave and restore
   const buildItems = useCallback(() => {
@@ -1781,6 +1784,7 @@ export default function App({ backend }: { backend: Backend }) {
     },
     hasPicture: () => !!docRef.current,
     undoReplace: () => { reopenRef.current(); },
+    revealAction,
   };
   const platform = usePlatform(backend, platformHost);
   // a PDF page's picture is never a recent file (its PDF is, see openPdf)
@@ -3100,7 +3104,7 @@ export default function App({ backend }: { backend: Backend }) {
             </div>
           )}
           {busy && <div className="busy" role="status">{t('Working…')}</div>}
-          <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
+          <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} onShowAll={() => showPanel('notifications')} />
           <ResultAnnouncer session={result} />
           {chip.announcer}
           {result && resultOpen && (

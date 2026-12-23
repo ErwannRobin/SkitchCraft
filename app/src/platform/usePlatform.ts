@@ -58,6 +58,8 @@ export interface PlatformHost {
   hasPicture?(): boolean;
   /** Brings back the picture the last paste replaced (the toast's Undo). */
   undoReplace?(): void;
+  /** The button that shows a saved file in its folder, where there is one (not in the browser demo). */
+  revealAction?(path: string): { label: string; run(): void } | undefined;
 }
 
 export interface Platform {
@@ -342,7 +344,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio, !!caps?.videoHidePointer), sized);
         if (path) {
           hostRef.current.openPaths([path]);
-          notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));
+          notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1), hostRef.current.revealAction?.(path));
         }
       } catch (e) {
         const { code } = errorMessage(e);

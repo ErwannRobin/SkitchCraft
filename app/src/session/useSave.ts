@@ -26,7 +26,9 @@ export interface SaveItem {
 
 interface Deps {
   backend: Backend; dialogs: Dialogs;
-  notify(type: NotifyType, title: string, detail?: string): void;
+  notify(type: NotifyType, title: string, detail?: string, action?: { label: string; run(): void }): void;
+  /** The button that shows a saved file in its folder, where there is one (not in the browser demo). */
+  revealAction?(path: string): { label: string; run(): void } | undefined;
   fail(e: unknown): void;
   mac: boolean;
   current(): SaveItem | null;
@@ -87,7 +89,7 @@ export function useSave(d: Deps) {
       // the source first, so the new file is the newest recent file
       const source = overSource ? Promise.resolve() : Promise.resolve().then(() => deps.current.rememberSource?.(item.key)).catch(() => {});
       void source.then(() => backend.recentAdd(r.outPath, { fileType: options.format, width: r.width, height: r.height })).catch(() => {});
-      notify('save', `Saved ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
+      notify('save', `Saved ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'), deps.current.revealAction?.(r.outPath));
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); }
   }, []);
