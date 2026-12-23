@@ -1344,5 +1344,9 @@ const strings: Record<string, string> = {
   "The save folder was not found": "De bewaarmap is niet gevonden",
   "SkitchCraft cannot write in the save folder": "SkitchCraft kan niet in de bewaarmap schrijven",
   "Choose where to save this picture. You can change the save folder in Settings.": "Kies waar je deze afbeelding wilt bewaren. Je kunt de bewaarmap wijzigen in Instellingen.",
+  "Most used share destinations": "Meest gebruikte deelbestemmingen",
+  "Share to {name}": "Deel met {name}",
+  "Put my most used share destinations first": "Zet mijn meest gebruikte deelbestemmingen vooraan",
+  "They become buttons next to Share and come first in the export sheet. The counts stay on this device.": "Ze worden knoppen naast Deel en staan vooraan in het exportvenster. De tellingen blijven op dit apparaat.",
 };
 export default strings;

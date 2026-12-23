@@ -1344,5 +1344,9 @@ const strings: Record<string, string> = {
   "The save folder was not found": "找不到保存文件夹",
   "SkitchCraft cannot write in the save folder": "SkitchCraft 无法写入保存文件夹",
   "Choose where to save this picture. You can change the save folder in Settings.": "请选取此图片的保存位置。你可以在“设置”中更改保存文件夹。",
+  "Most used share destinations": "最常用的共享目标",
+  "Share to {name}": "共享到 {name}",
+  "Put my most used share destinations first": "将我最常用的共享目标排在前面",
+  "They become buttons next to Share and come first in the export sheet. The counts stay on this device.": "它们会成为“共享”旁边的按钮，并在导出面板中排在最前。使用次数只保存在此设备上。",
 };
 export default strings;

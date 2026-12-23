@@ -1344,5 +1344,9 @@ const strings: Record<string, string> = {
   "The save folder was not found": "保存先フォルダが見つかりません",
   "SkitchCraft cannot write in the save folder": "SkitchCraft は保存先フォルダに書き込めません",
   "Choose where to save this picture. You can change the save folder in Settings.": "この画像の保存先を選択してください。保存先フォルダは「設定」で変更できます。",
+  "Most used share destinations": "よく使う共有先",
+  "Share to {name}": "{name}に共有",
+  "Put my most used share destinations first": "よく使う共有先を先頭に表示",
+  "They become buttons next to Share and come first in the export sheet. The counts stay on this device.": "「共有」の横にボタンとして表示され、書き出しシートでは先頭に並びます。使用回数はこのデバイスにのみ保存されます。",
 };
 export default strings;

@@ -1344,5 +1344,9 @@ const strings: Record<string, string> = {
   "The save folder was not found": "Nie znaleziono folderu zapisu",
   "SkitchCraft cannot write in the save folder": "SkitchCraft nie może zapisywać w folderze zapisu",
   "Choose where to save this picture. You can change the save folder in Settings.": "Wybierz, gdzie zapisać ten obraz. Folder zapisu możesz zmienić w Ustawieniach.",
+  "Most used share destinations": "Najczęściej używane miejsca udostępniania",
+  "Share to {name}": "Udostępnij w: {name}",
+  "Put my most used share destinations first": "Pokazuj najpierw moje najczęściej używane miejsca udostępniania",
+  "They become buttons next to Share and come first in the export sheet. The counts stay on this device.": "Stają się przyciskami obok przycisku Udostępnij i są pierwsze w arkuszu eksportu. Liczniki pozostają na tym urządzeniu.",
 };
 export default strings;

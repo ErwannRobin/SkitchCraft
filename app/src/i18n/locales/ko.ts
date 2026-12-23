@@ -1344,5 +1344,9 @@ const strings: Record<string, string> = {
   "The save folder was not found": "저장 폴더를 찾을 수 없습니다",
   "SkitchCraft cannot write in the save folder": "SkitchCraft가 저장 폴더에 쓸 수 없습니다",
   "Choose where to save this picture. You can change the save folder in Settings.": "이 그림을 저장할 위치를 선택하세요. 저장 폴더는 설정에서 변경할 수 있습니다.",
+  "Most used share destinations": "가장 많이 쓰는 공유 대상",
+  "Share to {name}": "{name}(으)로 공유",
+  "Put my most used share destinations first": "가장 많이 쓰는 공유 대상을 먼저 표시",
+  "They become buttons next to Share and come first in the export sheet. The counts stay on this device.": "공유 버튼 옆에 버튼으로 표시되고 내보내기 시트에서 맨 앞에 놓입니다. 사용 횟수는 이 기기에만 저장됩니다.",
 };
 export default strings;
