@@ -42,8 +42,8 @@ export interface ListPlan {
   whole: boolean;
 }
 
-/** What to ask the service for a scope, an order and a search. */
-export function planList(scope: Scope, sort: Sort, q: string): ListPlan {
+/** What to ask the service for a scope, an order and a search. In groups ("Arrange by"), every page is read. */
+export function planList(scope: Scope, sort: Sort, q: string, grouped = false): ListPlan {
   const ss = serviceSort(sort);
   const clientScope = scope.type === 'recent' || scope.type === 'editable' || scope.type === 'expiring';
   const query = {
@@ -52,7 +52,7 @@ export function planList(scope: Scope, sort: Sort, q: string): ListPlan {
     tags: scope.type === 'tag' ? [scope.name] : [],
   };
   const whole = !query.q && query.folder === null && query.tags.length === 0;
-  return { key: JSON.stringify(query), query, clientScope, clientSort: ss === null, all: clientScope || ss === null, whole };
+  return { key: JSON.stringify(query), query, clientScope, clientSort: ss === null, all: clientScope || ss === null || grouped, whole };
 }
 
 /**
@@ -96,7 +96,8 @@ export const wantsMore = (s: ListState, plan: ListPlan, shownEnd: number, shown:
  */
 export function shownPictures(items: readonly Publication[], plan: ListPlan, scope: Scope, sort: Sort, q: string, fromCopy: boolean, lang?: string): Publication[] {
   if (fromCopy) return sortPictures(scopePictures(items, scope).filter((p) => matches(p, q, lang)), sort, lang);
-  const inScope = plan.clientScope ? scopePictures(items, scope) : [...items];
+  // The service filtered the folder or tag already; a picture moved or untagged here since then leaves the list at once.
+  const inScope = scopePictures(items, scope);
   return plan.clientSort ? sortPictures(inScope, sort, lang) : inScope;
 }
 
@@ -153,6 +154,9 @@ export function writeCopy(c: LibraryCopy, store: Store | null = local()): void {
 export function clearCopy(store: Store | null = local()): void {
   try { store?.removeItem(COPY_KEY); } catch { /* blocked */ }
 }
+/** Pictures with a new folder or new tags (by id); the others are the same objects. */
+export const withPatches = (items: readonly Publication[], patches: ReadonlyMap<string, { folderId?: string | null; tags?: string[] }>): Publication[] =>
+  items.map((p) => { const x = patches.get(p.id); return x ? { ...p, ...x } : p; });
 /** The copy with one picture changed (renamed) or several gone (deleted). */
 export function patchCopy(c: LibraryCopy, change: { replace?: Publication; remove?: readonly string[] }): LibraryCopy {
   const gone = new Set(change.remove ?? []);

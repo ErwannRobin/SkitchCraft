@@ -12,9 +12,9 @@ export function topbar({ name, live = false }) {
   return `<header class="topbar traffic-inset" ${live ? `role="toolbar" aria-label="${t('Main toolbar')}"` : ''}>${lights}
     <div class="top-left"><span class="doc-name">${icon('doc', 16)}<span class="doc-title">${name}</span>${chevron}</span></div>
     <div class="top-center">
-      <div class="top-wrap"><div class="split capture-split"><button type="button" class="split-main" data-do="capture"${off}>${icon('capture', 24)}<span class="lbl">${t('Capture')}</span></button>
+      <div class="top-wrap"><div class="split capture-split"><button type="button" class="split-main" data-do="capture" aria-label="${t('Capture')}"${off}>${icon('capture', 24)}<span class="lbl">${t('Capture')}</span></button>
         <button type="button" class="split-arrow" data-do="capture-menu" aria-label="${t('More capture options')}" aria-haspopup="menu" aria-expanded="false"${off}>${chevron}</button></div></div>
-      <div class="split share-split"><button type="button" class="split-main" data-do="share"${off}>${icon('share')}<span class="lbl">${t('Share')}</span></button></div>
+      <div class="split share-split"><button type="button" class="split-main" data-do="share" aria-label="${t('Share')}"${off}>${icon('share')}<span class="lbl">${t('Share')}</span></button></div>
     </div>
     <div class="top-right">
       <span class="adv-only">${btn('icon-btn', t('Inspector'), icon('inspector'), `data-panel="info" aria-pressed="false"${off}`)}${btn('icon-btn', t('Action history'), icon('history'), `data-panel="history" aria-pressed="false"${off}`)}${btn('icon-btn bell-btn', t('Notifications'), icon('bell'), `data-panel="bell" aria-pressed="false"${off}`)}</span>
@@ -64,14 +64,14 @@ const CMDS = [
   ['angle', t('Rotate by angle…'), t('Turn the picture to any angle.')], ['resize', t('Resize…'), t('Resize the picture.')],
   ['adjust', t('Adjust colours…'), t('Brightness, contrast, saturation, exposure and temperature.')],
 ];
-export const HIDE_CLEAR = `<button type="button" class="ctx-btn" data-do="hide" aria-pressed="false">${icon('hide')}<span class="lbl">${t('Hide annotations')}</span></button><button type="button" class="ctx-btn" data-do="clear">${icon('trash')}<span class="lbl">${t('Clear annotations')}</span></button>`;
+export const HIDE_CLEAR = `<button type="button" class="ctx-btn" data-do="hide" aria-label="${t('Hide annotations')}" aria-pressed="false">${icon('hide')}<span class="lbl">${t('Hide annotations')}</span></button><button type="button" class="ctx-btn" data-do="clear" aria-label="${t('Clear annotations')}">${icon('trash')}<span class="lbl">${t('Clear annotations')}</span></button>`;
 
 /** The band above the picture: the Advanced switch, with the picture commands when it is on. */
 export function band(advanced, { options = '', live = true } = {}) {
   const off = live ? '' : ' tabindex="-1"';
   const cmds = CMDS.map((c) => (c ? `<button type="button" class="cmd-btn" data-tip="${c[2]}" aria-label="${c[1]}" title="${c[1]}"${off}>${icon(c[0])}${c[3] ? chevron : ''}</button>` : '<span class="top-sep" aria-hidden="true"></span>')).join('');
   return `<div class="stage-band${advanced ? ' on' : ''}">${advanced ? `<div class="advbar-cmds" role="toolbar" aria-label="${t('Advanced image tools')}">${cmds}</div>` : options ? `<div class="ctx-band"><div class="ctxbar">${options}</div></div>` : ''}
-    <span class="band-end"><button type="button" class="adv-switch${advanced ? ' on' : ''}" role="switch" aria-checked="${advanced}" data-do="advanced"${off}>${icon('sparkle', 16)}<span>${t('Advanced')}</span><span class="adv-knob" aria-hidden="true"></span></button></span></div>`;
+    <span class="band-end"><button type="button" class="adv-switch${advanced ? ' on' : ''}" role="switch" aria-checked="${advanced}" aria-label="${t('Advanced')}" data-do="advanced"${off}>${icon('sparkle', 16)}<span>${t('Advanced')}</span><span class="adv-knob" aria-hidden="true"></span></button></span></div>`;
 }
 
 export function statusbar({ name, dims, pct = '', format = 'PNG', id, page = '', live = false }) {

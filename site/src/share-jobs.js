@@ -2,19 +2,22 @@
 //   1. Active publications not viewed for 12 months (expires_at passed) become `expired`: their addresses answer 410.
 //      If a run would expire an abnormal share of the active publications at once (broken view counting, a wrong
 //      clock), it expires nothing, logs it and waits for a person (docs/cloud-implementation-progress.md, decision 7).
-//   2. The files of expired publications are deleted after a grace period (graceDays), so a mistake can be undone.
+//   2. The files of expired publications are deleted after a grace period (graceDays), so a mistake can be undone; the
+//      files of deleted publications and accounts whose clean-up was interrupted are deleted too.
 //   3. Security events older than eventDays are deleted (hashed addresses are not kept longer).
 //   4. Stage 2: a paid plan's (Pro, Studio) pictures never expire; renditions are brought to what each owner's plan asks for (the
 //      strip that a plan change or a failed render left to do), and sign-in requests older than a day are deleted.
 //   5. Issue #287 §3.9: the expiry and grace reminders are mailed, the storage reminders re-armed (src/messages.js).
 import { dropFiles, limits, logEvent, purgeCache } from "./share.js";
 import { reconcileRenditions } from "./share-plans.js";
+import { emptyTrash } from "./account.js";
 import { runMailJobs } from "./messages.js";
 
 // Publications that can expire: those of owners who are not Pro.
 const EXPIRABLE = "status = 'active' AND expires_at < ? AND owner_id NOT IN (SELECT id FROM owners WHERE plan != 'free')";
 
-const DAY = 24 * 3600_000;
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
 const BATCH = 500;
 // At most this share of the active publications may expire in one run (and never more than MAX_EXPIRE_PER_RUN).
 const MAX_EXPIRE_SHARE = 0.1;
@@ -41,14 +44,17 @@ export async function runShareJobs(env, at = Date.now(), origin = env.SITE_ORIGI
     }
   }
 
+  // Expired past the grace period, and deleted or removed ones whose files an interruption left (they go at once).
   const { results: old } = await db.prepare(
-    "SELECT id, master_key, rendition_key, sidecar_key, document_key FROM publications WHERE status = 'expired' AND files_dropped = 0 AND ended_at < ? LIMIT ?",
-  ).bind(at - L.graceDays * DAY, BATCH).all();
+    "SELECT id, master_key, rendition_key, sidecar_key, document_key FROM publications WHERE files_dropped = 0 AND ((status = 'expired' AND ended_at < ?) OR (status IN ('deleted', 'removed') AND ended_at < ?)) LIMIT ?",
+  ).bind(at - L.graceDays * DAY, at - HOUR, BATCH).all();
   for (const row of old) {
     await dropFiles(env, row);
     await db.prepare("UPDATE publications SET files_dropped = 1 WHERE id = ?").bind(row.id).run();
     report.dropped++;
   }
+
+  report.trash = await emptyTrash(env);
 
   const purged = await db.prepare("DELETE FROM events WHERE created_at < ?").bind(at - L.eventDays * DAY).run();
   report.events = purged?.meta?.changes ?? 0;

@@ -7,7 +7,8 @@ import { runShareJobs } from "./share-jobs.js";
 import { setPlan, solidPng, stripHeight, stripLabel } from "./share-plans.js";
 import { STRIPE_API_VERSION, stripeForm, verifyStripeSignature } from "./billing.js";
 import { inspectImage } from "./share-image.js";
-import { newSignInCode } from "./account.js";
+import { newSignInCode, timeText } from "./account.js";
+import { LANGUAGES } from "../public/locales/index.js";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 
@@ -54,7 +55,7 @@ async function signIn(env, key = DEVICE_KEY, email = "ada@example.com") {
   const page = await get(env, path(link) + new URL(link).search);
   assert.equal(page.status, 200);
   assert.ok(!(await page.text()).includes(code), "the page never shows the code");
-  const confirmed = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
+  const confirmed = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
   assert.equal(confirmed.status, 200);
   assert.ok((await confirmed.text()).includes('href="/library"'), "the signed-in page links to the web library");
   const polled = await api(env, `/api/account/sign-in/${request}`, { key });
@@ -102,7 +103,7 @@ test("sign-in by e-mail link: the link's page confirms with a POST, the app's po
   assert.equal((await api(env, `/api/account/sign-in/${request}`, { key: OTHER_KEY })).status, 404);
 
   const token = new URL(link).searchParams.get("t");
-  const post = (t) => call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${t}` }));
+  const post = (t) => call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${t}` }));
   assert.equal(page.headers.get("Set-Cookie"), null, "the GET signs no browser in");
   const confirmed = await post(token);
   assert.equal(confirmed.status, 200);
@@ -169,6 +170,30 @@ test("signing out revokes this device's key; the pictures stay with the account"
   await signIn(env, THIRD_KEY);
   assert.equal((await (await api(env, "/api/share/exports", { key: THIRD_KEY })).json()).exports.length, 1);
   assert.equal((await api(env, "/api/account/sign-out", { method: "POST", key: OTHER_KEY })).status, 404);
+});
+
+test("the account's devices are listed, and one signs another out", async () => {
+  const env = accountEnv();
+  await publish(env);
+  assert.equal((await api(env, "/api/account/devices")).status, 409, "not signed in");
+  assert.equal((await api(env, "/api/account/devices", { key: THIRD_KEY })).status, 404, "never seen");
+  await signIn(env);
+  await signIn(env, OTHER_KEY);
+  const res = await api(env, "/api/account/devices");
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  const { devices } = await res.json();
+  assert.equal(devices.length, 2);
+  assert.equal(devices.filter((d) => d.current).length, 1);
+  for (const d of devices) assert.deepEqual(Object.keys(d).sort(), ["current", "id", "label", "last_used_at"]);
+  const other = devices.find((d) => !d.current);
+  assert.equal((await api(env, "/api/account/devices/0000000000000000", { method: "DELETE" })).status, 404);
+  assert.equal((await api(env, "/api/account/devices", { method: "POST" })).status, 405);
+  // A device of nobody's account cannot sign it out.
+  await publish(env, makePng(4, 3), { key: THIRD_KEY });
+  assert.equal((await api(env, `/api/account/devices/${other.id}`, { key: THIRD_KEY, method: "DELETE" })).status, 409);
+  assert.equal((await api(env, `/api/account/devices/${other.id}`, { method: "DELETE" })).status, 204);
+  assert.equal((await (await api(env, "/api/account", { key: OTHER_KEY })).json()).error, "key_revoked");
+  assert.equal((await (await api(env, "/api/account/devices")).json()).devices.length, 1);
 });
 
 test("sign-in links expire, are limited per address, and need the mail service", async () => {
@@ -639,7 +664,7 @@ test("typed code: works for 10 minutes; too many wrong codes are limited across 
   assert.ok(limited.headers.get("Retry-After"));
   // The link still works.
   const link = /https:\/\/\S+\/account\/confirm\?t=\S+/.exec(env.EMAIL.sent.at(-1).text)[0];
-  assert.equal((await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}` }))).status, 200);
+  assert.equal((await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}` }))).status, 200);
   assert.equal((await (await api(env, `/api/account/sign-in/${r.request}`)).json()).status, "done");
 });
 
@@ -650,7 +675,7 @@ test("the link's page shows the device, the time and the account, and can refuse
   const html = await (await get(env, path(link) + new URL(link).search)).text();
   assert.ok(html.includes("SkitchCraft on macOS") && html.includes("ada@example.com") && html.includes('datetime="2026-12-01T12:00:00.000Z"'));
   assert.ok(!html.includes("198.51.100"), "no address");
-  const refused = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}&do=refuse` }));
+  const refused = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}&do=refuse` }));
   assert.equal(refused.status, 200);
   assert.equal(refused.headers.get("Set-Cookie"), null);
   assert.equal((await (await api(env, `/api/account/sign-in/${request}`)).json()).status, "cancelled");
@@ -763,4 +788,14 @@ test("migration 0006 is additive: the previous Worker's sign-in insert still wor
   assert.deepEqual({ ...db.prepare("SELECT code_hash, code_attempts FROM sign_ins").get() }, { code_hash: null, code_attempts: 0 });
   db.prepare("INSERT INTO owners (id, namespace, created_at) VALUES ('o', 'u-x', 1)").run();
   assert.equal(db.prepare("SELECT deleted_at FROM owners").get().deleted_at, null);
+});
+
+test("the time of a sign-in request is written in the reader's language, with its zone", () => {
+  const at = Date.UTC(2026, 11, 22, 14, 5);
+  for (const { code: lang } of LANGUAGES) {
+    const said = timeText(at, lang);
+    assert.ok(!said.includes("T14:05"), `${lang}: ${said}`);
+    assert.match(said, /UTC/, lang);
+  }
+  assert.match(timeText(at, "de"), /22\. Dez\. 2026/);
 });

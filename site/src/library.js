@@ -37,10 +37,11 @@ import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, isPublicId, randomString, sha256Hex } from "./share-ids.js";
 import { LIST_SORT_NAMES, PUBLIC_FIELDS, batchPictures, cleanTitle, deleteDocument, describe, documentResponse, endPublication, endPublications, keyRevoked, limits, logEvent, openUrl, ownedPage, ownerOfKey, patchPicture, revokedKey, setTitle } from "./share.js";
 import { handleFolders, handleTags } from "./share-folders.js";
-import { accountState, deleteAccount, translator } from "./account.js";
+import { accountState, deleteAccount, translator, devicesOf, signOutDevice } from "./account.js";
 import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, localPath, pageLanguage, shell, sizeText } from "./share-public.js";
 import { RTL } from "../public/locales/index.js";
+import { priceText } from "../public/plans.js";
 import { SCRIPT_TEXTS } from "../public/library-texts.js";
 import { libraryMail } from "./sign-in-mail.js";
 import { observed } from "./health.js";
@@ -82,12 +83,12 @@ export async function sessionOf(request, env) {
   const row = await db.prepare("SELECT owner_id, last_used_at, expires_at FROM web_sessions WHERE id_hash = ? AND revoked_at IS NULL").bind(hash).first();
   const t = now(env);
   if (!row || row.expires_at < t) return null;
-  let owner = await db.prepare("SELECT id, kind, namespace, state, plan, quota_grace_until, merged_into FROM owners WHERE id = ?").bind(row.owner_id).first();
+  let owner = await db.prepare("SELECT id, kind, namespace, state, plan, quota_grace_until, merged_into, deleted_at FROM owners WHERE id = ?").bind(row.owner_id).first();
   // A device signed in to an account later: its pictures moved to the account.
   for (let i = 0; owner?.merged_into && i < 3; i++) {
-    owner = await db.prepare("SELECT id, kind, namespace, state, plan, quota_grace_until, merged_into FROM owners WHERE id = ?").bind(owner.merged_into).first();
+    owner = await db.prepare("SELECT id, kind, namespace, state, plan, quota_grace_until, merged_into, deleted_at FROM owners WHERE id = ?").bind(owner.merged_into).first();
   }
-  if (!owner) return null;
+  if (!owner || owner.deleted_at) return null;
   if (t - row.last_used_at > HOUR) await db.prepare("UPDATE web_sessions SET last_used_at = ? WHERE id_hash = ?").bind(t, hash).run();
   return { hash, owner };
 }
@@ -406,7 +407,7 @@ function staticList(t, lang, query, list, folders, account) {
     }
     return `<div class="empty">${icon("search", 40, "eic")}<h2>${escapeHtml(query.q ? t("Nothing matches") : t("Nothing here yet"))}</h2>${query.q ? `<p>${escapeHtml(t("No title or tag contains “{q}”.", { q: query.q }))}</p>` : ""}<p><a class="sc-btn secondary" href="/library">${escapeHtml(t("Clear filters"))}</a></p></div>`;
   }
-  const folderItems = subfolders.map((f) => `<li class="lib-item lib-folder"><a class="lib-thumb fold" href="${escapeHtml(libraryHref(query, { folder: f.id, q: "" }))}">${icon("folder", 32)}</a><div class="lib-body"><h2 class="lib-title"><a href="${escapeHtml(libraryHref(query, { folder: f.id, q: "" }))}">${escapeHtml(f.name)}</a></h2><p class="muted cap">${escapeHtml(t("Pictures: {n}", { n: numText(f.count, lang) }))}</p></div></li>`);
+  const folderItems = subfolders.map((f) => `<li class="lib-item lib-folder"><a class="lib-thumb fold" href="${escapeHtml(libraryHref(query, { folder: f.id, q: "" }))}" tabindex="-1" aria-hidden="true">${icon("folder", 32)}</a><div class="lib-body"><h2 class="lib-title"><a href="${escapeHtml(libraryHref(query, { folder: f.id, q: "" }))}">${escapeHtml(f.name)}</a></h2><p class="muted cap">${escapeHtml(t("Pictures: {n}", { n: numText(f.count, lang) }))}</p></div></li>`);
   const more = list.next_cursor ? `<p class="lib-more"><a class="sc-btn secondary" href="${escapeHtml(libraryHref(query, { cursor: list.next_cursor }))}">${escapeHtml(t("More pictures"))}</a></p>` : "";
   return `<p class="muted cap lib-count">${escapeHtml(t("Pictures: {n}", { n: numText(list.total, lang) }))}</p>
 <ul class="lib-list">
@@ -452,7 +453,7 @@ function itemHtml(x, t, lang, folders, account) {
   const title = x.title || t("Untitled");
   const download = x.editable ? `/library/document/${x.id}` : x.raw_url;
   return `<li class="lib-item${live ? "" : " sc-ended"}" id="p-${escapeHtml(x.id)}">
-${live ? `<a class="lib-thumb" href="${escapeHtml(x.url)}"><img src="${escapeHtml(x.thumb_url)}" alt="" loading="lazy" width="${x.width}" height="${x.height}"></a>` : `<span class="lib-thumb"></span>`}
+${live ? `<a class="lib-thumb" href="${escapeHtml(x.url)}" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(x.thumb_url)}" alt="" loading="lazy" width="${x.width}" height="${x.height}"></a>` : `<span class="lib-thumb"></span>`}
 <div class="lib-body">
 <h2 class="lib-title">${escapeHtml(title)}${status ? ` <span class="sc-chip">${escapeHtml(status)}</span>` : ""}${x.editable ? ` <span class="sc-chip">${icon("pencil", 12)}<span>${escapeHtml(t("Editable copy"))}</span></span>` : ""}${soon ? ` <span class="sc-chip warning">${icon("clock", 12)}<span>${escapeHtml(t("Expires {date}", { date: dateText(x.expires_at, lang) }))}</span></span>` : ""}</h2>
 ${live ? `<p class="lib-link"><a href="${escapeHtml(x.url)}">${escapeHtml(x.url)}</a></p>` : ""}
@@ -494,13 +495,6 @@ async function storageParts(env, ownerId) {
   const row = await env.SHARE_DB.prepare("SELECT COALESCE(SUM(bytes), 0) AS pictures, COALESCE(SUM(document_bytes), 0) AS copies FROM publications WHERE owner_id = ? AND status = 'active'").bind(ownerId).first();
   return { pictures: Number(row?.pictures ?? 0), copies: Number(row?.copies ?? 0) };
 }
-
-async function devicesOf(env, ownerId) {
-  const { results } = await env.SHARE_DB.prepare("SELECT key_hash, label, created_at, last_used_at FROM device_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY last_used_at DESC LIMIT 50").bind(ownerId).all();
-  return results.map((r) => ({ id: String(r.key_hash).slice(0, DEVICE_ID), label: r.label, last_used_at: r.last_used_at }));
-}
-/** A device in a form: the start of its key's hash (the key itself is never stored). */
-const DEVICE_ID = 16;
 
 async function accountPage(request, env, session, lang) {
   const t = await translator(lang);
@@ -547,11 +541,11 @@ ${big.length ? `<ul class="biglist">${big.map((b) => {
   } else {
     const benefits = [t("{storage} of storage", { storage: sizeText(s.free_limit, lang) }), ...(account.watermark ? [t("The SkitchCraft strip under each picture")] : []), ...(account.retention_days ? [t("A picture not viewed for {days} days is deleted.", { days: numText(account.retention_days, lang) })] : [])];
     const buy = account.purchases && account.signed_in
-      ? `<div class="btnrow">${actionForm("checkout-year", "", t("Pro yearly · {price}", { price: prices.year ?? "" }), "primary")}${actionForm("checkout-month", "", t("Pro monthly · {price}", { price: prices.month ?? "" }), "secondary")}</div>`
+      ? `<div class="btnrow">${actionForm("checkout-year", "", t("Pro yearly · {price}", { price: priceText(prices.year ?? "", lang) }), "primary")}${actionForm("checkout-month", "", t("Pro monthly · {price}", { price: priceText(prices.month ?? "", lang) }), "secondary")}</div>`
       : account.purchases ? `<p class="muted cap">${escapeHtml(t("Pro needs an account: sign in from the app with your e-mail address first."))}</p>` : "";
     planBody = `<ul class="benefits">${benefits.map((b) => `<li>${icon("check")}<span>${escapeHtml(b)}</span></li>`).join("")}</ul>
 ${buy}
-<p><a href="${escapeHtml(localPath(lang, "/pricing"))}">${escapeHtml(t("See plans"))}</a></p>`;
+<p class="see-plans"><a href="${escapeHtml(localPath(lang, "/pricing"))}">${escapeHtml(t("See plans"))}</a></p>`;
   }
   const plan = `<section class="cardw" aria-labelledby="pl-t" id="plan">
 <h2 id="pl-t"><span>${escapeHtml(t("Plan"))}</span><span class="sc-chip${account.plan_rank > 0 ? " success" : ""}">${escapeHtml(account.plan_label)}</span></h2>
@@ -628,7 +622,7 @@ function icon(name, size = 16, wrap = "") {
  * A change must come from a page of this site: the browser's Origin says so, or, when it sends no Origin or `null`
  * (a page with a strict referrer policy), its Sec-Fetch-Site.
  */
-function fromThisSite(request, url) {
+export function fromThisSite(request, url) {
   const origin = request.headers.get("Origin");
   if (origin && origin !== "null") return origin === url.origin;
   return request.headers.get("Sec-Fetch-Site") === "same-origin";
@@ -655,8 +649,13 @@ async function handleSignIn(request, env, lang, url) {
   }
   const account = await env.SHARE_DB.prepare("SELECT owner_id FROM accounts WHERE email = ?").bind(email).first();
   const token = newToken();
-  await env.SHARE_DB.prepare("INSERT INTO web_links (token_hash, kind, owner_id, email, ip_hash, created_at, expires_at) VALUES (?, 'mail', ?, ?, ?, ?, ?)")
-    .bind(await linkHash(token), account?.owner_id ?? null, email, ip, tNow, tNow + L.signInMinutes * MINUTE).run();
+  // Counted again in the same statement: requests sent at the same moment cannot mail more than the limits.
+  const kept = await env.SHARE_DB.prepare(
+    `INSERT INTO web_links (token_hash, kind, owner_id, email, ip_hash, created_at, expires_at) SELECT ?1, 'mail', ?2, ?3, ?4, ?5, ?6
+      WHERE (SELECT COUNT(*) FROM web_links WHERE kind = 'mail' AND email = ?3 AND created_at > ?7) < ?8
+        AND (SELECT COUNT(*) FROM web_links WHERE kind = 'mail' AND ip_hash = ?4 AND created_at > ?7) < ?9`,
+  ).bind(await linkHash(token), account?.owner_id ?? null, email, ip, tNow, tNow + L.signInMinutes * MINUTE, tNow - HOUR, L.signInsEmailHour, L.signInsIpHour).run();
+  if (!kept?.meta?.changes) return signInPage(request, env, lang, t("Too many sign-in e-mails for now. Try again in an hour."));
   const link = `${url.origin}/library/confirm?t=${token}`;
   const local = env.ACCOUNT_DEV_LINKS === "1" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   if (env.EMAIL) {
@@ -726,14 +725,8 @@ async function handleAction(request, env, ctx, session, url) {
   }
   if (action === "sign-out-device") {
     // As POST /api/account/sign-out from that device: its key stops working, its pictures stay with the account.
-    if (owner.kind !== "account" || !/^[0-9a-f]{16}$/.test(id)) return redirect(back);
-    const row = await env.SHARE_DB.prepare("SELECT key_hash FROM device_keys WHERE owner_id = ? AND revoked_at IS NULL AND substr(key_hash, 1, 16) = ?").bind(owner.id, id).first();
-    if (row) {
-      await env.SHARE_DB.batch([
-        env.SHARE_DB.prepare("UPDATE device_keys SET revoked_at = ? WHERE key_hash = ? AND owner_id = ?").bind(now(env), row.key_hash, owner.id),
-        logEvent(env, "sign_out", { ownerId: owner.id, detail: "web" }),
-      ]);
-    }
+    if (owner.kind !== "account") return redirect(back);
+    await signOutDevice(env, owner.id, id, "web", session.hash);
     return done("device");
   }
   if (action === "mails") {
@@ -924,6 +917,8 @@ export async function handleLibrary(request, env, ctx) {
       const gone = () => page(request, 410, lang, t, t("Your SkitchCraft library"), card(`${h1(t("This link no longer works"))}
 <p>${escapeHtml(t("It was already used, or it is too old. Ask for a new one."))}</p><p><a class="sc-btn secondary" href="/library">${escapeHtml(t("Your SkitchCraft library"))}</a></p>`));
       if (request.method === "POST") {
+        // Only from this site's own page: another site could otherwise sign a visitor in to a library not theirs.
+        if (!fromThisSite(request, url)) return new Response("Forbidden\n", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8", ...NO_STORE } });
         const form = await readForm(request, 512);
         const row = await takeLink(env, form?.get("t"), "mail");
         return row ? redirect("/library", { "Set-Cookie": await startSession(env, row.owner_id) }) : gone();

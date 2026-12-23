@@ -17,7 +17,7 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 /* Cancel: a round ✕, the first thing at the top left */
 .rec-bar .rec-discard { width: 24px; height: 24px; padding: 0; flex: none; display: inline-grid; place-items: center; color: var(--muted); }
 .rec-bar .rec-discard:hover { color: var(--text); border-color: var(--muted); }
-.rec-stop { display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; background: #f0323c !important; border-color: #f0323c !important; color: #fff !important; font-weight: 600 !important; }
+.rec-stop { display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; background: #d4202b !important; border-color: #d4202b !important; color: #fff !important; font-weight: 600 !important; }
 .rec-stop-square { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
 .rec-bar button:disabled { opacity: .45; cursor: default; }
 .rec-pause-icon { width: 10px; height: 11px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; box-sizing: border-box; }
@@ -37,7 +37,7 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-split:has(> .rec-toggle[aria-pressed="true"]) > .rec-source { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-text); box-shadow: inset 1px 0 0 rgba(255, 255, 255, .3); }
 /* Record / Pause: one width whatever it says (the labels are stacked in one grid cell) */
 .rec-bar .rec-play { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px 0 10px; font-weight: 600; }
-.rec-bar .rec-play.ready { border-color: #f0323c; color: #f0323c; }
+.rec-bar .rec-play.ready { border-color: var(--danger); color: var(--danger); }
 .rec-swap { display: inline-grid; }
 .rec-swap > span { grid-area: 1 / 1; text-align: left; }
 .rec-swap > .off { visibility: hidden; }
@@ -125,7 +125,7 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-screen-size { font-weight: 400; opacity: .7; font-variant-numeric: tabular-nums; margin-left: 6px; }
 
 /* status in the main window (when it stays visible while recording) */
-.record-status .record-stop { background: #f0323c; border-color: #f0323c; color: #fff; font-weight: 600; }
+.record-status .record-stop { background: #d4202b; border-color: #d4202b; color: #fff; font-weight: 600; }
 .record-time { font-variant-numeric: tabular-nums; }
 
 /* live drawing overlay (rec-draw): fully transparent, only the strokes show */

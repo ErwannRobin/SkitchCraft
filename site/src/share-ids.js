@@ -112,3 +112,11 @@ export async function ipHash(request, env) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SHARE_SALT), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(address))).slice(0, 32);
 }
+
+/** Compares two strings in a time that does not depend on where they differ (codes, signatures). */
+export function sameText(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}

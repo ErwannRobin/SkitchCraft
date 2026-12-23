@@ -2,14 +2,15 @@
 // Details (a grid with sortable columns) and Preview (a listbox of thumbnails with a selection rectangle). Each view is
 // virtualized: only the rows in sight (and a few around them) are in the page, so 1,000 pictures scroll smoothly. The
 // focus stays on the view itself; the current item is its aria-activedescendant and is always drawn.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as RMouseEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as RMouseEvent, type ReactNode, type RefObject } from 'react';
 import { currentLang, t } from '../../i18n';
 import { sizeText, thumbnailOf, type CloudFolder, type Publication } from '../../lib/cloud';
 import {
-  COLUMN_WIDTH, NUMERIC_COLUMNS, columnLabel, expiresSoon, pageViews, fileViews, scrollToRow, tilesPerRow, titleOf, visibleRange,
-  type Selection, type Sort, type SortKey, type View,
+  COLUMN_WIDTH, NUMERIC_COLUMNS, columnLabel, expiresSoon, pageViews, fileViews, moveIndex, scrollToRow, tilesPerRow, titleOf,
+  type NavKey, type Selection, type Sort, type SortKey, type View,
 } from './model';
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ClockIcon, FolderIcon, ImageIcon, PencilIcon, StripIcon } from './icons';
+import { layoutRows, moveByRow, rowOfItem, rowsHeight, visibleRows, type GroupHead } from './filing';
 import { fileViewsText, pageViewsText } from '../sharedChipModel';
 
 export type Item = { kind: 'folder'; id: string; folder: CloudFolder; count: number } | { kind: 'pic'; id: string; p: Publication };
@@ -17,6 +18,9 @@ export type Item = { kind: 'folder'; id: string; folder: CloudFolder; count: num
 export const LIST_ROW = 28;
 export const DETAILS_ROW = 30;
 export const DETAILS_HEAD = 28;
+/** A group's header ("Arrange by"). */
+export const GROUP_HEAD = 30;
+const NO_HEADS: readonly GroupHead[] = [];
 /** A tile's height: the picture (4:3), its padding, the caption and the gap. */
 export const tileRow = (tile: number) => Math.round(tile * 0.75) + 46;
 const PREVIEW_PAD = 8;
@@ -64,9 +68,19 @@ export interface ItemsProps {
   label: string;
   onSort(k: SortKey): void;
   onPick(id: string, m: { shift: boolean; toggle: boolean }): void;
+  /** The button went down on an item: the explorer may start a drag. `kept`: it is one of several selected, so the
+   *  selection stays until the button comes up without a drag. */
+  onGrab?(e: RMouseEvent, id: string, kept: boolean): void;
+  /** The context menu of an item, at a point. */
+  onMenu?(id: string, at: { x: number; y: number }): void;
+  /** The groups of "Arrange by", in order; items before the first (folders) have no header. */
+  heads?: readonly GroupHead[];
+  /** The folder item a drag is over. */
+  dropItem?: string | null;
   onRect(ids: string[], add: boolean): void;
   onOpen(id: string): void;
-  onKey(e: KeyboardEvent<HTMLDivElement>, cols: number, page: number): void;
+  /** `move`: the item a navigation key leads to from the item at `from` (-1: none has the focus). */
+  onKey(e: KeyboardEvent<HTMLDivElement>, move: (from: number, key: NavKey) => number): void;
   /** Called with the scroll box, so the explorer can bring the focused item into view. */
   scrollRef?: RefObject<{ reveal(index: number): void } | null>;
   children?: ReactNode;
@@ -108,11 +122,12 @@ export function Items(p: ItemsProps) {
   const pad = view === 'preview' ? PREVIEW_PAD : 0;
   const cols = view === 'preview' ? tilesPerRow(box.width - 2 * PREVIEW_PAD, tile, TILE_GAP) : 1;
   const rowH = view === 'list' ? LIST_ROW : view === 'details' ? DETAILS_ROW : tileRow(tile);
-  const rows = Math.ceil(n / cols);
-  const range = visibleRange(box.top - head - pad, box.height - head, rowH, rows);
+  const heads = p.heads ?? NO_HEADS;
+  const rows = useMemo(() => layoutRows(n, cols, rowH, heads, GROUP_HEAD), [n, cols, rowH, heads]);
+  const range = visibleRows(rows, box.top - pad, box.height - head);
   const page = Math.max(1, Math.floor((box.height - head) / rowH) - 1);
   const focusIndex = sel.focus === null ? -1 : items.findIndex((x) => x.id === sel.focus);
-  const drawnEnd = Math.min(n, range.end * cols);
+  const drawnEnd = rows[range.end - 1]?.end ?? 0;
   const { onRange } = p;
   useEffect(() => { onRange?.(drawnEnd); }, [onRange, drawnEnd]);
 
@@ -123,8 +138,9 @@ export function Items(p: ItemsProps) {
       reveal(index: number) {
         const el = ref.current;
         if (!el || index < 0) return;
-        const row = Math.floor(index / cols);
-        const top = scrollToRow(el.scrollTop - pad, el.clientHeight - head, rowH, row) + pad;
+        const row = rows[rowOfItem(rows, index)];
+        if (!row) return;
+        const top = scrollToRow(el.scrollTop - pad, el.clientHeight - head, row) + pad;
         if (top !== el.scrollTop) { el.scrollTop = top; read(); }
       },
     };
@@ -147,8 +163,11 @@ export function Items(p: ItemsProps) {
 
   // Which items to draw: the rows in sight, and the focused item wherever it is (it is the active descendant).
   const drawn: number[] = [];
-  for (let i = range.start * cols; i < Math.min(n, range.end * cols); i++) drawn.push(i);
+  for (const r of rows.slice(range.start, range.end)) for (let i = r.start; i < r.end; i++) drawn.push(i);
   if (focusIndex >= 0 && !drawn.includes(focusIndex)) drawn.push(focusIndex);
+  const place = (i: number) => { const r = rows[rowOfItem(rows, i)]; return { top: r?.top ?? 0, col: i - (r?.start ?? 0) }; };
+  const move = (from: number, key: NavKey) => (heads.length && cols > 1 && from >= 0 && (key === 'ArrowUp' || key === 'ArrowDown' || key === 'PageUp' || key === 'PageDown')
+    ? moveByRow(rows, from, key, page) : moveIndex(from, n, key, cols, page, p.rtl));
 
   // ---------- the selection rectangle (Preview) ----------
   const [rect, setRect] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -188,20 +207,24 @@ export function Items(p: ItemsProps) {
     const x0 = Math.min(inl(a.x), inl(b.x)), x1 = Math.max(inl(a.x), inl(b.x));
     const y0 = Math.min(a.y, b.y) - PREVIEW_PAD, y1 = Math.max(a.y, b.y) - PREVIEW_PAD;
     const out: string[] = [];
-    const r0 = Math.max(0, Math.floor(y0 / rowH)), r1 = Math.min(rows - 1, Math.floor(y1 / rowH));
-    for (let r = r0; r <= r1; r++) for (let c = 0; c < cols; c++) {
-      const i = r * cols + c;
-      if (i >= n) break;
-      const left = c * colW, right = left + colW - TILE_GAP;
-      const top = r * rowH, bottom = top + rowH - TILE_GAP;
-      if (right >= x0 && left <= x1 && bottom >= y0 && top <= y1) out.push(items[i].id);
+    for (const r of rows) {
+      if (r.top > y1) break;
+      if (r.top + r.height - TILE_GAP < y0) continue;
+      for (let i = r.start; i < r.end; i++) {
+        const left = (i - r.start) * colW, right = left + colW - TILE_GAP;
+        if (right >= x0 && left <= x1) out.push(items[i].id);
+      }
     }
     return out;
   };
 
   const pick = (e: RMouseEvent, id: string) => {
     if (e.button !== 0) return;
-    p.onPick(id, { shift: e.shiftKey, toggle: e.metaKey || e.ctrlKey });
+    const mods = e.shiftKey || e.metaKey || e.ctrlKey;
+    // A plain press on one of several selected keeps them all, for a drag; the explorer selects this one if none follows.
+    const kept = !mods && sel.ids.size > 1 && sel.ids.has(id);
+    if (!kept) p.onPick(id, { shift: e.shiftKey, toggle: e.metaKey || e.ctrlKey });
+    if (!mods && !p.pending?.has(id)) p.onGrab?.(e, id, kept);
     ref.current?.querySelector<HTMLElement>('.lw-items')?.focus({ preventScroll: true });
     e.preventDefault();
   };
@@ -214,23 +237,30 @@ export function Items(p: ItemsProps) {
       'aria-disabled': pending || undefined,
       onMouseDown: (e: RMouseEvent) => pick(e, it.id),
       onDoubleClick: () => { if (!pending) p.onOpen(it.id); },
-      className: `${sel.ids.has(it.id) ? 'sel' : ''}${sel.focus === it.id ? ' focus' : ''}${pending ? ' pending' : ''}`,
+      onContextMenu: (e: RMouseEvent) => {
+        if (!p.onMenu) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!pending) p.onMenu(it.id, { x: e.clientX, y: e.clientY });
+      },
+      'data-drop-folder': it.kind === 'folder' && !pending ? it.folder.id : undefined,
+      className: `${sel.ids.has(it.id) ? 'sel' : ''}${sel.focus === it.id ? ' focus' : ''}${pending ? ' pending' : ''}${p.dropItem === it.id ? ' drop' : ''}${i % 2 ? ' odd' : ''}`,
       'data-index': i,
     };
   };
 
-  const total = rows * rowH;
+  const total = rowsHeight(rows);
   const active = focusIndex >= 0 ? itemDomId(items[focusIndex].id) : undefined;
   const role = view === 'details' ? 'grid' : 'listbox';
   const gridCols = p.columns.map((k) => COLUMN_WIDTH[k]).join(' ');
   const minWidth = p.columns.reduce((s, k) => s + Number(/(\d+)px/.exec(COLUMN_WIDTH[k])?.[1] ?? 80), 0);
 
-  let body: ReactNode;
+  let drawItem: (i: number) => ReactNode;
   if (view === 'list') {
-    body = drawn.map((i) => {
+    drawItem = (i) => {
       const it = items[i];
       return (
-        <div key={it.id} role="option" aria-setsize={n} aria-posinset={i + 1} {...common(it, i)} style={{ top: i * LIST_ROW, height: LIST_ROW }}>
+        <div key={it.id} role="option" aria-setsize={n} aria-posinset={i + 1} {...common(it, i)} style={{ top: place(i).top, height: LIST_ROW }}>
           {it.kind === 'folder' ? <>
             <span className="lw-lic fold"><FolderIcon /></span>
             <span className="lw-ttl" title={it.folder.name}>{it.folder.name}</span>
@@ -246,21 +276,21 @@ export function Items(p: ItemsProps) {
           </>}
         </div>
       );
-    });
+    };
   } else if (view === 'details') {
-    body = drawn.map((i) => {
+    drawItem = (i) => {
       const it = items[i];
       return (
-        <div key={it.id} role="row" aria-rowindex={i + 2} {...common(it, i)} style={{ top: DETAILS_HEAD + i * DETAILS_ROW, height: DETAILS_ROW, gridTemplateColumns: gridCols }}>
+        <div key={it.id} role="row" aria-rowindex={i + 2} {...common(it, i)} style={{ top: DETAILS_HEAD + place(i).top, height: DETAILS_ROW, gridTemplateColumns: gridCols }}>
           {p.columns.map((k) => <div key={k} role="gridcell" className={`c-${k}${NUMERIC_COLUMNS.has(k) ? ' num' : ''}`}>{cell(k, it, p)}</div>)}
         </div>
       );
-    });
+    };
   } else {
-    body = drawn.map((i) => {
+    drawItem = (i) => {
       const it = items[i];
-      const r = Math.floor(i / cols), c = i % cols;
-      const style: CSSProperties = { top: PREVIEW_PAD + r * rowH, insetInlineStart: PREVIEW_PAD + c * colW, width: colW - TILE_GAP, height: rowH - TILE_GAP };
+      const at = place(i);
+      const style: CSSProperties = { top: PREVIEW_PAD + at.top, insetInlineStart: PREVIEW_PAD + at.col * colW, width: colW - TILE_GAP, height: rowH - TILE_GAP };
       const check = <span className="lw-tcheck" aria-hidden="true"><CheckIcon size={12} /></span>;
       if (it.kind === 'folder') {
         return (
@@ -284,8 +314,26 @@ export function Items(p: ItemsProps) {
           <span className="lw-tcap"><span className="lw-ttl" title={titleOf(q)}>{titleOf(q)}</span></span>
         </div>
       );
-    });
+    };
   }
+  // In groups, the items of each are inside a group named by its header (the header itself is for the eye).
+  const first = heads[0]?.start ?? n;
+  const headTop = new Map(rows.filter((r) => r.head).map((r) => [r.head!.key, r.top]));
+  const body = <>
+    {drawn.filter((i) => i < first).map(drawItem)}
+    {heads.map((h) => {
+      const mine = drawn.filter((i) => i >= h.start && i < h.start + h.count);
+      if (!mine.length) return null;
+      return (
+        <div key={`G:${h.key}`} role={view === 'details' ? 'rowgroup' : 'group'} aria-label={`${h.label}, ${t('Pictures: {n}', { n: numText(h.count) })}`}>
+          <div className="lw-ghead" aria-hidden="true" style={{ top: head + pad + (headTop.get(h.key) ?? 0), height: GROUP_HEAD }}>
+            {h.color && <TagDot color={h.color} />}<span className="lw-gname">{h.label}</span><span className="lw-scount">{numText(h.count)}</span>
+          </div>
+          {mine.map(drawItem)}
+        </div>
+      );
+    })}
+  </>;
 
   return (
     <div className="lw-scroll" ref={ref} onScroll={read} onMouseDown={startRect}>
@@ -293,7 +341,7 @@ export function Items(p: ItemsProps) {
       {n > 0 && (
         <div className={`lw-items v-${view}`} role={role} tabIndex={0} aria-label={p.label} aria-multiselectable="true"
           aria-activedescendant={active} aria-rowcount={view === 'details' ? n + 1 : undefined} aria-colcount={view === 'details' ? p.columns.length : undefined}
-          onKeyDown={(e) => { if (e.target === e.currentTarget) p.onKey(e, cols, page); }}
+          onKeyDown={(e) => { if (e.target === e.currentTarget) p.onKey(e, move); }}
           style={{ height: total + 2 * pad + head, minWidth: view === 'details' ? minWidth : undefined, '--tile': `${tile}px` } as CSSProperties}>
           {view === 'details' && (
             <div className="lw-dt-head" role="row" aria-rowindex={1} style={{ gridTemplateColumns: gridCols }}>

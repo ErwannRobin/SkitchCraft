@@ -229,6 +229,13 @@ async function syncSubscription(env, ctx, origin, subscriptionId) {
     ownerId = (await db.prepare("SELECT owner_id FROM accounts WHERE stripe_customer_id = ?").bind(customer).first())?.owner_id;
   }
   if (!ownerId) {
+    // Paid from a checkout page left open while the account was deleted: nobody is left to use or cancel it. It ends
+    // now; the event tells the owner of the service to refund the payment (docs/release-checklist.md).
+    const gone = await db.prepare("SELECT 1 AS x FROM owners WHERE id = ? AND deleted_at IS NOT NULL").bind(sub.metadata?.owner_id ?? "").first();
+    if (gone && sub.status !== "canceled" && sub.status !== "incomplete_expired") {
+      await cancelSubscriptionNow(env, sub.id);
+      await logEvent(env, "refund_due", { ownerId: sub.metadata.owner_id, detail: String(sub.id) }).run();
+    }
     console.error("stripe subscription without a known account");
     return;
   }

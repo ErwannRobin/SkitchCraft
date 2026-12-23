@@ -74,10 +74,12 @@ describe('paging', () => {
     expect(wantsMore(s, planList({ type: 'recent' }, { key: 'shared', dir: -1 }, ''), 5, 40)).toBe(true);
     expect(wantsMore({ ...s, done: true }, plain, 40, 40)).toBe(false);
   });
-  it('shows the service answer as it is; the copy is filtered, searched and sorted here', () => {
+  it('keeps the order and the matches of the service, less what left the scope; the copy is filtered, searched and sorted here', () => {
     const plan = planList({ type: 'folder', id: 'f2' }, { key: 'title', dir: 1 }, 'crash');
-    const served = [pics[5], pics[2]];
-    expect(shownPictures(served, plan, { type: 'folder', id: 'f2' }, { key: 'title', dir: 1 }, 'crash', false)).toEqual(served);
+    const inside = pics.filter((x) => x.folderId === 'f2').slice(0, 2).reverse();
+    const outside = pics.find((x) => x.folderId !== 'f2')!;
+    const served = [inside[0], outside, inside[1]];
+    expect(shownPictures(served, plan, { type: 'folder', id: 'f2' }, { key: 'title', dir: 1 }, 'crash', false)).toEqual(inside);
     const fromCopy = shownPictures(pics, plan, { type: 'folder', id: 'f2' }, { key: 'title', dir: 1 }, 'crash', true, 'en');
     expect(fromCopy.map((x) => x.title)).toEqual(['Crash on export']);
     const editable = shownPictures(pics, planList({ type: 'editable' }, { key: 'dims', dir: -1 }, ''), { type: 'editable' }, { key: 'dims', dir: -1 }, '', false);

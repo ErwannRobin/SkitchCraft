@@ -235,7 +235,7 @@ test("the account page: storage apart (pictures, editable copies), largest first
   const asked = await call(env, new Request(`${ORIGIN}/api/account/sign-in`, { method: "POST", headers: { Authorization: `Bearer ${DEVICE_KEY}`, "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.7" }, body: JSON.stringify({ email: "ada@example.com", device: "macOS" }) }));
   const { request } = await asked.json();
   const token = /t=([A-Za-z0-9_-]{43})/.exec(env.EMAIL.sent.at(-1).text)[1];
-  await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
+  await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
   await api(env, `/api/account/sign-in/${request}`);
   const cookie = await cookieFor(env);
 

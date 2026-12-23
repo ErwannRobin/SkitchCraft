@@ -185,9 +185,10 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    `level` is `info`, `warning` or `error` (an app shows any other value as `info`); `text` and the action's `label` are
    a string or a map by language (else English); `action.url` must be `https://`; `plans` (optional) limits a notice to
    accounts on those plans (such notices are not in the configuration). Change the `id` to show a notice again.
-   Add Cloudflare rate limiting rules in the dashboard (per address): on `/s/*` and `/@*` (unknown addresses are not
-   limited by the Worker), and on `/api/share/` (the Worker's own limits are not atomic, so a burst of parallel uploads
-   can pass them).
+   Add Cloudflare rate limiting rules in the dashboard (per address): on `/s/*` and `/@*`, and on `/api/share/`.
+   They are a second fence: the Worker has its own limits (uploads and sign-in mails counted in the database, in one
+   statement each; unknown addresses, `MISS_LIMIT` in `wrangler.jsonc`, 100 a minute per address, then `429` for a
+   minute).
 6. SkitchCraft Cloud accounts and Pro (stage 2: `src/account.js`, `src/share-plans.js`, `src/billing.js`; migration
    `0002_accounts.sql`, applied by the deploy workflow):
    - **Sign-in e-mails** use Cloudflare Email Service (binding `EMAIL` in `wrangler.jsonc`). Set up sending for the

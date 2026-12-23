@@ -80,7 +80,7 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
 
   function bar() {
     const paused = phase === 'paused', label = seconds > 0 ? key('Resume') : key('Record'); // shown through t()
-    const toggle = (id, on, text, ic, cls = '') => `<button type="button" class="rec-toggle${cls}" aria-pressed="${on}" data-rec="${id}">${icon(ic, 16)}<span>${text}</span></button>`;
+    const toggle = (id, on, text, ic, cls = '') => `<button type="button" class="rec-toggle${cls}" aria-pressed="${on}" aria-label="${text}" data-rec="${id}">${icon(ic, 16)}<span>${text}</span></button>`;
     $('[data-barwrap]').innerHTML = `<div class="rec-bar${paused ? ' rec-paused' : ''}" role="toolbar" aria-label="${t('Recording')}">
       <div class="rec-row"><span class="record-dot" aria-hidden="true"></span><span class="rec-time" data-time>${fmt(seconds)}</span>
         <button type="button" class="rec-play${paused ? ' ready' : ''}" data-rec="play" aria-label="${t(paused ? label : 'Pause')}"><span class="${paused ? 'rec-resume-icon' : 'rec-pause-icon'}" aria-hidden="true"></span><span class="rec-swap" aria-hidden="true">${[key('Record'), key('Resume'), key('Pause')].map((l) => `<span class="${l === (paused ? label : 'Pause') ? '' : 'off'}">${t(l)}</span>`).join('')}</span></button>

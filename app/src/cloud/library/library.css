@@ -13,6 +13,9 @@
 .lw-top { flex: none; display: flex; align-items: center; gap: var(--sc-space-3); height: 44px; padding-inline: 16px 10px; background: var(--sc-surface); border-block-end: 1px solid var(--sc-border); }
 .lw-top h2 { margin: 0; font: var(--sc-type-title); font-size: 15px; white-space: nowrap; }
 .lw-chips { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.lw-storage-chip { padding-inline-end: 4px; }
+.lw-chip-go { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lw-chip-go:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* toolbar */
 .lw-tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sc-space-2); padding: 6px var(--sc-space-3); border-block-end: 1px solid var(--sc-border); }
@@ -120,7 +123,7 @@
 .lw-dt-head [aria-sort] button { color: var(--sc-text); }
 .lw-dt-head button:hover { background: color-mix(in srgb, var(--sc-text) 6%, transparent); }
 .v-details [role="row"][data-id] { border-block-end: 1px solid color-mix(in srgb, var(--sc-border) 60%, transparent); }
-.v-details [role="row"][data-id]:nth-child(even):not(.sel) { background: color-mix(in srgb, var(--sc-surface) 55%, var(--sc-bg)); }
+.v-details [role="row"][data-id].odd:not(.sel) { background: color-mix(in srgb, var(--sc-surface) 55%, var(--sc-bg)); }
 .v-details [role="gridcell"] { padding: 0 10px; font: var(--sc-type-caption); color: var(--sc-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .v-details [role="gridcell"].num { justify-content: flex-end; }
 .v-details .c-title { font: var(--sc-type-body); color: var(--sc-text); }
@@ -241,3 +244,47 @@
 .lw-spin.idle { animation: none; }
 @keyframes lw-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .lw-spin { animation: none; } }
+
+/* Folders and tags (4b): group headers of "Arrange by", drop targets, menus, dialogs and the bar of a selection. */
+.lw-ghead { position: absolute; inset-inline: 0; display: flex; align-items: center; gap: 6px; padding: 6px var(--sc-space-3) 0; font: var(--sc-type-label); color: var(--sc-text); border-block-end: 1px solid var(--sc-border); }
+.lw-gname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.lw-sort { display: inline-flex; align-items: center; gap: 6px; color: var(--sc-text-2); font: var(--sc-type-caption); white-space: nowrap; }
+.lw-shead { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.lw-plus { width: 24px; height: 24px; padding: 0; border: 0; background: none; }
+.lw-plus[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.lw-side { user-select: none; -webkit-user-select: none; }
+.lw-srow .lw-rename { flex: 1; }
+.lw-srow:has(.lw-rename-error) { align-items: flex-start; }
+.lw-srow.pending .lw-sname { text-decoration: line-through; color: var(--sc-text-2); }
+.lw-srow.drop, .lw-pbtn.drop, .lw-items [data-id].drop { outline: 2px solid var(--sc-accent); outline-offset: -2px; background: color-mix(in srgb, var(--sc-accent) 14%, var(--sc-bg)); }
+.lw-win.dragging, .lw-win.dragging * { cursor: grabbing !important; }
+.lw-ghost { position: fixed; z-index: 60; pointer-events: none; max-width: 240px; padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext;
+  border-radius: var(--sc-radius-m); background: var(--sc-accent); color: var(--sc-on-accent); font: var(--sc-type-label); box-shadow: var(--sc-shadow-2); }
+.lw-pop { position: fixed; z-index: 55; inline-size: max-content; min-inline-size: 200px; max-inline-size: min(340px, calc(100vw - 12px)); max-block-size: min(420px, calc(100vh - 12px)); overflow: auto; }
+.lw-pop .lw-mlabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: start; }
+/* A name in another script stays next to its icon. */
+[dir="rtl"] :is(.lw-sname, .lw-ttl, .lw-pop .lw-mlabel) { text-align: right; }
+.lw-pop kbd { font: var(--sc-type-caption); color: var(--sc-text-2); }
+.lw-pop .lw-dot { width: 10px; height: 10px; }
+.lw-mcheck { flex: none; width: 14px; display: inline-grid; place-items: center; color: var(--sc-accent-text); font-weight: 700; }
+.lw-mmore { display: inline-flex; color: var(--sc-text-2); }
+.lw-mhead { padding: 6px 10px 4px; font: var(--sc-type-caption); color: var(--sc-text-2); }
+.lw-mback { font-weight: 600; border-block-end: 1px solid var(--sc-border); border-end-start-radius: 0; border-end-end-radius: 0; margin-block-end: 4px; }
+.lw-dialog { position: fixed; inset: 0; z-index: 56; display: flex; justify-content: center; align-items: flex-start; padding: 14vh 16px 16px; background: var(--sc-scrim); }
+.lw-dialog .sc-close { border: 0; background: none; }
+.lw-dlg-p { margin: 0; }
+.lw-dlg-form { display: contents; }
+.lw-dlg-field { display: flex; flex-direction: column; gap: 6px; font: var(--sc-type-label); }
+.lw-choices { display: flex; flex-direction: column; gap: var(--sc-space-2); }
+.lw-choice { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--sc-border-strong); border-radius: var(--sc-radius-m); cursor: pointer; }
+.lw-choice.on { border-color: var(--sc-accent); background: color-mix(in srgb, var(--sc-accent) 8%, var(--sc-bg)); }
+.lw-choice input { margin: 2px 0 0; accent-color: var(--sc-accent); }
+.lw-choice > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.lw-bulk { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 4px var(--sc-space-3); background: color-mix(in srgb, var(--sc-accent) 8%, var(--sc-bg)); border-block-end: 1px solid var(--sc-border); }
+.lw-bcount { font: var(--sc-type-label); margin-inline-end: 6px; }
+.lw-bulk .sc-close { margin-inline-start: auto; border: 0; background: none; }
+.lw-factbtn { min-height: 24px; padding: 0 6px; font: var(--sc-type-caption); font-weight: 600; }
+.lw-folderdd { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.lw-folderdd .lw-factbtn { margin-inline-start: -6px; }
+.lw-tagsdd { align-items: center; }
+@media (forced-colors: active) { .lw-srow.drop, .lw-pbtn.drop, .lw-items [data-id].drop { outline-color: Highlight; } .lw-pop, .lw-ghost { border: 1px solid CanvasText; } }

@@ -19,7 +19,7 @@
 import { json } from "./shared.js";
 import { apiError } from "./api-errors.js";
 import { clientLabel, clientOf } from "./client.js";
-import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, newPublicId, newSlug, sha256Hex, slugBase } from "./share-ids.js";
+import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, newPublicId, newSlug, sameText, sha256Hex, slugBase } from "./share-ids.js";
 import { FORMATS, ImageError, inspectImage } from "./share-image.js";
 import { existingFolder, handleFolders, handleTags, readFolderId, readTags, tagKey, tagStatements } from "./share-folders.js";
 import { desiredRecipe, isPaid, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
@@ -168,8 +168,8 @@ export async function registerDevice(env, key, ip, client = "") {
 
 /**
  * Why an upload must wait, or null. Limits count attempts (an "attempt" event, with the declared size, is logged before
- * the body is read), so refused uploads count too. The checks are not atomic: a few parallel requests can pass together;
- * the Cloudflare rate-limiting rule on /api/share/ (site/README.md) bounds that.
+ * the body is read), so refused uploads count too. This gives the reason; `admit` then counts and logs in one statement,
+ * so that parallel requests cannot pass together.
  */
 async function rateLimited(env, owner, ip, bytes) {
   const L = limits(env);
@@ -181,6 +181,24 @@ async function rateLimited(env, owner, ip, bytes) {
   const total = await count(env, "SELECT COALESCE(SUM(bytes), 0) AS n FROM events WHERE kind IN ('attempt', 'document') AND created_at > ?", t - DAY);
   if (total + bytes > L.globalDailyBytes) return "global_bytes";
   return null;
+}
+
+/**
+ * Logs an upload (`kind`: "attempt" for a picture, "document" for an editable copy) only while its owner, its address
+ * and the whole service are under their limits: one statement, so D1 runs it alone. False when a request that ran at
+ * the same moment took the last place.
+ */
+async function admit(env, kind, owner, ip, bytes, detail = "") {
+  const L = limits(env);
+  const t = now(env);
+  const done = await env.SHARE_DB.prepare(
+    `INSERT INTO events (kind, owner_id, ip_hash, bytes, detail, created_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+      WHERE (SELECT COUNT(*) FROM events WHERE owner_id = ?2 AND kind = ?1 AND created_at > ?7) < ?9
+        AND (?1 != 'attempt' OR (SELECT COUNT(*) FROM events WHERE owner_id = ?2 AND kind = 'attempt' AND created_at > ?8) < ?10)
+        AND (?1 != 'attempt' OR (SELECT COUNT(*) FROM events WHERE ip_hash = ?3 AND kind = 'attempt' AND created_at > ?7) < ?11)
+        AND (SELECT COALESCE(SUM(bytes), 0) FROM events WHERE kind IN ('attempt', 'document') AND created_at > ?8) + ?4 <= ?12`,
+  ).bind(kind, owner.id, ip, bytes, String(detail).slice(0, 200), t, t - HOUR, t - DAY, L.deviceHour, L.deviceDay, L.ipHour, L.globalDailyBytes).run();
+  return Boolean(done?.meta?.changes);
 }
 
 // The sidecar (issue #243, "Annotation sidecar"): what each annotation is, where, its colour and text, in order. Only
@@ -409,7 +427,7 @@ async function handleThumb(request, env, ctx, publicId) {
   const expires = Number(url.searchParams.get("e"));
   const signature = url.searchParams.get("s") ?? "";
   if (!isPublicId(publicId) || !Number.isSafeInteger(expires) || expires * 1000 < now(env) || signature.length !== THUMB_SIGNATURE
-    || signature !== (await thumbSignature(env, `${publicId}.${expires}`))) {
+    || !sameText(signature, await thumbSignature(env, `${publicId}.${expires}`))) {
     return apiError("not_found", 404);
   }
   const row = await env.SHARE_DB.prepare("SELECT p.public_id, p.slug, p.rendition_key, p.rendition_format, p.rendition_version, p.rendition_bytes, p.rendition_width, p.rendition_height FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.public_id = ? AND p.status = 'active' AND o.state = 'active'")
@@ -572,7 +590,7 @@ async function handleCreate(request, env, ctx, key) {
     return apiError(limited === "global_bytes" ? "busy" : "rate_limited", 429, { "Retry-After": limited === "device_day" || limited === "global_bytes" ? "86400" : "3600" });
   }
   // The app's version, system, architecture and channel (src/client.js): the numbers of the support window (S6).
-  await logEvent(env, "attempt", { ownerId: owner.id, ip, bytes: declared, detail: clientLabel(clientOf(request)) }).run();
+  if (!(await admit(env, "attempt", owner, ip, declared, clientLabel(clientOf(request))))) return apiError("rate_limited", 429, { "Retry-After": "3600" });
 
   let upload;
   try {
@@ -648,6 +666,14 @@ async function handleCreate(request, env, ctx, key) {
     if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: rendition?.key ?? masterKey, sidecar_key: sidecarKey }).catch(() => {});
   }
   if (!row) return apiError("unavailable", 503);
+  // Someone else's copy of the same picture may have been deleted since the check above, and its files with it: this
+  // publication is now in the database (so nothing deletes them any more), and what is missing is stored again.
+  if (!(await env.SHARE.head(masterKey))) {
+    await env.SHARE.put(masterKey, image.bytes, { httpMetadata: { contentType: FORMATS[image.format].mime }, sha256: hash });
+  }
+  if (rendition.key !== masterKey && !(await env.SHARE.head(rendition.key))) {
+    await makeRendition(env, origin, { key: masterKey, hash, format: image.format, width: image.width, height: image.height, size: image.bytes.length, bytes: image.bytes }, rendition.recipe);
+  }
   // The storage reminders (issue #287 §3.9): 80 %, then full.
   await later(ctx, () => checkStorage(env, owner, origin));
   return json(await describeOwned(env, origin, row), 201);
@@ -657,17 +683,19 @@ async function handleCreate(request, env, ctx, key) {
       const publicId = newPublicId();
       const slug = newSlug(title);
       try {
-        await env.SHARE_DB.batch([
-          env.SHARE_DB.prepare(
+        // Only for an owner that still stands: the account may have been deleted, suspended, or this device merged into
+        // an account, while the picture was on its way (the app's next try then finds the right owner, or key_revoked).
+        const inserted = await env.SHARE_DB.prepare(
             `INSERT INTO publications (id, public_id, owner_id, slug, title, format, width, height, bytes, content_hash, master_key,
               recipe, rendition_key, rendition_format, rendition_width, rendition_height, rendition_bytes, rendition_version,
               sidecar_key, sidecar_version, app_version, created_at, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+              WHERE EXISTS (SELECT 1 FROM owners WHERE id = ? AND state = 'active' AND merged_into IS NULL AND deleted_at IS NULL)`,
           ).bind(id, publicId, owner.id, slug, title, image.format, image.width, image.height, image.bytes.length, hash, masterKey,
             rendition.recipe, rendition.key, rendition.format, rendition.width, rendition.height, rendition.bytes, rendition.version,
-            sidecarKey, sidecar ? sidecar.schema_version : null, appVersion, t, t + L.retentionDays * DAY),
-          logEvent(env, "upload", { ownerId: owner.id, ip, bytes: image.bytes.length }),
-        ]);
+            sidecarKey, sidecar ? sidecar.schema_version : null, appVersion, t, t + L.retentionDays * DAY, owner.id).run();
+        if (!inserted?.meta?.changes) return null;
+        await logEvent(env, "upload", { ownerId: owner.id, ip, bytes: image.bytes.length }).run();
         return { public_id: publicId, slug, status: "active", title, rendition_format: rendition.format, rendition_width: rendition.width,
           rendition_height: rendition.height, rendition_bytes: rendition.bytes, created_at: t, last_viewed_at: null,
           expires_at: t + L.retentionDays * DAY, page_views: 0, raw_hits: 0, recipe: rendition.recipe, namespace: owner.namespace, plan: owner.plan,
@@ -1022,7 +1050,7 @@ export async function dropFilesMany(env, rows) {
   if (shared.size) {
     const { results } = await env.SHARE_DB.prepare(
       `SELECT k.value AS k FROM json_each(?) k WHERE EXISTS (SELECT 1 FROM publications p WHERE (p.master_key = k.value OR p.rendition_key = k.value)
-        AND p.status IN ('active', 'expired') AND p.id NOT IN (SELECT e.value FROM json_each(?) e))`,
+        AND p.status IN ('active', 'expired') AND p.files_dropped = 0 AND p.id NOT IN (SELECT e.value FROM json_each(?) e))`,
     ).bind(JSON.stringify([...shared]), JSON.stringify(rows.map((r) => r.id))).all();
     const used = new Set(results.map((r) => r.k));
     for (const k of shared) if (!used.has(k)) own.add(k);
@@ -1052,7 +1080,9 @@ export async function endPublications(env, ctx, rows, status, reason = "") {
   await db.prepare("UPDATE publications SET status = ?, ended_at = ?, end_reason = ? WHERE id IN (SELECT value FROM json_each(?))").bind(status, t, reason, ids).run();
   const work = (async () => {
     if (status !== "expired") {
-      await dropFilesMany(env, rows);
+      // Read again now that nothing can change them: an editable copy may have arrived since `rows` were read.
+      const { results: ended } = await db.prepare("SELECT id, master_key, rendition_key, sidecar_key, document_key FROM publications WHERE id IN (SELECT value FROM json_each(?))").bind(ids).all();
+      await dropFilesMany(env, ended);
       await db.prepare("UPDATE publications SET files_dropped = 1 WHERE id IN (SELECT value FROM json_each(?))").bind(ids).run();
     }
     for (const row of rows.slice(0, PURGE_MAX)) await purgeCache(row);
@@ -1155,7 +1185,7 @@ async function handleDocumentPut(request, env, ctx, key, publicId) {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: sent >= L.deviceHour ? "document_hour" : "global_bytes" }).run();
     return apiError(sent >= L.deviceHour ? "rate_limited" : "busy", 429, { "Retry-After": sent >= L.deviceHour ? "3600" : "86400" });
   }
-  await logEvent(env, "document", { ownerId: owner.id, ip, bytes: declared }).run();
+  if (!(await admit(env, "document", owner, ip, declared))) return apiError("rate_limited", 429, { "Retry-After": "3600" });
 
   const newKey = `d/${row.id}-${t.toString(36)}-${crypto.randomUUID().slice(0, 8)}.skitchcraft`;
   // A body of a known length (R2 needs one); FixedLengthStream also fails a body longer or shorter than declared.
@@ -1184,16 +1214,33 @@ async function handleDocumentPut(request, env, ctx, key, publicId) {
     return apiError("bad_document", 400);
   }
   const done = now(env);
-  const { meta } = await env.SHARE_DB.prepare("UPDATE publications SET document_key = ?, document_bytes = ?, document_updated_at = ?, document_version = ? WHERE id = ? AND status = 'active'")
-    .bind(newKey, declared, done, version, row.id).run();
-  if (!meta?.changes) {
+  const replaced = await swapDocument(env, row.id, newKey, declared, done, version);
+  if (replaced === undefined) {
     await drop(); // deleted while the copy was on its way
     return apiError("not_found", 404);
   }
-  if (row.document_key && row.document_key !== newKey) await env.SHARE.delete(row.document_key).catch(() => {});
+  if (replaced) await env.SHARE.delete(replaced).catch(() => {});
   await later(ctx, () => checkStorage(env, owner, new URL(request.url).origin));
   const fresh = await env.SHARE_DB.prepare(`SELECT p.id, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.id = ?`).bind(row.id).first();
   return json(await describeOwned(env, new URL(request.url).origin, fresh), 200);
+}
+
+/**
+ * Puts the editable copy `key` (null: none) on the live publication `id` and gives back the key it replaced (null: none),
+ * which the caller erases; undefined when the publication is no longer live. The change is made only over the key just
+ * read, so two copies sent at the same moment cannot leave a file that no publication names.
+ */
+async function swapDocument(env, id, key, bytes, at, version) {
+  const db = env.SHARE_DB;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await db.prepare("SELECT document_key FROM publications WHERE id = ? AND status = 'active'").bind(id).first();
+    if (!row) return undefined;
+    const change = key === null
+      ? db.prepare("UPDATE publications SET document_key = NULL, document_bytes = 0, document_updated_at = NULL, document_version = NULL, updated_at = ? WHERE id = ? AND status = 'active' AND document_key IS ?").bind(at, id, row.document_key)
+      : db.prepare("UPDATE publications SET document_key = ?, document_bytes = ?, document_updated_at = ?, document_version = ? WHERE id = ? AND status = 'active' AND document_key IS ?").bind(key, bytes, at, version, id, row.document_key);
+    if ((await change.run()).meta?.changes) return row.document_key ?? null;
+  }
+  throw new Error("editable copy busy");
 }
 
 /** DELETE /api/share/exports/<id>/document: removes the editable copy only; the picture and its link stay. */
@@ -1207,9 +1254,8 @@ export async function deleteDocument(env, owner, publicId) {
   const row = await env.SHARE_DB.prepare("SELECT id, document_key FROM publications WHERE public_id = ? AND owner_id = ? AND status = 'active'").bind(publicId, owner.id).first();
   if (!row) return apiError("not_found", 404);
   if (row.document_key) {
-    await env.SHARE_DB.prepare("UPDATE publications SET document_key = NULL, document_bytes = 0, document_updated_at = NULL, document_version = NULL, updated_at = ? WHERE id = ?")
-      .bind(now(env), row.id).run();
-    await env.SHARE.delete(row.document_key);
+    const replaced = await swapDocument(env, row.id, null, 0, now(env), null);
+    if (replaced) await env.SHARE.delete(replaced);
   }
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }

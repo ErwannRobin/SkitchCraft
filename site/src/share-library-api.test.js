@@ -150,7 +150,7 @@ test("sort orders, search and filters", async () => {
   assert.deepEqual(await order("?q=100%25"), ["cherry 100%"], "% is a character, not a wildcard");
   assert.deepEqual(await order("?q=1%25"), []);
   assert.deepEqual(await order(`?q=${ids.banana}`), ["banana"], "by its id");
-  assert.equal((await list(env, "?q=an")).total, 1);
+  assert.equal((await list(env, "?q=anan")).total, 1, "a part of a title (long enough not to meet an address's random end)");
   // Folders and tags (share-folders.test.js has the rest): nothing filed yet, so the root holds every picture.
   assert.equal((await list(env, "?folder=root")).total, 3);
   assert.equal((await list(env, "?folder=none")).total, 3);

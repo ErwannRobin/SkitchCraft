@@ -39,3 +39,8 @@ export const ProIcon = ({ size = 12 }: P) => <Icon size={size}><path d="M2.5 11.
 export const UserIcon = ({ size }: P) => <Icon size={size}><circle cx="8" cy="5.5" r="2.8" /><path d="M2.8 13.5a5.2 5.2 0 0 1 10.4 0" /></Icon>;
 export const CloseIcon = ({ size = 14 }: P) => <Icon size={size}><path d="M4 4l8 8M12 4l-8 8" /></Icon>;
 export const OfflineIcon = ({ size }: P) => <Icon size={size}><path d="M2 6a9 9 0 0 1 3-1.8M14 6a9 9 0 0 0-6.4-2.4M4.2 8.4a5.5 5.5 0 0 1 2-1.1M11.8 8.4a5.5 5.5 0 0 0-1.6-1M6.5 10.8a2.2 2.2 0 0 1 3 0M8 13h0M2.5 2.5l11 11" /></Icon>;
+export const PlusIcon = ({ size = 14 }: P) => <Icon size={size}><path d="M8 3v10M3 8h10" /></Icon>;
+export const TagIcon = ({ size = 14 }: P) => <Icon size={size}><path d="M2.5 3.5v4l6 6 5-5-6-6h-4a1 1 0 0 0-1 1z" /><circle cx="5.5" cy="5.5" r="1" /></Icon>;
+export const MoveIcon = ({ size = 14 }: P) => <Icon size={size} mirror><path d="M2 12V4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /><path d="M5.5 9h5M8.5 7l2 2-2 2" /></Icon>;
+export const FolderPlusIcon = ({ size }: P) => <Icon size={size}><path d="M2 12V4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /><path d="M8 7v4M6 9h4" /></Icon>;
+export const LinkIcon = ({ size }: P) => <Icon size={size}><path d="M6.5 9.5a3 3 0 0 0 4.2 0l2.1-2.1a3 3 0 0 0-4.2-4.2l-.9.9" /><path d="M9.5 6.5a3 3 0 0 0-4.2 0L3.2 8.6a3 3 0 0 0 4.2 4.2l.9-.9" /></Icon>;

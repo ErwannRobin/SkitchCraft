@@ -95,7 +95,7 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     $('[data-band]').innerHTML = band(advanced, { options: simpleOptions ? HIDE_CLEAR : '' });
     $('[data-dock]').hidden = !advanced;
     $('[data-dock]').classList.toggle('empty', !!tool || !!place);
-    root.querySelectorAll('[data-do="hide"]').forEach((b) => { b.setAttribute('aria-pressed', String(hidden)); b.querySelector('.lbl').textContent = hidden ? tr('Show annotations') : tr('Hide annotations'); });
+    root.querySelectorAll('[data-do="hide"]').forEach((b) => { b.setAttribute('aria-pressed', String(hidden)); const text = hidden ? tr('Show annotations') : tr('Hide annotations'); b.setAttribute('aria-label', text); b.querySelector('.lbl').textContent = text; });
     root.querySelectorAll('[data-do="clear"], [data-do="hide"]').forEach((b) => { b.disabled = !items().length; });
     root.classList.toggle('is-advanced', advanced);
     const t = TOOLS.find((x) => x.id === tool), ctrl = isMac ? '⌘' : 'Ctrl+';

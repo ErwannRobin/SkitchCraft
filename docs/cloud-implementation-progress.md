@@ -23,9 +23,8 @@ Branch: `claude/wonderful-curie-d20feq`. Decision record: `docs/decisions.md` D2
   characters; page views under the daily ceiling; IPv6 limited by /64; `SHARE_SALT` required; Markdown title escaped
   and nosniff; owner delete keeps a moderator's removal; Windows key read errors no longer replace the key; dev URL
   host checked exactly; key temp file created exclusively.
-- Known limits, not fixed: rate-limit checks are not atomic (Cloudflare rules bound bursts); a delete racing an
-  upload of the same bytes can drop the shared file (rare; the new publication then serves 404); public 404s are not
-  rate limited by the Worker (Cloudflare rule).
+- Known limits of stage 1, closed on 22 Dec 2026 (`docs/cloud-quality-gate.md`): rate limits are atomic, a delete racing
+  an upload of the same bytes keeps the file, and the Worker limits public 404s.
 
 ### Next
 

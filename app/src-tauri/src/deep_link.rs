@@ -3,8 +3,8 @@
 //! Three forms, permanent once released:
 //! - `skitchcraft://cloud/open?id=<public id>`: open the picture's editable copy, in a new window when this one holds a
 //!   picture (opening never replaces or closes a document);
-//! - `skitchcraft://cloud/library` (optional `folder=<id>`): back to the library (the Shared links sheet for now);
-//! - `skitchcraft://cloud/account`: back from a sign-in or a payment (the sheet, with the account read again).
+//! - `skitchcraft://cloud/library` (optional `folder=<id>`): back to the Cloud library, in that folder;
+//! - `skitchcraft://cloud/account`: back from a sign-in or a payment (the account panel, read again).
 //!
 //! A link holds identifiers only: the app then asks its own service (`publish::origin`) with its own device key, so a
 //! link can never make it fetch anything else. Anything this version does not understand (another path, a malformed

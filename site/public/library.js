@@ -325,7 +325,8 @@ function start(D) {
   function oapp(p, iconOnly) {
     if (!live(p) || S.hidden.has(p.id)) return '';
     const l = esc(t('Open in SkitchCraft'));
-    return `<button type="button" class="sc-btn quiet small oapp" data-act="openapp" tabindex="-1" title="${l}"${iconOnly ? ` aria-label="${l}"` : ''}>${I('open', 14)}${iconOnly ? '' : `<span>${l}</span>`}</button>`;
+    // For the pointer only: a control inside an option cannot be reached with a screen reader. The pane has the button.
+    return `<span class="sc-btn quiet small oapp" data-act="openapp" aria-hidden="true" title="${l}">${I('open', 14)}${iconOnly ? '' : `<span>${l}</span>`}</span>`;
   }
   function attrs(it, role, extra = '') {
     const sel = S.sel.has(it.id);
@@ -481,7 +482,7 @@ function start(D) {
     const v = view();
     $('#lw-view').innerHTML = [['list', 'List', 'list'], ['details', 'Details', 'table'], ['preview', 'Preview', 'grid']].filter(([k]) => !(phone() && k === 'details')).map(([k, label, ic]) =>
       `<button type="button" role="radio" aria-checked="${v === k}" tabindex="${v === k ? 0 : -1}" data-view="${k}" aria-label="${esc(t(label))}" title="${esc(t(label))}">${I(ic)}</button>`).join('');
-    $('#lw-arrange').innerHTML = `<button type="button" class="sc-btn quiet small" data-act="arrange" aria-haspopup="menu" aria-expanded="false">${I('arrange')}<span>${esc(t('Arrange by'))}</span>${I('chev', 12)}</button>`;
+    $('#lw-arrange').innerHTML = `<button type="button" class="sc-btn quiet small" data-act="arrange" aria-label="${esc(t('Arrange by'))}" aria-haspopup="menu" aria-expanded="false">${I('arrange')}<span>${esc(t('Arrange by'))}</span>${I('chev', 12)}</button>`;
     let extra = '';
     if (v === 'details') extra = `<button type="button" class="sc-btn quiet small icon" data-act="columns" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('Columns'))}" title="${esc(t('Columns'))}">${I('columns')}</button>`;
     if (v === 'preview') extra = `<label class="slider" title="${esc(t('Thumbnail size'))}"><span class="vh">${esc(t('Thumbnail size'))}</span>${I('image', 12)}<input type="range" min="96" max="256" step="8" value="${S.tile}" data-act="tile">${I('image', 16)}</label>`;
@@ -578,22 +579,23 @@ function start(D) {
       paint(box);
       return;
     }
+    const plain = () => { box.removeAttribute('role'); box.removeAttribute('aria-multiselectable'); box.removeAttribute('aria-label'); };
     if (S.status === 'error') {
-      box.removeAttribute('role');
+      plain();
       box.innerHTML = `<div class="empty"><span class="eic danger">${I('erroc', 40)}</span><h2>${esc(t('Your library could not be loaded.'))}</h2><p>${esc(t('Your links still work. Nothing was changed.'))}</p><div class="actions"><button type="button" class="sc-btn primary" data-act="retry">${I('retry', 14)}<span>${esc(t('Try again'))}</span></button><a class="sc-btn secondary" href="/library/account">${esc(t('Storage and account'))}</a></div></div>`;
       return;
     }
     const R = rows();
     const nothing = !R.rows.length;
     if (nothing && !S.q.trim() && S.scope.type === 'all') {
-      box.removeAttribute('role');
+      plain();
       box.innerHTML = `<div class="empty first"><span class="eic">${I('cloud', 48)}</span><h2>${esc(t('Share your first picture'))}</h2><p>${esc(t('Choose Share link in the editor. Your links show up here, on every device you sign in to.'))}</p>
         <ul class="facts"><li>${I('globe')}<span>${esc(t('Anyone with the link can see this picture.'))}</span></li><li>${I('redact')}<span>${esc(t('Hidden parts are burned in. Nobody can recover them.'))}</span></li><li>${I('trash')}<span>${esc(t('You can delete the link at any time.'))}</span></li></ul>
         <div class="actions"><a class="sc-btn primary" href="${esc(D.links?.get_app || '/#download')}">${esc(t('Get SkitchCraft'))}</a><a class="sc-btn quiet" href="${esc(D.links?.cloud || '/cloud')}">${esc(t('How it works'))}</a></div></div>`;
       return;
     }
     if (nothing) {
-      box.removeAttribute('role');
+      plain();
       box.innerHTML = `<div class="empty"><span class="eic">${I('search', 40)}</span><h2>${esc(S.q.trim() ? t('Nothing matches') : t('Nothing here yet'))}</h2>${S.q.trim() ? `<p>${esc(t('No title or tag contains “{q}”.', { q: S.q.trim() }))}</p>` : ''}<div class="actions"><button type="button" class="sc-btn secondary" data-act="clearfilters">${esc(t('Clear filters'))}</button></div></div>`;
       return;
     }

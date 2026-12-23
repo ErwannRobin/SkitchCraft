@@ -97,7 +97,15 @@ export interface CloudBackend {
   /** The code of the mail, typed by the person; read with `codeResultFromWire`. */
   cloudSignInCode(request: string, code: string): Promise<WireSignIn>;
   cloudSignInCancel(request: string): Promise<void>;
-  cloudSignOut(): Promise<void>;
+  /**
+   * Signs this device out. `forget`: also when the service does not answer (its key is then only forgotten here). Only
+   * for a device known to be signed in: the key of one that is not is all that owns its pictures.
+   */
+  cloudSignOut(forget?: boolean): Promise<void>;
+  /** The devices of the account, read with `devicesFromWire`; null when the service does not list them (older). */
+  cloudDevices(): Promise<unknown>;
+  /** Signs another device of the account out. */
+  cloudDeviceSignOut(id: string): Promise<void>;
   /** Deletes the account (subscription, pictures, folders, tags, devices); the device key is forgotten. */
   cloudDeleteAccount(): Promise<void>;
   /**
@@ -239,6 +247,8 @@ export interface CloudLimits {
   maxBytes: number; maxPixels: number; maxDocumentBytes: number; titleLength: number;
   uploadsPerHour: number | null; uploadsPerDay: number | null;
   batchMax: number; foldersMax: number; folderDepth: number; tagsPerPicture: number; tagNameLength: number; folderNameLength: number;
+  /** Days to go under the lower plan's storage after leaving a paid plan; null when the service does not say. */
+  quotaGraceDays: number | null;
 }
 export interface CloudConfig {
   api: number;
@@ -271,6 +281,7 @@ export const DEFAULT_CONFIG: CloudConfig = {
     maxBytes: 25 * 1024 * 1024, maxPixels: 100_000_000, maxDocumentBytes: 100 * 1024 * 1024, titleLength: 120,
     uploadsPerHour: null, uploadsPerDay: null,
     batchMax: 500, foldersMax: 1000, folderDepth: 5, tagsPerPicture: 20, tagNameLength: 40, folderNameLength: 120,
+    quotaGraceDays: null,
   },
   plans: [],
   features: { publish: true, documents: true, purchases: false, uploadSessions: false, video: false },
@@ -327,7 +338,7 @@ export function configFromWire(w: WireConfig | null | undefined, source: CloudCo
       uploadsPerHour: numOrNull(l.uploads_per_hour), uploadsPerDay: numOrNull(l.uploads_per_day),
       batchMax: num(l.batch_max, d.limits.batchMax), foldersMax: num(l.folders_max, d.limits.foldersMax), folderDepth: num(l.folder_depth, d.limits.folderDepth),
       tagsPerPicture: num(l.tags_per_picture, d.limits.tagsPerPicture), tagNameLength: num(l.tag_name_length, d.limits.tagNameLength),
-      folderNameLength: num(l.folder_name_length, d.limits.folderNameLength),
+      folderNameLength: num(l.folder_name_length, d.limits.folderNameLength), quotaGraceDays: numOrNull(l.quota_grace_days),
     },
     plans: plans.sort((a, b) => a.rank - b.rank),
     features: {
@@ -456,8 +467,15 @@ export function pollSignIn(
   return () => { stop = true; clearTimeout(timer); };
 }
 
-/** What the person typed or pasted, as digits only (at most 6). */
-export const codeDigits = (text: string) => text.replace(/\D/g, '').slice(0, 6);
+/** The zeros of the digits people type: full width, Arabic, Persian, Devanagari, Bengali, Thai. */
+const ZEROS = [0xff10, 0x660, 0x6f0, 0x966, 0x9e6, 0xe50];
+const asciiDigit = (c: string) => {
+  const zero = ZEROS.find((z) => c.charCodeAt(0) >= z && c.charCodeAt(0) < z + 10);
+  return zero === undefined ? c : String(c.charCodeAt(0) - zero);
+};
+
+/** What the person typed or pasted, as ASCII digits only (at most 6). */
+export const codeDigits = (text: string) => [...text].map(asciiDigit).join('').replace(/\D/g, '').slice(0, 6);
 
 /** A duration as m:ss (a countdown). */
 export function countdownText(ms: number): string {
@@ -530,6 +548,18 @@ export function accountFromWire(w: WireAccount | null | undefined, config: Cloud
     devices: num(o.devices),
     notices: noticesFromWire(o.notices),
   };
+}
+
+/** A device signed in to the account: `label` is its system ("macOS"), empty when not said. */
+export interface CloudDevice { id: string; label: string; lastUsedAt: string | null; current: boolean }
+
+/** The devices, this one first; null when the service does not list them (an older one). */
+export function devicesFromWire(w: unknown): CloudDevice[] | null {
+  const list = obj(w).devices;
+  if (!Array.isArray(list)) return null;
+  return list.map(obj).filter((d) => typeof d.id === 'string' && d.id !== '')
+    .map((d) => ({ id: d.id as string, label: str(d.label)?.trim() ?? '', lastUsedAt: str(d.last_used_at), current: d.current === true }))
+    .sort((a, b) => Number(b.current) - Number(a.current));
 }
 
 /**
@@ -886,7 +916,7 @@ export const titleFromName = (name: string) => name.replace(/\.[^.]+$/, '').trim
 
 // ---- skitchcraft:// links (issue #287, 5.3 P; parsed and rate-limited in src-tauri/src/deep_link.rs) ----
 
-/** What a link asks for. `folder` of `library` is kept for the library of package 4 (the sheet ignores it). */
+/** What a link asks for. `folder`: where the library opens. */
 export type CloudLink = { action: 'open'; id: string } | { action: 'library'; folder: string | null } | { action: 'account' };
 
 /** A public id as the service makes them (site/src/share-ids.js): 10 symbols, no look-alikes. */
@@ -906,8 +936,8 @@ export function cloudLinkFromWire(v: unknown): CloudLink | null {
 }
 
 /**
- * What an `open` link does with the owner's publication of that id: open its editable copy, or show the Shared links
- * sheet with why not (not in this account's list, no editable copy, a kind this version does not know).
+ * What an `open` link does with the owner's publication of that id: open its editable copy, or show the Cloud
+ * library with why not (not in this account's list, no editable copy, a kind this version does not know).
  */
 export type LinkOpening = { kind: 'open'; publication: Publication } | { kind: 'sheet'; reason: 'missing' | 'no_copy' };
 export function linkOpening(id: string, list: readonly Publication[]): LinkOpening {

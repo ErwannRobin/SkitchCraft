@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "Перевірте пошту",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "Якщо {email} належить обліковому запису SkitchCraft, посилання для входу вже в дорозі. Воно працює один раз, {minutes} хв.",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "Хтось попросив увійти до бібліотеки SkitchCraft з цією адресою, але жоден обліковий запис SkitchCraft її не використовує.",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "Щоб створити обліковий запис, відкрийте «Спільні посилання» в застосунку SkitchCraft і увійдіть там. Якщо ви нічого не запитували, не зважайте на цей лист.",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "Щоб створити обліковий запис, відкрийте розділ «Хмарна бібліотека» в застосунку SkitchCraft і увійдіть там. Якщо ви нічого не запитували, не зважайте на цей лист.",
   "You requested to open your SkitchCraft library.": "Ви надіслали запит на відкриття своєї бібліотеки SkitchCraft.",
   "Click the button below to see your library in this browser.": "Натисніть кнопку нижче, щоб переглянути бібліотеку в цьому браузері.",
   "No SkitchCraft account uses this address": "Жоден обліковий запис SkitchCraft не використовує цю адресу",

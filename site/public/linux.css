@@ -73,7 +73,7 @@
 /* the processor switch: a chip icon, the chosen one in pink */
 .lx-chip { width: 17px; height: 17px; margin-inline-end: 7px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2;
   stroke-linecap: round; stroke-linejoin: round; }
-.lx-seg button[aria-checked="true"] { background: var(--pink); color: #fff; }
+.lx-seg button[aria-checked="true"] { background: var(--pink-deep); color: #fff; }
 
 /* the commands look like a terminal */
 .lx-cmd { background: #1d1d1f; color: #f5f5f7; box-shadow: none; border-inline-start: 3px solid var(--lx-c, var(--pink)); }

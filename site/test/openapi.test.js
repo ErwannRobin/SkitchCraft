@@ -34,6 +34,8 @@ const ROUTES = [
   { path: "/api/account/sign-in", probe: "/api/account/sign-in", methods: ["POST"] },
   { path: "/api/account/sign-in/{request}", probe: "/api/account/sign-in/ABCDEFGHJKMNPQRSTUVWXYZ2", methods: ["GET", "DELETE"] },
   { path: "/api/account/sign-in/{request}/code", probe: "/api/account/sign-in/ABCDEFGHJKMNPQRSTUVWXYZ2/code", methods: ["POST"] },
+  { path: "/api/account/devices", probe: "/api/account/devices", methods: ["GET"] },
+  { path: "/api/account/devices/{device}", probe: "/api/account/devices/0123456789abcdef", methods: ["DELETE"] },
   { path: "/api/account/sign-out", probe: "/api/account/sign-out", methods: ["POST"] },
   { path: "/api/account/checkout", probe: "/api/account/checkout", methods: ["POST"] },
   { path: "/api/account/portal", probe: "/api/account/portal", methods: ["POST"] },

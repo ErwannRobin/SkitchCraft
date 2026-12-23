@@ -40,16 +40,18 @@ import { useFileWatch } from './session/useFileWatch';
 import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
-import { SharedLinksSheet } from './session/SharedLinksSheet';
+import { AccountSheet } from './cloud/account/AccountSheet';
+import { clearAccountCopy, readAccountCopy } from './cloud/account/accountModel';
 import { CloudLibrary } from './cloud/library/CloudLibrary';
 import { clearCopy } from './cloud/library/paging';
-import type { Scope as LibraryScope } from './cloud/library/model';
+import type { Scope as LibraryScope, Sort as LibrarySort } from './cloud/library/model';
+import { PlanSheet } from './cloud/plans/PlanSheet';
 import { FirstShareSheet, needsFirstShare } from './cloud/FirstShareSheet';
 import { ResultAnnouncer, ResultPopover } from './cloud/ResultPopover';
 import { useSharedChip } from './cloud/useSharedChip';
 import { fingerprintOf } from './cloud/sharedChipModel';
 import { copyRetryable, copyText as resultCopyText, errorViewOf, newSession, rememberStripMoment, showStripMoment, UNDO_MS, withCopy, withDone, withError, withProgress, type CopyKind, type ResultSession } from './cloud/resultPopoverModel';
-import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, isCancelled, isQuotaError, loadCloudConfig, newUploadId, planOffers, shareModePref, sizeText, titleFromName, type CloudFix, type CloudFolder, type CloudTag, type Publication, type ShareMode } from './lib/cloud';
+import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, devicesFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, isCancelled, isQuotaError, loadCloudConfig, newUploadId, planOffers, shareModePref, sizeText, titleFromName, type CloudFix, type CloudFolder, type CloudTag, type Publication, type ShareMode } from './lib/cloud';
 import { CLOUD_ENABLED } from './lib/cloudSwitch';
 import type { ExportChoice } from './session/exportChoice';
 import { runSelftest } from './selftest';
@@ -2228,11 +2230,16 @@ export default function App({ backend }: { backend: Backend }) {
   // SkitchCraft Cloud (lib/cloud.ts): desktop only (the browser build has no upload path), and only in a build that
   // offers it (lib/cloudSwitch.ts).
   const cloud = CLOUD_ENABLED && isTauri() && !!backend.cloudPublish;
-  // The Cloud library explorer (cloud/library, #287 §3.5) and, over it or alone, the account sheet (until package 4c).
+  // The Cloud library explorer (cloud/library, #287 §3.5) and, over it or alone, the account panel or the sign-in
+  // sheet (cloud/account, §3.7).
   const [linksOpen, setLinksOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [libraryScope, setLibraryScope] = useState<LibraryScope | undefined>(undefined);
-  const openLibrary = useCallback((scope?: LibraryScope) => { setLibraryScope(scope); setLinksOpen(true); }, []);
+  const [librarySort, setLibrarySort] = useState<LibrarySort | undefined>(undefined);
+  const openLibrary = useCallback((scope?: LibraryScope, sort?: LibrarySort) => { setLibraryScope(scope); setLibrarySort(sort); setLinksOpen(true); }, []);
+  /** The plan sheet (§3.8): from "Get Pro", "See plans" and the moments. */
+  const [plansOpen, setPlansOpen] = useState(false);
+  const plansOpenRef = useRef(false); plansOpenRef.current = plansOpen;
   // The shared chip of the top bar (#287 §3.3): the open document's link, from the local pairing.
   const chipFingerprint = useMemo(() => (doc ? fingerprintOf(hist) : null), [doc, hist.list, hist.crop, hist.image]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = useSharedChip({
@@ -2250,13 +2257,12 @@ export default function App({ backend }: { backend: Backend }) {
   // The figures of the messages come from the service: ask for them once the cloud is there (no error if it fails).
   useEffect(() => { if (cloud) void cloudConfig(); }, [cloud, cloudConfig]);
   /**
-   * The next step of a refusal: reconnect this device (its key was revoked: forget it, then sign in again in Shared
-   * links), update the app (the updater where this build has one, else the address the service gave or the site), or
+   * The next step of a refusal: reconnect this device (its key was revoked: forget it, then sign in again), update the app (the updater where this build has one, else the address the service gave or the site), or
    * open the service's address.
    */
   const runCloudFix = useCallback(async (fix: CloudFix) => {
-    if (fix.kind === 'reconnect') { await backend.cloudSignOut!(); setAccountOpen(true); return; }
-    if (fix.kind === 'upgrade' && await backend.updateSupported().catch(() => false)) { setLinksOpen(false); setAccountOpen(false); support.checkUpdates(); return; }
+    if (fix.kind === 'reconnect') { await backend.cloudSignOut!(); clearCopy(); clearAccountCopy(); setAccountOpen(true); return; }
+    if (fix.kind === 'upgrade' && await backend.updateSupported().catch(() => false)) { setLinksOpen(false); setAccountOpen(false); setPlansOpen(false); support.checkUpdates(); return; }
     await backend.openUrl(fix.kind === 'upgrade' ? fix.url ?? currentConfig().urls.download : fix.url);
   }, [backend, support]);
   /** A failed cloud action, with its next step when the service offers one. */
@@ -2269,17 +2275,18 @@ export default function App({ backend }: { backend: Backend }) {
    * front). `open` opens the picture's editable copy: in a new window when this one holds a picture (opening never
    * replaces a document), else here; without a copy, the Cloud library opens after a message. `library` opens the
    * Cloud library (in its `folder` when the link names one); `account` (back from a sign-in or a payment) opens the
-   * account sheet with the account read again.
+   * account with everything read again. What a link shows is never left under another sheet.
    */
   const [linksReload, setLinksReload] = useState(0);
   const occupiedRef = useRef(false); occupiedRef.current = hasDoc || !!media;
   const followLink = useCallback(async (link: CloudLink) => {
-    if (link.action === 'account') { setAccountOpen(true); setLinksReload((n) => n + 1); return; }
-    if (link.action === 'library') { openLibrary(link.folder ? { type: 'folder', id: link.folder } : undefined); setLinksReload((n) => n + 1); return; }
+    // Back from a payment while the plan sheet waits for it: the sheet reads the account again, nothing opens over it.
+    if (link.action === 'account') { if (!plansOpenRef.current) setAccountOpen(true); setLinksReload((n) => n + 1); return; }
+    if (link.action === 'library') { setAccountOpen(false); setPlansOpen(false); openLibrary(link.folder ? { type: 'folder', id: link.folder } : undefined); setLinksReload((n) => n + 1); return; }
     try {
       if (occupiedRef.current && backend.cloudOpenInNewWindow) { await backend.cloudOpenInNewWindow(link.id); return; }
       const opening = linkOpening(link.id, await cloudList());
-      if (opening.kind === 'open') { await openCloudDocument(opening.publication); return; }
+      if (opening.kind === 'open') { await openCloudDocument(opening.publication); setLinksOpen(false); setAccountOpen(false); setPlansOpen(false); return; }
       push('share', opening.reason === 'missing' ? t('This picture is not in your cloud library.') : t('This picture has no editable copy to open.'));
       openLibrary();
     } catch (e) { cloudFail(e); }
@@ -2536,8 +2543,8 @@ export default function App({ backend }: { backend: Backend }) {
       onRetry: () => { const c = shareCtx.current; void shareLinkRef.current(c?.mode); },
       onFix: (fix: CloudFix) => leave(() => { void runCloudFix(fix).catch(fail); }),
       onCopyPicture: () => leave(() => { void copyPicture(); }),
-      onFreeUp: () => leave(() => openLibrary()),
-      onPlans: () => leave(() => setAccountOpen(true)),
+      onFreeUp: () => leave(() => openLibrary(undefined, { key: 'size', dir: -1 })),
+      onPlans: () => leave(() => setPlansOpen(true)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, closeResult, commitDelete, updateResult, runCloudFix, fail]);
@@ -3176,35 +3183,40 @@ export default function App({ backend }: { backend: Backend }) {
         batchMax={currentConfig().limits.batchMax} onDeleted={(ids) => ids.forEach(chipForget)}
         folders={backend.cloudLibraryFolders ? () => backend.cloudLibraryFolders!() : undefined}
         tags={backend.cloudLibraryTags ? () => backend.cloudLibraryTags!() : undefined}
+        filing={backend.cloudBatch && backend.cloudFolderCreate && backend.cloudTagUpdate ? {
+          change: (ids, change) => backend.cloudBatch!(ids, change),
+          createFolder: (name, parent) => backend.cloudFolderCreate!(name, parent), renameFolder: (id, name) => backend.cloudFolderRename!(id, name),
+          moveFolder: (id, parent) => backend.cloudFolderMove!(id, parent), deleteFolder: (id, withPictures) => backend.cloudFolderDelete!(id, withPictures),
+          updateTag: (name, change) => backend.cloudTagUpdate!(name, change), deleteTag: (name) => backend.cloudTagDelete!(name),
+          limits: currentConfig().limits,
+        } : undefined}
         account={cloudAccount} copy={(text) => backend.writeClipboardText(text)}
         open={(url) => { void backend.openUrl(url).catch(fail); }}
         openDocument={async (p) => { await openCloudDocument(p); setLinksOpen(false); }}
-        onAccount={() => setAccountOpen(true)} onPlans={() => setAccountOpen(true)}
+        onAccount={() => setAccountOpen(true)} onPlans={() => setPlansOpen(true)} sort={librarySort}
         onOpenPicture={() => { setLinksOpen(false); void pickFile(); }}
         onHow={() => { void backend.openUrl(currentConfig().urls.cloud).catch(fail); }}
-        fix={runCloudFix} covered={accountOpen} onClose={() => setLinksOpen(false)} />}
-      {accountOpen && cloud && <SharedLinksSheet reload={linksReload}
-        open={(url) => { void backend.openUrl(url).catch(fail); }} onClose={() => setAccountOpen(false)}
-        openWeb={async () => { await backend.openUrl(await backend.cloudWebLink!()); }}
-        account={cloudAccount}
-        config={cloudConfig}
+        fix={runCloudFix} covered={accountOpen || plansOpen} onClose={() => setLinksOpen(false)} />}
+      {plansOpen && cloud && <PlanSheet account={cloudAccount} config={cloudConfig} reload={linksReload} covered={accountOpen}
+        billing={async (period, plan) => { await backend.openUrl(await backend.cloudBillingPage!(period, plan)); }}
+        onSignIn={() => setAccountOpen(true)} onClose={() => setPlansOpen(false)} />}
+      {accountOpen && cloud && <AccountSheet reload={linksReload} account={cloudAccount} config={cloudConfig}
+        devices={async () => (backend.cloudDevices ? devicesFromWire(await backend.cloudDevices()) : null)}
+        disconnect={(id) => backend.cloudDeviceSignOut!(id)}
         signIn={async (email) => signInStartFromWire(await backend.cloudSignIn!(email, currentLang()))}
         signInStatus={async (request) => signInStatusFromWire(await backend.cloudSignInStatus!(request))}
         signInCode={async (request, code) => codeResultFromWire(await backend.cloudSignInCode!(request, code))}
         cancelSignIn={(request) => backend.cloudSignInCancel!(request)}
+        // known to be signed in: the key goes even when the service does not answer
+        signOut={async () => { await backend.cloudSignOut!(readAccountCopy() !== null); clearCopy(); }}
         deleteAccount={async () => { await backend.cloudDeleteAccount!(); clearCopy(); }}
-        signOut={async () => {
-          const r = await dialogsRef.current.confirm({
-            title: t('Sign out of SkitchCraft Cloud?'), message: t('This device stops showing the account’s pictures. They stay online, and you can sign in again at any time.'),
-            buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'out', label: t('Sign out') }], cancelId: 'cancel',
-          });
-          if (r !== 'out') return false;
-          await backend.cloudSignOut!();
-          clearCopy();
-          return true;
-        }}
-        billing={async (interval, plan) => { await backend.openUrl(await backend.cloudBillingPage!(interval, plan)); }}
-        fix={runCloudFix} />}
+        manage={async () => { await backend.openUrl(await backend.cloudBillingPage!(null)); }}
+        openWeb={async () => { await backend.openUrl(await backend.cloudWebLink!()); }}
+        open={(url) => { void backend.openUrl(url).catch(fail); }}
+        onPlans={() => { setAccountOpen(false); setPlansOpen(true); }}
+        onLibrary={() => { setAccountOpen(false); setPlansOpen(false); openLibrary(); }}
+        onFreeUp={() => { setAccountOpen(false); setPlansOpen(false); openLibrary(undefined, { key: 'size', dir: -1 }); }}
+        onChanged={() => setLinksReload((n) => n + 1)} fix={runCloudFix} onClose={() => setAccountOpen(false)} />}
       {firstShare && (
         <FirstShareSheet mode={firstShare.mode} size={firstShare.size} howUrl={currentConfig().urls.cloud}
           preview={() => backend.cloudPreview ? backend.cloudPreview(firstShare.snap.docId, firstShare.snap.annotations, firstShare.snap.crop ?? null, firstShare.snap.pad ?? null) : Promise.reject(new Error('no preview'))}

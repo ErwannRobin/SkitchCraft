@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "ตรวจสอบอีเมลของคุณ",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "หาก {email} เป็นของบัญชี SkitchCraft ลิงก์ลงชื่อเข้าใช้กำลังส่งไป ใช้ได้ครั้งเดียว ภายใน {minutes} นาที",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "มีผู้ขอลงชื่อเข้าใช้คลัง SkitchCraft ด้วยที่อยู่นี้ แต่ไม่มีบัญชี SkitchCraft ใดใช้ที่อยู่นี้",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "หากต้องการสร้างบัญชี ให้เปิด “ลิงก์ที่แชร์” ในแอป SkitchCraft แล้วลงชื่อเข้าใช้ที่นั่น หากคุณไม่ได้ขอ โปรดเพิกเฉยต่ออีเมลนี้",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "หากต้องการสร้างบัญชี ให้เปิด “คลังบนคลาวด์” ในแอป SkitchCraft แล้วลงชื่อเข้าใช้ที่นั่น หากคุณไม่ได้ขอ โปรดเพิกเฉยต่ออีเมลนี้",
   "You requested to open your SkitchCraft library.": "คุณได้ขอเปิดคลัง SkitchCraft ของคุณ",
   "Click the button below to see your library in this browser.": "คลิกปุ่มด้านล่างเพื่อดูคลังของคุณในเบราว์เซอร์นี้",
   "No SkitchCraft account uses this address": "ไม่มีบัญชี SkitchCraft ที่ใช้ที่อยู่นี้",

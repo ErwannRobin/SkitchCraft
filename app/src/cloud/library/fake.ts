@@ -111,3 +111,49 @@ export function fakePage(all: readonly Publication[], q: ListPageQuery): ListPag
   const end = start + Math.max(1, q.limit);
   return { items: items.slice(start, end), nextCursor: end < items.length ? String(end) : null, total: items.length };
 }
+
+/**
+ * The service's folders and tags over the fake library (issue #287, 5.3 R): what the app sends changes the lists given.
+ * `refuse`: ids of pictures the service does not change.
+ */
+export function fakeFiling(s: { pictures: Publication[]; folders: CloudFolder[]; tags: CloudTag[] }, o: { refuse?: readonly string[]; limits: { batchMax: number; tagsPerPicture: number; tagNameLength: number; folderNameLength: number } }) {
+  const soon = <T>(v: T) => new Promise<T>((done) => setTimeout(() => done(v), 20));
+  const known = (name: string) => s.tags.find((x) => tagKey(x.name) === tagKey(name));
+  let made = 0;
+  const change = (id: string, f: Partial<CloudFolder>) => { s.folders = s.folders.map((x) => (x.id === id ? { ...x, ...f } : x)); return soon(s.folders.find((x) => x.id === id)!); };
+  const retagAll = (name: string, to: string | null) => {
+    s.pictures = s.pictures.map((p) => ({ ...p, tags: [...new Set((p.tags ?? []).flatMap((x) => (tagKey(x) !== tagKey(name) ? [x] : to === null ? [] : [to])))] }));
+  };
+  return {
+    limits: o.limits,
+    change(ids: string[], c: { folderId?: string | null; tags?: string[] }) {
+      const ok = (id: string) => !o.refuse?.includes(id);
+      s.pictures = s.pictures.map((p) => (ids.includes(p.id) && ok(p.id) ? { ...p, ...c } : p));
+      for (const name of c.tags ?? []) if (!known(name)) s.tags = [...s.tags, { name, color: '#0c8599', count: 0 }];
+      return soon(ids.map((id) => ({ id, ok: ok(id), error: ok(id) ? null : 'unavailable' })));
+    },
+    createFolder(name: string, parentId: string | null) {
+      const f: CloudFolder = { id: `new${++made}`, name, parentId, count: 0, updatedAt: null };
+      s.folders = [...s.folders, f];
+      return soon(f);
+    },
+    renameFolder: (id: string, name: string) => change(id, { name }),
+    moveFolder: (id: string, parentId: string | null) => change(id, { parentId }),
+    deleteFolder(id: string, withPictures: boolean) {
+      const parent = s.folders.find((f) => f.id === id)?.parentId ?? null;
+      const gone = new Set([id]);
+      if (withPictures) for (let n = 0; n !== gone.size;) { n = gone.size; for (const f of s.folders) if (f.parentId && gone.has(f.parentId)) gone.add(f.id); }
+      s.pictures = withPictures ? s.pictures.filter((p) => !p.folderId || !gone.has(p.folderId)) : s.pictures.map((p) => (p.folderId === id ? { ...p, folderId: parent } : p));
+      s.folders = s.folders.filter((f) => !gone.has(f.id)).map((f) => (f.parentId === id ? { ...f, parentId: parent } : f));
+      return soon(undefined);
+    },
+    updateTag(name: string, c: { name?: string; color?: string }) {
+      const cur = known(name)!;
+      const next: CloudTag = { ...cur, ...c };
+      s.tags = [...s.tags.filter((x) => x !== cur && tagKey(x.name) !== tagKey(next.name)), next];
+      retagAll(name, next.name);
+      return soon(next);
+    },
+    deleteTag(name: string) { s.tags = s.tags.filter((x) => tagKey(x.name) !== tagKey(name)); retagAll(name, null); return soon(undefined); },
+  };
+}

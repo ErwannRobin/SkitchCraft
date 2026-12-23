@@ -1,13 +1,14 @@
 // The preview pane of the Cloud library (docs/ui/cloud.md §4.11): at the inline end, it can be hidden. One picture:
 // a large preview (the thumbnail, never the file), the link with Copy link, "Open to edit" when an editable copy is
 // kept, "Open the page", and the facts (views split into page and file, dates, expiry with a countdown, the strip,
-// size, folder, tags). Several: how many, their size and views, Copy links. None: the scope and how many it holds.
+// size, folder, tags; both can be changed here). Several: how many, their size and views, move, tag, copy the links,
+// delete. A folder: open, rename, delete. None: the scope and how many it holds.
 import { type CSSProperties, type ReactNode } from 'react';
 import { currentLang, t } from '../../i18n';
 import { sizeText, type CloudFolder, type Publication } from '../../lib/cloud';
 import { daysUntil, expiresSoon, fileViews, folderPath, pageViews, shortLink, titleOf } from './model';
 import { dateText, dimsText, numText, TagDot, Thumb, type Item } from './Items';
-import { ClockIcon, CopyIcon, FolderIcon, ImageIcon, OpenIcon, PencilIcon, TrashIcon } from './icons';
+import { ClockIcon, CloseIcon, CopyIcon, FolderIcon, ImageIcon, MoveIcon, OpenIcon, PencilIcon, PlusIcon, TagIcon, TrashIcon } from './icons';
 import { fileViewsText, pageViewsText } from '../sharedChipModel';
 
 export interface PreviewPaneProps {
@@ -37,13 +38,19 @@ export interface PreviewPaneProps {
   renameField?: ReactNode;
   onRename?(p: Publication): void;
   onDelete?(ps: Publication[]): void;
+  /** Opens the folder picker or the tag picker for what is selected, under the button. */
+  onMove?(button: HTMLElement): void;
+  onTag?(button: HTMLElement): void;
+  onUntag?(p: Publication, name: string): void;
+  onRenameFolder?(id: string): void;
+  onDeleteFolder?(id: string): void;
 }
 
 /** A button that needs the service: offline it stays focusable, says why, and does nothing. */
-function NeedsService({ readOnly, className, onClick, children }: { readOnly: boolean; className: string; onClick(): void; children: ReactNode }) {
+export function NeedsService({ readOnly, className, menu, label, onClick, children }: { readOnly: boolean; className: string; menu?: boolean; label?: string; onClick(button: HTMLElement): void; children: ReactNode }) {
   return (
-    <button type="button" className={className} aria-disabled={readOnly || undefined} title={readOnly ? t('Needs a connection') : undefined}
-      onClick={() => { if (!readOnly) onClick(); }}>{children}</button>
+    <button type="button" className={className} aria-haspopup={menu ? 'menu' : undefined} aria-label={label} aria-disabled={readOnly || undefined} title={readOnly ? t('Needs a connection') : undefined}
+      onClick={(e) => { if (!readOnly) onClick(e.currentTarget); }}>{children}</button>
   );
 }
 
@@ -69,7 +76,9 @@ export function PreviewPane(p: PreviewPaneProps) {
         <span className="lw-eic"><FolderIcon size={40} /></span>
         <h3>{f.folder.name}</h3>
         <p className="lw-muted">{t('Pictures: {n}', { n: numText(f.count) })}</p>
-        <div className="lw-actions"><button type="button" className="sc-btn secondary" onClick={() => p.onFolder(f.folder.id)}>{t('Open')}</button></div>
+        <div className="lw-actions"><button type="button" className="sc-btn secondary" onClick={() => p.onFolder(f.folder.id)}>{t('Open')}</button>
+          {p.onRenameFolder && <NeedsService readOnly={p.readOnly} className="sc-btn quiet small" onClick={() => p.onRenameFolder!(f.folder.id)}><PencilIcon size={14} /><span>{t('Rename')}</span></NeedsService>}
+          {p.onDeleteFolder && <NeedsService readOnly={p.readOnly} className="sc-btn quiet small danger" onClick={() => p.onDeleteFolder!(f.folder.id)}><TrashIcon size={14} /><span>{t('Delete folder…')}</span></NeedsService>}</div>
       </div>
     );
   } else if (p.selected.length > 1) {
@@ -78,8 +87,11 @@ export function PreviewPane(p: PreviewPaneProps) {
         <div className="lw-stack" aria-hidden="true">{pics.slice(0, 3).map((x, i) => <span key={x.id} className="lw-stk" style={{ '--i': i } as CSSProperties}><Thumb p={x} /></span>)}</div>
         <h3>{t('Selected: {n}', { n: numText(p.selected.length) })}</h3>
         <p className="lw-muted">{sizeText(pics.reduce((s, x) => s + x.bytes, 0))} · {pageViewsText(pics.reduce((s, x) => s + pageViews(x), 0))}</p>
-        {pics.length > 0 && <div className="lw-actions"><button type="button" className="sc-btn secondary" onClick={() => p.onCopy(pics)}><CopyIcon /><span>{t('Copy links')}</span></button>
-          {p.onDelete && <NeedsService readOnly={p.readOnly} className="sc-btn secondary danger" onClick={() => p.onDelete!(pics)}><TrashIcon size={14} /><span>{t('Delete')}</span></NeedsService>}</div>}
+        <div className="lw-actions">
+          {p.onMove && <NeedsService readOnly={p.readOnly} menu className="sc-btn secondary" onClick={p.onMove}><MoveIcon /><span>{t('Move to…')}</span></NeedsService>}
+          {pics.length > 0 && p.onTag && <NeedsService readOnly={p.readOnly} menu className="sc-btn secondary" onClick={p.onTag}><TagIcon /><span>{t('Tag…')}</span></NeedsService>}
+          {pics.length > 0 && <><button type="button" className="sc-btn secondary" onClick={() => p.onCopy(pics)}><CopyIcon /><span>{t('Copy links')}</span></button>
+          {p.onDelete && <NeedsService readOnly={p.readOnly} className="sc-btn secondary danger" onClick={() => p.onDelete!(pics)}><TrashIcon size={14} /><span>{t('Delete')}</span></NeedsService>}</>}</div>
       </div>
     );
   } else {
@@ -123,12 +135,15 @@ export function PreviewPane(p: PreviewPaneProps) {
           <dt>{t('The SkitchCraft strip')}</dt><dd>{x.watermarked ? t('Under the picture') : p.paid ? t('Removed with Pro') : t('No strip')}</dd>
           <dt>{t('Size')}</dt><dd>{sizeText(x.bytes)} · <bdi dir="ltr">{dimsText(x)}</bdi>{x.format ? ` · ${x.format.toUpperCase()}` : ''}</dd>
           <dt>{t('Editable copy')}</dt><dd>{x.editable ? t('Kept, private to you') : t('Not kept')}</dd>
-          <dt>{t('Folder')}</dt><dd>{path.length
+          <dt>{t('Folder')}</dt><dd className="lw-folderdd">{path.length
             ? <button type="button" className="sc-btn quiet small lw-fbtn" onClick={() => p.onFolder(path[path.length - 1].id)}><FolderIcon size={14} /><span>{path.map((f) => f.name).join(' › ')}</span></button>
-            : t('No folder')}</dd>
+            : <span>{t('No folder')}</span>}
+            {p.onMove && <NeedsService readOnly={p.readOnly} menu className="sc-btn quiet small lw-factbtn" onClick={p.onMove}><MoveIcon /><span>{t('Move to…')}</span></NeedsService>}</dd>
           <dt>{t('Tags')}</dt><dd className="lw-tagsdd">{(x.tags ?? []).length
-            ? (x.tags ?? []).map((n) => <span key={n} className="sc-chip tag"><TagDot color={p.tagColor(n)} /><span>{n}</span></span>)
-            : t('No tags')}</dd>
+            ? (x.tags ?? []).map((n) => <span key={n} className="sc-chip tag"><TagDot color={p.tagColor(n)} /><span dir="auto">{n}</span>
+              {p.onUntag && !p.readOnly && <button type="button" className="x" aria-label={t('Remove the tag {name}', { name: n })} onClick={() => p.onUntag!(x, n)}><CloseIcon size={10} /></button>}</span>)
+            : <span>{t('No tags')}</span>}
+            {p.onTag && <NeedsService readOnly={p.readOnly} menu className="sc-btn quiet small lw-factbtn" onClick={p.onTag}><PlusIcon /><span>{t('Add tag')}</span></NeedsService>}</dd>
         </dl>
       </div>
     );

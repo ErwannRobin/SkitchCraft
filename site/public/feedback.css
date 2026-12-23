@@ -15,7 +15,7 @@
 .sc .seg-btn { height: 26px; padding: 0 12px; border: 1px solid var(--border); border-radius: 0; margin-left: -1px; flex: none; white-space: nowrap; color: var(--muted); }
 .sc .set-seg .seg-btn:first-child { border-radius: var(--radius-s) 0 0 var(--radius-s); margin-left: 0; }
 .sc .set-seg .seg-btn:last-child { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
-.sc .seg-btn[aria-checked="true"], .sc .seg-btn[aria-checked="true"]:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+.sc .seg-btn[aria-checked="true"], .sc .seg-btn[aria-checked="true"]:hover:not(:disabled) { background: var(--accent-fill); color: var(--accent-text); border-color: transparent; font-weight: 600; }
 .sc .support-message, .sc .support-email { width: 100%; padding: 7px 9px; border-radius: var(--radius-s); border: 1px solid var(--border);
   background: var(--field); color: var(--text); font: inherit; font-size: 13px; -webkit-user-select: text; user-select: text; }
 .sc .support-message { resize: vertical; min-height: 120px; max-height: 60vh; }

@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "请查收邮件",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "如果 {email} 属于某个 SkitchCraft 账户，登录链接正在发送中。它只能使用一次，有效期 {minutes} 分钟。",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "有人请求用此地址登录 SkitchCraft 资料库，但没有任何 SkitchCraft 账户使用这个地址。",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "要创建账户，请在 SkitchCraft 应用中打开“已分享的链接”并在那里登录。如果不是你本人请求的，请忽略此邮件。",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "要创建账户，请在 SkitchCraft 应用中打开“云端资料库”并在那里登录。如果不是你本人请求的，请忽略此邮件。",
   "You requested to open your SkitchCraft library.": "您请求打开您的 SkitchCraft 资料库。",
   "Click the button below to see your library in this browser.": "点击下方按钮，在此浏览器中查看您的资料库。",
   "No SkitchCraft account uses this address": "没有 SkitchCraft 账户使用此地址",

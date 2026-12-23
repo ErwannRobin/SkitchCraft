@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "メールを確認してください",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "{email} が SkitchCraft アカウントのものであれば、サインインリンクを送信しました。1 回だけ、{minutes} 分間有効です。",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "このアドレスで SkitchCraft ライブラリへのサインインが求められましたが、このアドレスを使う SkitchCraft アカウントはありません。",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "アカウントを作成するには、SkitchCraft アプリで「共有したリンク」を開き、そこでサインインしてください。心当たりがない場合は、このメールを無視してください。",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "アカウントを作成するには、SkitchCraft アプリで「クラウドライブラリ」を開き、そこでサインインしてください。心当たりがない場合は、このメールを無視してください。",
   "You requested to open your SkitchCraft library.": "SkitchCraft ライブラリを開くリクエストがありました。",
   "Click the button below to see your library in this browser.": "下のボタンをクリックすると、このブラウザでライブラリを表示できます。",
   "No SkitchCraft account uses this address": "このアドレスを使用している SkitchCraft アカウントはありません",

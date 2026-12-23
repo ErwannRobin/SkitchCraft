@@ -4,8 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   DEFAULT_COLUMNS, DEFAULT_PREFS, EMPTY_SELECTION, cleanColumns, clickSelect, expiresSoon, folderPath, keySelect, loadPrefs, matches, moveColumn,
   moveIndex, nextSort, planChip, pruneSelection, rectSelect, rootFolders, savePrefs, scopeKey, scopePictures, scrollToRow, selectAll,
-  sidebarTags, sortPictures, tilesPerRow, toggleColumn, viewOf, visibleRange, withView, type Selection,
+  sidebarTags, sortPictures, tilesPerRow, toggleColumn, viewOf, withView, type Selection,
 } from './model';
+import { layoutRows, visibleRows } from './filing';
 import { fakeFolders, fakePictures, fakeTags } from './fake';
 import { Items, LIST_ROW, type Item, type ItemsProps } from './Items';
 
@@ -171,17 +172,18 @@ describe('selection', () => {
 
 describe('virtualization', () => {
   it('draws the rows in sight and a few around them', () => {
-    expect(visibleRange(0, 600, 28, 1000)).toEqual({ start: 0, end: 28 });
-    expect(visibleRange(28 * 500, 600, 28, 1000)).toEqual({ start: 494, end: 528 });
-    expect(visibleRange(28 * 1000, 600, 28, 1000).end).toBe(1000);
-    expect(visibleRange(0, 600, 28, 0)).toEqual({ start: 0, end: 0 });
+    const rows = layoutRows(1000, 1, 28, [], 30);
+    expect(visibleRows(rows, 0, 600)).toEqual({ start: 0, end: 28 });
+    expect(visibleRows(rows, 28 * 500, 600)).toEqual({ start: 494, end: 528 });
+    expect(visibleRows(rows, 28 * 1000, 600).end).toBe(1000);
+    expect(visibleRows([], 0, 600)).toEqual({ start: 0, end: 0 });
   });
   it('tiles per row and scrolling to a row', () => {
     expect(tilesPerRow(800, 150)).toBe(4);
     expect(tilesPerRow(100, 256)).toBe(1);
-    expect(scrollToRow(0, 280, 28, 3)).toBe(0);
-    expect(scrollToRow(0, 280, 28, 20)).toBe(21 * 28 - 280);
-    expect(scrollToRow(300, 280, 28, 2)).toBe(56);
+    expect(scrollToRow(0, 280, { top: 3 * 28, height: 28 })).toBe(0);
+    expect(scrollToRow(0, 280, { top: 20 * 28, height: 28 })).toBe(21 * 28 - 280);
+    expect(scrollToRow(300, 280, { top: 2 * 28, height: 28 })).toBe(56);
   });
   it('renders only a window of 1,000 pictures in each view', () => {
     const many = fakePictures(1000, { free: true, now: NOW });

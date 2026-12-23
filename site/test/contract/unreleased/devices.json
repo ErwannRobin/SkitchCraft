@@ -1,0 +1,49 @@
+{
+  "about": "The devices of the account (cloud_devices), and signing one out (cloud_device_sign_out): an unknown one is not_found.",
+  "include": [
+    "sign-in.json"
+  ],
+  "steps": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/account/devices",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "devices": [
+            {
+              "id": "<string>",
+              "label": "<string>",
+              "last_used_at": "<string>",
+              "current": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "path": "/api/account/devices/0000000000000000",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "error": "not_found"
+        }
+      }
+    }
+  ]
+}

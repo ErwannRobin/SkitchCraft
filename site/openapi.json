@@ -577,6 +577,46 @@
         "x-error-codes": { "bad_request": 400, "wrong_code": 400, "unauthorized": 401, "key_revoked": 401, "suspended": 403, "not_found": 404, "method_not_allowed": 405, "expired": 410, "too_large": 413, "upgrade_required": 426, "rate_limited": 429, "unavailable": 503 }
       }
     },
+    "/api/account/devices": {
+      "get": {
+        "tags": ["account"],
+        "operationId": "listDevices",
+        "summary": "The devices signed in to the account",
+        "description": "The last used first. `label` is the system the app named when it signed in (may be empty). `current`: the device that asks.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "200": { "description": "The devices.", "headers": { "Cache-Control": { "schema": { "const": "no-store" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Devices" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "not_signed_in": 409, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/account/devices/{device}": {
+      "delete": {
+        "tags": ["account"],
+        "operationId": "signOutDevice",
+        "summary": "Sign a device of the account out",
+        "description": "Its key is revoked (401 key_revoked from then on), as when it signs out itself. The pictures stay with the account.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "name": "device", "in": "path", "required": true, "schema": { "type": "string" } }, { "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "204": { "description": "Signed out." },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "not_signed_in": 409, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
     "/api/account/sign-out": {
       "post": {
         "tags": ["account"],
@@ -1013,7 +1053,8 @@
               "title_length": { "type": "integer" }, "uploads_per_hour": { "type": "integer" }, "uploads_per_day": { "type": "integer" },
               "page_max": { "type": "integer" }, "batch_max": { "type": "integer" }, "folders_max": { "type": "integer" },
               "folder_depth": { "type": "integer" }, "folder_name_length": { "type": "integer" }, "tags_per_picture": { "type": "integer" },
-              "tag_name_length": { "type": "integer" }
+              "tag_name_length": { "type": "integer" },
+              "quota_grace_days": { "type": "integer", "description": "Days to go under the storage of the plan below after leaving a paid plan, nothing deleted (§3.8). Missing: an older service; the app names no figure." }
             }
           },
           "plans": { "type": "array", "items": { "$ref": "#/components/schemas/Plan" }, "description": "Ordered by rank." },
@@ -1125,6 +1166,20 @@
         "type": "object",
         "required": ["url"],
         "properties": { "url": { "type": "string", "format": "uri" } }
+      },
+      "Devices": {
+        "type": "object",
+        "required": ["devices"],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "last_used_at", "current"],
+              "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "last_used_at": { "type": "string", "format": "date-time" }, "current": { "type": "boolean" } }
+            }
+          }
+        }
       },
       "WebLink": {
         "type": "object",
