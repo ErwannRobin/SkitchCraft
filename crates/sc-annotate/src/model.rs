@@ -227,8 +227,12 @@ pub enum Annotation {
         id: String,
         /// Disc centre.
         position: Point,
-        /// Symbol.
+        /// Built-in symbol; drawn when `icon` is absent or not a bundled icon.
         symbol: StampSymbol,
+        /// Name of a bundled icon (Fluent UI System Icons, Filled, 24 px: [`crate::icon_ids`]) drawn instead
+        /// of `symbol`. Readers that do not know the field or the name draw `symbol`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<String>,
         /// Disc color.
         color: Color,
         /// Disc radius.

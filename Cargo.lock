@@ -4719,6 +4719,7 @@ version = "0.2.1"
 dependencies = [
  "ab_glyph",
  "base64 0.23.1",
+ "flate2",
  "fontdb",
  "png",
  "resvg",

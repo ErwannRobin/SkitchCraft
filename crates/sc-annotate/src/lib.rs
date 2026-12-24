@@ -8,12 +8,14 @@
 
 mod arrow;
 mod emoji;
+mod icons;
 mod model;
 mod raster;
 mod text;
 
 pub use arrow::{arrow_centreline, arrow_outline};
 pub use emoji::{emoji_ids, set_native_emoji};
+pub use icons::icon_ids;
 pub use model::{
     Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol, Stroke,
 };
