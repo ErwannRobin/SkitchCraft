@@ -47,6 +47,9 @@ pub struct RecoveryItem {
     pub file_name: String,
     pub annotations: Value,
     pub crop: Value,
+    /// The document's backdrop, stored verbatim (null: none).
+    #[serde(default)]
+    pub backdrop: Value,
     pub image_doc_id: Option<u64>,
     pub source_modified_ms: Option<u64>,
     pub source_size: Option<u64>,
@@ -84,6 +87,7 @@ pub struct RecoveredItem {
     pub file_name: String,
     pub annotations: Value,
     pub crop: Value,
+    pub backdrop: Value,
     pub image: Option<ImageSummary>,
     pub source_changed: bool,
 }
@@ -347,6 +351,7 @@ fn save_session(
             file_name: item.file_name,
             annotations: item.annotations,
             crop: item.crop,
+            backdrop: item.backdrop,
             image_doc_id: item.image_doc_id,
             source_modified_ms: item.source_modified_ms,
             source_size: item.source_size,
@@ -655,6 +660,7 @@ pub async fn recovery_restore(
                     file_name: item.file_name,
                     annotations: item.annotations,
                     crop: item.crop,
+                    backdrop: item.backdrop,
                     image,
                     source_changed: missing || changed,
                 })
@@ -700,6 +706,7 @@ mod tests {
             file_name: format!("{key}.png"),
             annotations: json!([{"a": 1}, {"a": 2}]),
             crop: json!({"x": 0, "y": 0, "w": 1, "h": 1}),
+            backdrop: json!({"padding": 8}),
             image_doc_id: doc,
             source_modified_ms: None,
             source_size: None,
@@ -738,6 +745,7 @@ mod tests {
             file_name: "a.png".into(),
             annotations: json!([]),
             crop: Value::Null,
+            backdrop: Value::Null,
             image_doc_id: None,
             source_modified_ms: mtime_ms(&meta),
             source_size: Some(5),

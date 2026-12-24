@@ -1,0 +1,232 @@
+[
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 8,
+      "radius": 2,
+      "shadow": 50
+    },
+    "width": 1440,
+    "height": 900,
+    "geometry": {
+      "pad": 72,
+      "radius": 18,
+      "shadowBlur": 54,
+      "shadowOffsetY": 18,
+      "shadowOpacity": 0.4,
+      "width": 1584,
+      "height": 1044
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 8,
+      "radius": 2,
+      "shadow": 50
+    },
+    "width": 2880,
+    "height": 1800,
+    "geometry": {
+      "pad": 144,
+      "radius": 36,
+      "shadowBlur": 108,
+      "shadowOffsetY": 36,
+      "shadowOpacity": 0.4,
+      "width": 3168,
+      "height": 2088
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "gradient",
+        "from": {
+          "r": 255,
+          "g": 126,
+          "b": 95,
+          "a": 255
+        },
+        "to": {
+          "r": 254,
+          "g": 180,
+          "b": 123,
+          "a": 255
+        },
+        "angle": 135
+      },
+      "padding": 12.5,
+      "radius": 3.5,
+      "shadow": 100
+    },
+    "width": 333,
+    "height": 1001,
+    "geometry": {
+      "pad": 42,
+      "radius": 11.655000000000001,
+      "shadowBlur": 39.96,
+      "shadowOffsetY": 13.32,
+      "shadowOpacity": 0.6000000000000001,
+      "width": 417,
+      "height": 1085
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        }
+      },
+      "padding": 0,
+      "radius": 0,
+      "shadow": 0
+    },
+    "width": 40,
+    "height": 20,
+    "geometry": {
+      "pad": 0,
+      "radius": 0,
+      "shadowBlur": 0,
+      "shadowOffsetY": 0,
+      "shadowOpacity": 0,
+      "width": 40,
+      "height": 20
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 10,
+          "g": 20,
+          "b": 30,
+          "a": 255
+        }
+      },
+      "padding": 80,
+      "radius": 75,
+      "shadow": 250
+    },
+    "width": 100,
+    "height": 60,
+    "geometry": {
+      "pad": 30,
+      "radius": 30,
+      "shadowBlur": 7.199999999999999,
+      "shadowOffsetY": 2.4,
+      "shadowOpacity": 0.6000000000000001,
+      "width": 160,
+      "height": 120
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 10,
+          "g": 20,
+          "b": 30,
+          "a": 255
+        }
+      },
+      "padding": -5,
+      "radius": -1,
+      "shadow": -3
+    },
+    "width": 7,
+    "height": 9,
+    "geometry": {
+      "pad": 0,
+      "radius": 0,
+      "shadowBlur": 0,
+      "shadowOffsetY": 0,
+      "shadowOpacity": 0,
+      "width": 7,
+      "height": 9
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 10,
+          "g": 20,
+          "b": 30,
+          "a": 255
+        }
+      },
+      "padding": 2.5,
+      "radius": 50,
+      "shadow": 1
+    },
+    "width": 1,
+    "height": 1,
+    "geometry": {
+      "pad": 0,
+      "radius": 0.5,
+      "shadowBlur": 0.0012,
+      "shadowOffsetY": 0.0004,
+      "shadowOpacity": 0.20400000000000001,
+      "width": 1,
+      "height": 1
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "gradient",
+        "from": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 255
+        },
+        "to": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "angle": 90
+      },
+      "padding": 10,
+      "radius": 4,
+      "shadow": 35
+    },
+    "width": 25,
+    "height": 25,
+    "geometry": {
+      "pad": 3,
+      "radius": 1,
+      "shadowBlur": 1.0499999999999998,
+      "shadowOffsetY": 0.35,
+      "shadowOpacity": 0.33999999999999997,
+      "width": 31,
+      "height": 31
+    }
+  }
+]
