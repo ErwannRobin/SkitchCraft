@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "全部图标：{n}",
   "No icon matches “{query}”. Icon names are in English.": "没有与“{query}”匹配的图标。图标名称为英文。",
   "The icons could not be loaded.": "无法加载图标。",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "无法加载印章图标：印章将不带图标绘制。",
   "Loading icons…": "正在加载图标…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Fluent UI System Icons，Microsoft 出品（MIT 许可证）",
   "Check mark": "对勾",

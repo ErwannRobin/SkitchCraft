@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "모든 아이콘: {n}",
   "No icon matches “{query}”. Icon names are in English.": "‘{query}’에 맞는 아이콘이 없습니다. 아이콘 이름은 영어입니다.",
   "The icons could not be loaded.": "아이콘을 불러올 수 없습니다.",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "도장 아이콘을 불러올 수 없습니다. 도장이 아이콘 없이 그려집니다.",
   "Loading icons…": "아이콘 불러오는 중…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Microsoft의 Fluent UI System Icons(MIT 라이선스)",
   "Check mark": "체크 표시",

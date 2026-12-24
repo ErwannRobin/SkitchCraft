@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "ไอคอนทั้งหมด: {n}",
   "No icon matches “{query}”. Icon names are in English.": "ไม่มีไอคอนที่ตรงกับ “{query}” ชื่อไอคอนเป็นภาษาอังกฤษ",
   "The icons could not be loaded.": "โหลดไอคอนไม่ได้",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "โหลดไอคอนของตราประทับไม่ได้ ตราประทับจึงถูกวาดโดยไม่มีไอคอน",
   "Loading icons…": "กำลังโหลดไอคอน…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Fluent UI System Icons โดย Microsoft (สัญญาอนุญาต MIT)",
   "Check mark": "เครื่องหมายถูก",

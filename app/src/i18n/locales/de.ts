@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "Alle Symbole: {n}",
   "No icon matches “{query}”. Icon names are in English.": "Kein Symbol passt zu „{query}“. Die Symbolnamen sind auf Englisch.",
   "The icons could not be loaded.": "Die Symbole konnten nicht geladen werden.",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "Die Symbole der Stempel konnten nicht geladen werden: Die Stempel werden ohne ihr Symbol gezeichnet.",
   "Loading icons…": "Symbole werden geladen…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Fluent UI System Icons von Microsoft (MIT-Lizenz)",
   "Check mark": "Häkchen",

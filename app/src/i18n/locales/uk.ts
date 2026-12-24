@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "Усі значки: {n}",
   "No icon matches “{query}”. Icon names are in English.": "Немає значків за запитом «{query}». Назви значків подано англійською мовою.",
   "The icons could not be loaded.": "Не вдалося завантажити значки.",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "Не вдалося завантажити значки штампів: штампи намальовано без їхніх значків.",
   "Loading icons…": "Завантаження значків…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Fluent UI System Icons від Microsoft (ліцензія MIT)",
   "Check mark": "Галочка",

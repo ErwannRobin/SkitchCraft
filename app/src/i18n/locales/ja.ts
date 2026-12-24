@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "すべてのアイコン：{n}",
   "No icon matches “{query}”. Icon names are in English.": "「{query}」に一致するアイコンはありません。アイコン名は英語です。",
   "The icons could not be loaded.": "アイコンを読み込めませんでした。",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "スタンプのアイコンを読み込めませんでした。スタンプはアイコンなしで描画されます。",
   "Loading icons…": "アイコンを読み込み中…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Fluent UI System Icons（Microsoft、MIT ライセンス）",
   "Check mark": "チェックマーク",

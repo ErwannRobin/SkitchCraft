@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "সব আইকন: {n}",
   "No icon matches “{query}”. Icon names are in English.": "“{query}”-এর সঙ্গে মেলে এমন কোনো আইকন নেই। আইকনের নাম ইংরেজিতে।",
   "The icons could not be loaded.": "আইকনগুলো লোড করা যায়নি।",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "স্ট্যাম্পের আইকনগুলো লোড করা যায়নি: স্ট্যাম্পগুলো আইকন ছাড়াই আঁকা হয়েছে।",
   "Loading icons…": "আইকন লোড হচ্ছে…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Microsoft-এর Fluent UI System Icons (MIT লাইসেন্স)",
   "Check mark": "টিক চিহ্ন",

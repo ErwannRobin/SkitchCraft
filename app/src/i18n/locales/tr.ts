@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "Tüm simgeler: {n}",
   "No icon matches “{query}”. Icon names are in English.": "“{query}” ile eşleşen simge yok. Simge adları İngilizcedir.",
   "The icons could not be loaded.": "Simgeler yüklenemedi.",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "Damga simgeleri yüklenemedi: damgalar simgeleri olmadan çizildi.",
   "Loading icons…": "Simgeler yükleniyor…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Microsoft’un Fluent UI System Icons seti (MIT lisansı)",
   "Check mark": "Onay işareti",

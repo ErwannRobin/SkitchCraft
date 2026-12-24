@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "Tất cả biểu tượng: {n}",
   "No icon matches “{query}”. Icon names are in English.": "Không có biểu tượng nào khớp với “{query}”. Tên biểu tượng bằng tiếng Anh.",
   "The icons could not be loaded.": "Không thể tải các biểu tượng.",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "Không thể tải biểu tượng của con dấu: các con dấu được vẽ mà không có biểu tượng.",
   "Loading icons…": "Đang tải biểu tượng…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Fluent UI System Icons của Microsoft (giấy phép MIT)",
   "Check mark": "Dấu kiểm",

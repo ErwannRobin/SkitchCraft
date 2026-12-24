@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "Semua ikon: {n}",
   "No icon matches “{query}”. Icon names are in English.": "Tidak ada ikon yang cocok dengan “{query}”. Nama ikon dalam bahasa Inggris.",
   "The icons could not be loaded.": "Ikon tidak dapat dimuat.",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "Ikon cap tidak dapat dimuat: cap digambar tanpa ikonnya.",
   "Loading icons…": "Memuat ikon…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Fluent UI System Icons oleh Microsoft (lisensi MIT)",
   "Check mark": "Tanda centang",

@@ -1343,6 +1343,7 @@ const strings: Record<string, string> = {
   "All icons: {n}": "كل الأيقونات: {n}",
   "No icon matches “{query}”. Icon names are in English.": "لا توجد أيقونة تطابق «{query}». أسماء الأيقونات بالإنجليزية.",
   "The icons could not be loaded.": "تعذّر تحميل الأيقونات.",
+  "The stamp icons could not be loaded: stamps are drawn without their icon.": "تعذّر تحميل أيقونات الأختام: رُسمت الأختام بدون أيقوناتها.",
   "Loading icons…": "جارٍ تحميل الأيقونات…",
   "Fluent UI System Icons by Microsoft (MIT licence)": "Fluent UI System Icons من Microsoft (رخصة MIT)",
   "Check mark": "علامة صح",
