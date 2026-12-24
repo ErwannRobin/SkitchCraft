@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Backdrop } from '../lib/types';
-import { EMPTY_HISTORY, historyPush, historyRedo, historySetBackdrop, historyUndo } from '../annotate/history';
+import { EMPTY_HISTORY, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, isRedoOf } from '../annotate/history';
 import { describeStep } from '../annotate/historyLog';
 import { fingerprintOf } from '../cloud/sharedChipModel';
 import { buildSidecar } from '../lib/cloud';
+import { isPlainPicture } from '../lib/pdfPagePath';
 import { snapshotForExport } from '../lib/shortcuts';
 import { baselineFrom, isDirty, shouldKeepHistory } from '../session/dirty';
 import { buildRecoveryItems, restoredHistory } from '../session/recoveryItems';
@@ -11,8 +12,8 @@ import { IMAGE_COMMANDS, commandDisabledReason } from '../edit/commands';
 // the same vectors as the Rust compositor (crates/sc-annotate/tests/backdrop.rs): preview and export share the geometry
 import cases from '../../../crates/sc-annotate/tests/fixtures/backdrop_geometry.json';
 import {
-  BACKDROP_PRESETS, DEFAULT_BACKDROP, DOCUMENT_VERSION, backdropDocumentVersion, backdropGeometry, backdropHasAlpha, backdropLayout, fillCss,
-  normalizeBackdrop, sameBackdrop, shadowCss, snapPicture,
+  BACKDROP_PRESETS, DEFAULT_BACKDROP, DOCUMENT_VERSION, backdropDocumentVersion, backdropGeometry, backdropHasAlpha, backdropLayout, cornerClipPath,
+  documentBackdrop, fillAt, fillCss, normalizeBackdrop, overFill, sameBackdrop, shadowCss, snapPicture,
 } from './backdrop';
 
 const white: Backdrop = { fill: { kind: 'color', color: { r: 255, g: 255, b: 255, a: 255 } }, padding: 10, radius: 5, shadow: 50 };
@@ -29,6 +30,28 @@ describe('backdropGeometry', () => {
       expect(g.height).toBe(c.geometry.height);
       for (const k of ['radius', 'shadowBlur', 'shadowOffsetY', 'shadowOpacity'] as const) expect(g[k]).toBeCloseTo(c.geometry[k], 4);
     }
+  });
+  it('gives the layout of the Rust compositor when annotations grew the canvas around the picture', () => {
+    const grown = cases.filter((c) => c.margins && c.layout);
+    expect(grown.length).toBeGreaterThan(2);
+    for (const c of grown) {
+      const m = c.margins!, want = c.layout!;
+      const l = backdropLayout(c.backdrop as Backdrop, { x: 0, y: 0, width: c.width, height: c.height },
+        { x: -m.left, y: -m.top, width: c.width + m.left + m.right, height: c.height + m.top + m.bottom });
+      // the lengths are the picture's, the padding goes around the grown canvas
+      expect(l.geometry).toEqual(backdropGeometry(c.backdrop as Backdrop, c.width, c.height));
+      expect({ width: l.frame.width, height: l.frame.height, pictureX: l.picture.x - l.frame.x, pictureY: l.picture.y - l.frame.y }).toEqual(want);
+      expect(l.picture).toEqual({ x: 0, y: 0, width: c.width, height: c.height });
+    }
+  });
+  it('handles one pixel, a very long picture and the largest radius', () => {
+    const most: Backdrop = { ...white, padding: 50, radius: 50, shadow: 100 };
+    expect(backdropGeometry(most, 1, 1)).toMatchObject({ pad: 1, radius: 0.5, width: 3, height: 3 });
+    expect(backdropGeometry(most, 2000, 3)).toMatchObject({ pad: 2, radius: 1.5, width: 2004, height: 7 });
+    expect(backdropGeometry(most, 3, 2000).shadowBlur).toBeCloseTo(0.36, 6);
+    // a shadow without padding: the result is the picture's size
+    expect(backdropGeometry({ ...white, padding: 0 }, 640, 480)).toMatchObject({ pad: 0, width: 640, height: 480, shadowOpacity: 0.4 });
+    expect(backdropLayout({ ...white, padding: 0 }, { x: 0, y: 0, width: 640, height: 480 }).frame).toEqual({ x: 0, y: 0, width: 640, height: 480 });
   });
   it('is relative to the shorter side: a Retina capture gets the same look as a 1× one', () => {
     const one = backdropGeometry(white, 800, 600), two = backdropGeometry(white, 1600, 1200);
@@ -53,6 +76,66 @@ describe('backdropLayout', () => {
     const l = backdropLayout(white, { x: 30, y: 40, width: 200, height: 100 });
     expect(l.picture).toEqual({ x: 30, y: 40, width: 200, height: 100 });
     expect(l.frame).toEqual({ x: 20, y: 30, width: 220, height: 120 });
+  });
+  it('keeps the corners and the shadow on the picture when annotations grew the canvas, and pads the grown canvas', () => {
+    // a 200 x 100 picture, an arrow reaching 100 px past its right edge: 10 px of padding (10 % of 100) around both
+    const l = backdropLayout(white, { x: 0, y: 0, width: 200, height: 100 }, { x: 0, y: 0, width: 300, height: 100 });
+    expect(l.picture).toEqual({ x: 0, y: 0, width: 200, height: 100 });
+    expect(l.geometry).toEqual(backdropGeometry(white, 200, 100));
+    expect(l.frame).toEqual({ x: -10, y: -10, width: 320, height: 120 });
+    // without a grown canvas (or with null) the frame is around the picture
+    expect(backdropLayout(white, { x: 0, y: 0, width: 200, height: 100 }, null).frame).toEqual({ x: -10, y: -10, width: 220, height: 120 });
+  });
+});
+
+describe('cornerClipPath', () => {
+  const box = { x: 10, y: 20, width: 100, height: 50 };
+  it('is the rounded box for a cropped picture: nothing is drawn outside it', () => {
+    expect(cornerClipPath(box, 5)).toBe('M15,20H105A5,5 0 0 1 110,25V65A5,5 0 0 1 105,70H15A5,5 0 0 1 10,65V25A5,5 0 0 1 15,20Z');
+    expect(cornerClipPath(box, 0)).toBe('M10,20H110V70H10Z');
+    // the radius stops at half the shorter side
+    expect(cornerClipPath(box, 400)).toBe(cornerClipPath(box, 25));
+  });
+  it('cuts only the four corners of the picture when annotations may pass its edge', () => {
+    const d = cornerClipPath(box, 5, { x: 0, y: 0, width: 300, height: 90 })!;
+    // the whole area, then the four corner pieces taken out by the even-odd rule
+    expect(d.startsWith('M0,0H300V90H0Z')).toBe(true);
+    expect(d.match(/Z/g)).toHaveLength(5);
+    expect(d).toContain('M10,20H15A5,5 0 0 0 10,25Z');
+    expect(d).toContain('M110,20V25A5,5 0 0 0 105,20Z');
+    expect(d).toContain('M110,70H105A5,5 0 0 0 110,65Z');
+    expect(d).toContain('M10,70V65A5,5 0 0 0 15,70Z');
+    // square corners cut nothing
+    expect(cornerClipPath(box, 0, { x: 0, y: 0, width: 300, height: 90 })).toBeNull();
+  });
+});
+
+describe('the colour picked on a backdrop', () => {
+  const black = { r: 0, g: 0, b: 0, a: 255 }, whiteC = { r: 255, g: 255, b: 255, a: 255 };
+  it('finds the fill at a point like the export paints it', () => {
+    expect(fillAt({ kind: 'color', color: black }, 200, 100, 3, 4)).toEqual(black);
+    const g = (angle: number) => ({ kind: 'gradient', from: black, to: whiteC, angle }) as const;
+    // 90deg runs to the right, 180deg to the bottom, 0deg to the top
+    expect(fillAt(g(90), 200, 200, 0, 100).r).toBe(0);
+    expect(fillAt(g(90), 200, 200, 200, 100).r).toBe(255);
+    expect(fillAt(g(90), 200, 200, 100, 7).r).toBe(128);
+    expect(fillAt(g(180), 200, 200, 100, 200).r).toBe(255);
+    expect(fillAt(g(0), 200, 200, 100, 200).r).toBe(0);
+    // 135deg: from the top left corner to the bottom right one
+    expect(fillAt(g(135), 200, 200, 0, 0).r).toBe(0);
+    expect(fillAt(g(135), 200, 200, 200, 200).r).toBe(255);
+    expect(fillAt(g(135), 200, 200, 200, 0).r).toBe(128);
+  });
+  it('puts a see-through pixel over the fill behind it, as the screen shows it', () => {
+    const blue = { r: 20, g: 40, b: 200, a: 255 };
+    // a fully transparent pixel shows the fill; an opaque one itself
+    expect(overFill({ r: 0, g: 0, b: 0, a: 0 }, blue)).toEqual(blue);
+    expect(overFill({ r: 200, g: 100, b: 50, a: 255 }, blue)).toEqual({ r: 200, g: 100, b: 50, a: 255 });
+    // half of pure red (drawn multiplied by its alpha: 128, 0, 0) over blue is half and half, not dark red
+    expect(overFill({ r: 128, g: 0, b: 0, a: 128 }, blue)).toEqual({ r: 138, g: 20, b: 100, a: 255 });
+    // over a see-through fill only what shows counts; nothing at all gives no colour
+    expect(overFill({ r: 0, g: 0, b: 0, a: 0 }, { ...blue, a: 128 })).toEqual(blue);
+    expect(overFill({ r: 0, g: 0, b: 0, a: 0 }, { ...blue, a: 0 })).toBeNull();
   });
 });
 
@@ -98,6 +181,17 @@ describe('presets and stored values', () => {
     expect(sameBackdrop(white, { ...white, padding: 11 })).toBe(false);
     expect(sameBackdrop(white, null)).toBe(false);
   });
+  it('refuses a document whose backdrop it cannot read instead of opening it without one', () => {
+    expect(documentBackdrop(undefined)).toBeNull();
+    expect(documentBackdrop(null)).toBeNull();
+    expect(documentBackdrop(white)).toEqual(white);
+    // a fill of a kind added later, a colour that is not one, no fill at all: the next save would lose the backdrop
+    for (const bad of [{ fill: { kind: 'picture', blur: 12 }, padding: 8 }, { fill: { kind: 'color', color: { r: 300, g: 0, b: 0, a: 255 } } }, { fill: { kind: 'color', color: '#fff' } }, { padding: 8 }, 'sunset', 0]) {
+      let refused: unknown = null;
+      try { documentBackdrop(bad); } catch (e) { refused = e; }
+      expect(refused).toMatchObject({ code: 'invalid', message: expect.stringContaining('newer SkitchCraft') });
+    }
+  });
   it('asks for document version 2 only with a backdrop', () => {
     expect(backdropDocumentVersion(null)).toBe(1);
     expect(backdropDocumentVersion(undefined)).toBe(1);
@@ -131,6 +225,32 @@ describe('history', () => {
     expect(drawn.backdrop).toEqual(white);
     expect(historyUndo(drawn).backdrop).toEqual(white);
     expect(historyUndo(historyUndo(drawn)).backdrop).toBeNull();
+  });
+  it('does not take a new backdrop for a redo when the next step kept the same annotations', () => {
+    // three steps: an annotation, a crop, a backdrop; then back to the first (a jump in the history)
+    const crop = { x: 0, y: 0, width: 50, height: 50 };
+    let h = historyPush(EMPTY_HISTORY, [rect('a')]);
+    h = historySetCrop(h, crop);
+    h = historySetBackdrop(h, white);
+    const back = historyUndo(historyUndo(h));
+    expect(back.future).toHaveLength(2);
+    expect(back.future[0]).toBe(back.list); // the crop step kept the list: the list alone cannot tell
+    // going forward is a redo: nothing is dropped, nothing is asked
+    expect(isRedoOf(back, historyRedo(back))).toBe(true);
+    // a new backdrop, a removed crop, other annotations: each drops the two later steps, so each must ask
+    const other: Backdrop = { ...white, padding: 3 };
+    const changed = historySetBackdrop(back, other);
+    expect(changed.future).toHaveLength(0);
+    expect(isRedoOf(back, changed)).toBe(false);
+    expect(isRedoOf(back, historySetCrop(back, { ...crop }))).toBe(false);
+    expect(isRedoOf(back, historyPush(back, [rect('b')]))).toBe(false);
+    // from the crop step, where the next step is the backdrop: the same
+    const mid = historyUndo(h);
+    expect(isRedoOf(mid, historyRedo(mid))).toBe(true);
+    expect(isRedoOf(mid, historySetBackdrop(mid, other))).toBe(false);
+    expect(isRedoOf(mid, historySetCrop(mid, null))).toBe(false);
+    // nothing after the current step: never a redo
+    expect(isRedoOf(h, historySetBackdrop(h, other))).toBe(false);
   });
   it('names the steps', () => {
     const none = { list: [], crop: null, image: null, backdrop: null }, on = { ...none, backdrop: white };
@@ -174,15 +294,21 @@ describe('export snapshot', () => {
     expect(snap.backdropPad).toBe(5);
     expect(snap.size).toEqual({ width: 110, height: 60 });
   });
-  it('wraps the canvas grown by annotations that pass the picture', () => {
+  it('keeps the look of the picture when annotations grew the canvas, and pads the grown canvas', () => {
     const plain = snapshotForExport(doc, { annotations: [rect('a', 390, 10)] })!;
     expect(plain.pad?.right).toBeGreaterThan(0);
     const snap = snapshotForExport(doc, { annotations: [rect('a', 390, 10)], backdrop: white })!;
+    // the margins say where the picture is in the grown canvas: the export puts the corners and the shadow there
     expect(snap.pad).toEqual({ ...plain.pad, backdrop: white });
     expect(snap.annotations).toEqual(plain.annotations);
-    const g = backdropGeometry(white, plain.size!.width, plain.size!.height);
-    expect(snap.size).toEqual({ width: g.width, height: g.height });
+    // the lengths are those of the picture alone (400 x 200: 20 px), around the grown canvas
+    const g = backdropGeometry(white, doc.width, doc.height);
     expect(snap.backdropPad).toBe(g.pad);
+    expect(snap.backdropPad).toBe(20);
+    expect(snap.size).toEqual({ width: plain.size!.width + 40, height: plain.size!.height + 40 });
+    // the same as the preview's frame
+    const l = backdropLayout(white, { x: 0, y: 0, width: 400, height: 200 }, { x: 0, y: 0, width: plain.size!.width, height: plain.size!.height });
+    expect(snap.size).toEqual({ width: l.frame.width, height: l.frame.height });
   });
   it('is left out where it does not apply (PDF pages, animations) and adds nothing without one', () => {
     const off = snapshotForExport(doc, { annotations: [], backdrop: white }, undefined, { grow: false })!;
@@ -206,6 +332,18 @@ describe('cloud', () => {
     expect(fingerprintOf({ ...base, backdrop: null })).toBe(fingerprintOf(base));
     expect(fingerprintOf({ ...base, backdrop: white })).not.toBe(fingerprintOf(base));
     expect(fingerprintOf({ ...base, backdrop: { ...white, padding: 12 } })).not.toBe(fingerprintOf({ ...base, backdrop: white }));
+  });
+});
+
+describe('what has a backdrop', () => {
+  it('is a plain picture: one test for the panel, the preview and every export', () => {
+    const pdfPages = new Set(['/tmp/SkitchCraft-pdf/7/Report p0003.png']), animated = new Set(['/pictures/loop.gif']);
+    expect(isPlainPicture('/pictures/shot.png', pdfPages, animated)).toBe(true);
+    expect(isPlainPicture('/pictures/loop.gif', pdfPages, animated)).toBe(false);
+    expect(isPlainPicture('/tmp/SkitchCraft-pdf/7/Report p0003.png', pdfPages, animated)).toBe(false);
+    // the picture of a PDF page opened without its PDF: not a page of an open PDF, still not a plain picture
+    expect(isPlainPicture('/tmp/SkitchCraft-pdf/7/Report p0004.png', pdfPages, animated)).toBe(false);
+    expect(isPlainPicture('C:\\Temp\\SkitchCraft-pdf\\7\\Report p0004.png', new Set(), new Set())).toBe(false);
   });
 });
 

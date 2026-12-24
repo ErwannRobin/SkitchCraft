@@ -1,7 +1,7 @@
 // The picture work of the online demo, done in the page with a canvas: image edits, crop to content, export to every
 // format, OpenRaster and `.skitchcraft` files. Nothing leaves the browser.
 import type { Annotation, Backdrop, EditOp, ExportOptions, Padding, Rect, RegionShape } from '../types';
-import { backdropDocumentVersion, backdropGeometry, cssColor, type BackdropGeometry } from '../../backdrop/backdrop';
+import { backdropDocumentVersion, backdropGeometry, cornerClipPath, cssColor, type BackdropGeometry } from '../../backdrop/backdrop';
 import { adjustPixels } from '../../edit/layerEdits';
 import { mockEditDims, type EditFailure } from '../../edit/editDims';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, removeFlatBackground, warpPerspective, type Raster } from './pixels';
@@ -168,7 +168,7 @@ export async function flatten(p: Picture, crop: Rect | null, pad: Padding | null
     const layer = await annotationLayer(width, height, ox, oy);
     if (layer) g.drawImage(layer, 0, 0);
   }
-  return pad?.backdrop ? onBackdrop(c, pad.backdrop) : c;
+  return pad?.backdrop ? onBackdrop(c, pad.backdrop, pictureIn(p, crop, pad)) : c;
 }
 
 /** Size of the flattened picture before its backdrop: the crop, or the picture with its transparent margin. */
@@ -178,40 +178,62 @@ export function flatSize(p: Picture, crop: Rect | null, pad: Padding | null): { 
   return { width: Math.max(1, Math.round(crop ? crop.width : pw + m.left + m.right)), height: Math.max(1, Math.round(crop ? crop.height : ph + m.top + m.bottom)) };
 }
 
-/** The path of the picture's rounded box on its backdrop. */
-function pictureBox(g: CanvasRenderingContext2D, geo: BackdropGeometry, width: number, height: number) {
-  const r = Math.min(geo.radius, width / 2, height / 2);
-  if (r > 0 && typeof g.roundRect === 'function') g.roundRect(geo.pad, geo.pad, width, height, r);
-  else g.rect(geo.pad, geo.pad, width, height);
+/**
+ * The picture's rectangle in the flattened picture: all of it once cropped (a crop is the picture), else the picture
+ * inside the transparent margin annotations grew around it (`picture_box` in app/src-tauri/src/commands.rs).
+ */
+export function pictureIn(p: Picture, crop: Rect | null, pad: Padding | null): Rect {
+  const flat = flatSize(p, crop, pad);
+  if (crop || !pad) return { x: 0, y: 0, ...flat };
+  return { x: pad.left, y: pad.top, ...sizeOf(p) };
+}
+
+/** The path of the picture's rounded box `box` (in the result). */
+function pictureBox(g: CanvasRenderingContext2D, geo: BackdropGeometry, box: Rect) {
+  const r = Math.min(geo.radius, box.width / 2, box.height / 2);
+  if (r > 0 && typeof g.roundRect === 'function') g.roundRect(box.x, box.y, box.width, box.height, r);
+  else g.rect(box.x, box.y, box.width, box.height);
+}
+
+/** Cuts what is drawn next as the backdrop's corners cut the flattened picture: to the rounded box when the picture is
+ *  all of it, else only in the four corners of the picture's box (what annotations drew outside it stays). */
+function cutCorners(g: CanvasRenderingContext2D, geo: BackdropGeometry, box: Rect, flat: { width: number; height: number }) {
+  const whole = box.width === flat.width && box.height === flat.height;
+  const d = cornerClipPath(box, geo.radius, whole ? null : { x: 0, y: 0, width: flat.width + 2 * geo.pad, height: flat.height + 2 * geo.pad });
+  if (d) g.clip(new Path2D(d), 'evenodd');
 }
 
 /**
  * `flat` on its backdrop, as crates/sc-annotate/src/backdrop.rs draws it in the desktop app: the background (a colour,
  * or a gradient along the line CSS uses), the shadow of the picture's rounded box (drawn only outside it, like a CSS
- * box-shadow; the canvas blurs with sigma = blur / 2 too), then the picture cut to its rounded corners.
+ * box-shadow; the canvas blurs with sigma = blur / 2 too), then `flat` cut to the picture's rounded corners. `picture`
+ * is the picture's rectangle in `flat` (all of it by default): the lengths, the corners and the shadow are its own.
  */
-export function onBackdrop(flat: HTMLCanvasElement, b: Backdrop): HTMLCanvasElement {
-  const geo = backdropGeometry(b, flat.width, flat.height);
-  const { c, g } = canvas(geo.width, geo.height);
+export function onBackdrop(flat: HTMLCanvasElement, b: Backdrop, picture?: Rect): HTMLCanvasElement {
+  const inner = picture ?? { x: 0, y: 0, width: flat.width, height: flat.height };
+  const geo = backdropGeometry(b, inner.width, inner.height);
+  const width = flat.width + 2 * geo.pad, height = flat.height + 2 * geo.pad;
+  const box = { ...inner, x: inner.x + geo.pad, y: inner.y + geo.pad };
+  const { c, g } = canvas(width, height);
   if (b.fill.kind === 'color') g.fillStyle = cssColor(b.fill.color);
   else {
     const rad = (b.fill.angle * Math.PI) / 180, dx = Math.sin(rad), dy = -Math.cos(rad);
-    const half = (Math.abs(geo.width * dx) + Math.abs(geo.height * dy)) / 2, cx = geo.width / 2, cy = geo.height / 2;
+    const half = (Math.abs(width * dx) + Math.abs(height * dy)) / 2, cx = width / 2, cy = height / 2;
     const fill = g.createLinearGradient(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half);
     fill.addColorStop(0, cssColor(b.fill.from)); fill.addColorStop(1, cssColor(b.fill.to));
     g.fillStyle = fill;
   }
-  g.fillRect(0, 0, geo.width, geo.height);
+  g.fillRect(0, 0, width, height);
   if (geo.shadowOpacity > 0) {
     g.save();
-    g.beginPath(); g.rect(0, 0, geo.width, geo.height); pictureBox(g, geo, flat.width, flat.height); g.clip('evenodd');
+    g.beginPath(); g.rect(0, 0, width, height); pictureBox(g, geo, box); g.clip('evenodd');
     g.shadowColor = `rgba(0, 0, 0, ${geo.shadowOpacity})`; g.shadowBlur = geo.shadowBlur; g.shadowOffsetY = geo.shadowOffsetY;
     g.fillStyle = '#000';
-    g.beginPath(); pictureBox(g, geo, flat.width, flat.height); g.fill();
+    g.beginPath(); pictureBox(g, geo, box); g.fill();
     g.restore();
   }
   g.save();
-  g.beginPath(); pictureBox(g, geo, flat.width, flat.height); g.clip();
+  cutCorners(g, geo, box, flat);
   g.drawImage(flat, geo.pad, geo.pad);
   g.restore();
   return c;
@@ -225,6 +247,8 @@ export async function annotationLayer(width: number, height: number, ox: number,
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height));
   svg.removeAttribute('style'); svg.removeAttribute('class');
+  // the corners of a backdrop are cut once, when the layer is drawn on it (`cutCorners`), not also as the screen shows them
+  svg.querySelectorAll('[data-backdrop-cut]').forEach((n) => n.removeAttribute('clip-path'));
   const view = svg.querySelector(':scope > g');
   if (view) {
     view.setAttribute('transform', `translate(${ox} ${oy})`);
@@ -297,14 +321,16 @@ export async function openRaster(flat: HTMLCanvasElement, layers: { background: 
 }
 
 /** The annotations alone over a transparent picture of the flattened size (an OpenRaster layer). With a backdrop the
- *  layer has the size of the result: the annotations are moved by the padding and cut to the picture's rounded corners. */
-export async function annotationsOnly(width: number, height: number, ox: number, oy: number, backdrop?: Backdrop | null): Promise<HTMLCanvasElement | null> {
+ *  layer has the size of the result: the annotations are moved by the padding and cut like the flattened picture
+ *  (`picture`: the picture's rectangle in it, all of it by default). */
+export async function annotationsOnly(width: number, height: number, ox: number, oy: number, backdrop?: Backdrop | null, picture?: Rect): Promise<HTMLCanvasElement | null> {
   const layer = await annotationLayer(width, height, ox, oy);
   if (!layer) return null;
   if (backdrop) {
-    const geo = backdropGeometry(backdrop, width, height);
-    const { c, g } = canvas(geo.width, geo.height);
-    g.beginPath(); pictureBox(g, geo, width, height); g.clip();
+    const inner = picture ?? { x: 0, y: 0, width, height };
+    const geo = backdropGeometry(backdrop, inner.width, inner.height);
+    const { c, g } = canvas(width + 2 * geo.pad, height + 2 * geo.pad);
+    cutCorners(g, geo, { ...inner, x: inner.x + geo.pad, y: inner.y + geo.pad }, { width, height });
     g.drawImage(layer, geo.pad, geo.pad);
     return c;
   }

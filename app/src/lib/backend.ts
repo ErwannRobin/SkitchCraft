@@ -12,8 +12,8 @@ import { insetQuad } from '../edit/geometry';
 import { isMacPlatform } from './shortcuts';
 import { moveInside } from '../record/region';
 import { t } from '../i18n';
-import { annotationsOnly, applyEdit, canvas, findContent, flatSize, flatten, encode, regionCanvas, sizeOf, skitchcraftDocument, toBlob, type Picture } from './web/canvas';
-import { DOCUMENT_VERSION, normalizeBackdrop } from '../backdrop/backdrop';
+import { annotationsOnly, applyEdit, canvas, findContent, flatSize, flatten, encode, pictureIn, regionCanvas, sizeOf, skitchcraftDocument, toBlob, type Picture } from './web/canvas';
+import { DOCUMENT_VERSION, NEWER_DOCUMENT, documentBackdrop } from '../backdrop/backdrop';
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
@@ -1150,7 +1150,7 @@ class MockBackend implements Backend {
     // with a backdrop the background layer is the picture on it, and the annotations are moved and cut like the picture
     const background = await flatten(picture, crop, pad, false);
     const inner = flatSize(picture, crop, pad);
-    const annotations = a.length ? await annotationsOnly(inner.width, inner.height, ox, oy, pad?.backdrop) : null;
+    const annotations = a.length ? await annotationsOnly(inner.width, inner.height, ox, oy, pad?.backdrop, pictureIn(picture, crop, pad)) : null;
     return { flat, layers: { background, annotations } };
   }
   async exportFlattened(docId: number, a: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null): Promise<ExportReport> {
@@ -1420,7 +1420,8 @@ class MockBackend implements Backend {
     if (!json) throw notOurs;
     const v = JSON.parse(new TextDecoder().decode(json)) as { format?: string; version?: number; source?: { entry?: string; name?: string }; annotations?: Annotation[]; crop?: Rect | null; backdrop?: unknown };
     if (v.format !== 'skitchcraft') throw notOurs;
-    if ((v.version ?? 1) > DOCUMENT_VERSION) throw { code: 'invalid', message: 'this document was saved by a newer SkitchCraft; update to open it' };
+    if ((v.version ?? 1) > DOCUMENT_VERSION) throw { code: 'invalid', message: NEWER_DOCUMENT };
+    const backdrop = documentBackdrop(v.backdrop); // one this app cannot read: refused too, never opened without it
     const entry = v.source?.entry ?? '';
     const ext = /^skitchcraft\/source\.([a-z0-9]{1,8})$/i.exec(entry)?.[1];
     const bytes = ext ? await zip.read(entry) : null;
@@ -1429,7 +1430,7 @@ class MockBackend implements Backend {
     const kept = new File([bytes as BlobPart], name, { type: mimeOf(name) });
     const [source] = await this.addBrowserFiles([kept]);
     if (!source) throw { code: 'unsupported', message: 'This browser cannot show the picture of this document' };
-    return { sourcePath: source, annotations: Array.isArray(v.annotations) ? v.annotations : [], crop: v.crop ?? null, backdrop: normalizeBackdrop(v.backdrop) };
+    return { sourcePath: source, annotations: Array.isArray(v.annotations) ? v.annotations : [], crop: v.crop ?? null, backdrop };
   }
   async pickDocumentSavePath(name: string) { return webHost() ? pickWebSavePath(name, 'SkitchCraft', ['skitchcraft']) : `/mock/${name}`; }
   /** A small two-page PDF written by hand (the browser mock cannot read files); a name with "scan" has no text of its own. */

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef } from 'react';
+import { Fragment, useId, useMemo, useRef } from 'react';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { AnnotationItem } from './AnnotationItem';
@@ -19,9 +19,14 @@ interface Props {
   chrome?: boolean;
   /** Image layers shown as an open edit mode previews them (by id: picture, rotation). */
   layerPreview?: LayerPreview | null;
+  /** On a backdrop: what its rounded corners leave of the annotations (an even-odd SVG path in document px,
+   * backdrop.ts `cornerClipPath`). It cuts the committed annotations only, as the export does: the drawing in progress,
+   * the selection frame and handles, the guides and the text box are never cut. */
+  paintClip?: string | null;
 }
 
-export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0, chrome = true, layerPreview }: Props) {
+export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0, chrome = true, layerPreview, paintClip }: Props) {
+  const clipId = `annot-clip-${useId().replace(/[^a-z0-9]/gi, '')}`, cut = paintClip ? `url(#${clipId})` : undefined;
   const { draft, editor, cropDraft, marquee } = an;
   const annotations = useMemo(() => (layerPreview
     ? an.annotations.map((a) => (a.kind === 'image' && layerPreview[a.id] ? { ...a, ...layerPreview[a.id] } : a))
@@ -57,13 +62,18 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
             <rect width={hs} height={hs} fill="#888" />
             <line x1="0" y1="0" x2="0" y2={hs} stroke="#222" strokeWidth={hs / 3} />
           </pattern>
+          {paintClip && <clipPath id={clipId}><path d={paintClip} clipRule="evenodd" /></clipPath>}
         </defs>
         <g transform={`matrix(${s} 0 0 ${s} ${tx} ${ty})`}>
           <g transform={tilt ? `rotate(${tilt} ${ctx.doc.width / 2} ${ctx.doc.height / 2})` : undefined}>
           {draftRedaction && lastRedaction < 0 && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
           {ordered.map((a, i) => (
             <Fragment key={a.id}>
-              {a.id === editor?.id ? null : <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} />}
+              {a.id === editor?.id ? null : (
+                <g clipPath={cut} data-backdrop-cut={cut ? '' : undefined}>
+                  <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} />
+                </g>
+              )}
               {/* a redaction draft sits with the redactions, below every other annotation but the image layers (as once committed) */}
               {draftRedaction && i === lastRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
             </Fragment>

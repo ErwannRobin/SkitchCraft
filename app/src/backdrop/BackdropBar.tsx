@@ -47,17 +47,21 @@ export function BackdropBar({ value, size, canRemove, onChange, onApply, onCance
   const root = useRef<HTMLDivElement>(null);
   const lastShadow = useRef(value.shadow > 0 ? value.shadow : SHADOW_ON);
   if (value.shadow > 0) lastShadow.current = value.shadow;
-  // the keyboard starts in the panel: Enter applies and Esc cancels from any of its controls
-  // the focus goes into the panel when it opens, and back to what opened it (a toolbar button) when it closes
+  // The keyboard starts in the panel: Enter applies and Esc cancels from any of its controls. The focus goes into the
+  // panel when it opens, and back to what opened it (a toolbar button) when it closes. It starts where Enter applies
+  // what is shown: on the preset in use, else on the padding slider; never on a button whose Enter would change the
+  // look (another preset) before anything was chosen.
   useEffect(() => {
     const from = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-    root.current?.querySelector<HTMLElement>('button')?.focus();
+    (root.current?.querySelector<HTMLElement>('.backdrop-preset[aria-pressed="true"]') ?? root.current?.querySelector<HTMLElement>('input[data-first]'))?.focus();
     return () => { if (from?.isConnected) from.focus(); };
   }, []);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.defaultPrevented || (e.target as HTMLElement).closest('.cp-pop')) return; // the colour picker has its own Enter and Esc
+    const on = e.target as HTMLElement;
+    if (e.defaultPrevented || on.closest('.cp-pop')) return; // the colour picker has its own Enter and Esc
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
-    else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); e.stopPropagation(); onApply(); }
+    // Enter on a button presses it, but for the preset in use: pressing it changes nothing, so Enter applies there too
+    else if (e.key === 'Enter' && (!(on instanceof HTMLButtonElement) || on.matches('.backdrop-preset[aria-pressed="true"]'))) { e.preventDefault(); e.stopPropagation(); onApply(); }
   };
   const fill = value.fill;
   const setFill = (f: BackdropFill) => onChange({ ...value, fill: f });
@@ -93,7 +97,7 @@ export function BackdropBar({ value, size, canRemove, onChange, onApply, onCance
       </span>
       <label className="edit-adjust-row">
         <span>{t('Padding')}<output>{value.padding}%</output></span>
-        <input type="range" min={0} max={PADDING_SLIDER_MAX} step={1} value={Math.min(value.padding, PADDING_SLIDER_MAX)} aria-label={t('Padding')}
+        <input type="range" data-first min={0} max={PADDING_SLIDER_MAX} step={1} value={Math.min(value.padding, PADDING_SLIDER_MAX)} aria-label={t('Padding')}
           aria-valuetext={`${value.padding}%`} onChange={(e) => onChange({ ...value, padding: e.currentTarget.valueAsNumber })} />
       </label>
       <label className="edit-adjust-row">

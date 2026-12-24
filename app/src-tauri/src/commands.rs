@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use sc_annotate::{Annotation, Backdrop, Rect};
+use sc_annotate::{Annotation, Backdrop, PictureBox, Rect};
 use sc_engine::{ExportFormat, ImageSummary, Raster};
 use sc_folder::{FolderEntry, SortKey};
 use serde::{Deserialize, Serialize};
@@ -194,17 +194,35 @@ fn backdrop_of(pad: Option<&Padding>) -> Option<&Backdrop> {
     pad.and_then(|p| p.backdrop.as_ref())
 }
 
-/// Size of a picture of `width` x `height` on `backdrop`, or an error when it exceeds `max_pixels`.
+/// The picture's rectangle in the raster of `width` x `height` that `pad` gives, before any crop: the picture inside
+/// its margins. The margins are always the transparent ones of a canvas grown by annotations (Extend canvas is an
+/// edit of the picture itself: its result is the picture), so the backdrop's corners and shadow go around this
+/// rectangle, and what annotations drew in the margins lies on the backdrop. After a crop the crop is the picture.
+fn picture_box(width: u32, height: u32, pad: Option<&Padding>) -> PictureBox {
+    match pad.filter(|p| !p.is_zero()) {
+        Some(p) => PictureBox {
+            x: p.left,
+            y: p.top,
+            width: width.saturating_sub(p.left.saturating_add(p.right)),
+            height: height.saturating_sub(p.top.saturating_add(p.bottom)),
+        },
+        None => PictureBox::whole(width, height),
+    }
+}
+
+/// Size of a raster of `width` x `height` on `backdrop`, its picture being `picture`, or an error when it exceeds
+/// `max_pixels`.
 fn backdrop_size(
     width: u32,
     height: u32,
     backdrop: Option<&Backdrop>,
+    picture: PictureBox,
     max_pixels: u64,
 ) -> Result<(u32, u32), CmdError> {
     let Some(b) = backdrop else {
         return Ok((width, height));
     };
-    let g = b.geometry(width, height);
+    let g = b.layout(width, height, picture);
     if u64::from(g.width) * u64::from(g.height) > max_pixels {
         return Err(CmdError::new(
             "too_large",
@@ -217,19 +235,20 @@ fn backdrop_size(
     Ok((g.width, g.height))
 }
 
-/// The rendered picture on its backdrop (unchanged without one). The picture's pixels are copied as they are, so
-/// what a verified redaction wrote stays what is exported.
+/// The rendered raster on its backdrop (unchanged without one), `picture` being the picture's rectangle in it. The
+/// picture's pixels are copied as they are, so what a verified redaction wrote stays what is exported.
 fn with_backdrop(
     raster: Raster,
     backdrop: Option<&Backdrop>,
+    picture: PictureBox,
     max_pixels: u64,
 ) -> Result<Raster, CmdError> {
     let Some(b) = backdrop else {
         return Ok(raster);
     };
-    backdrop_size(raster.width, raster.height, backdrop, max_pixels)?;
+    backdrop_size(raster.width, raster.height, backdrop, picture, max_pixels)?;
     let (width, height, pixels) =
-        sc_annotate::apply_backdrop(b, raster.width, raster.height, &raster.pixels)
+        sc_annotate::apply_backdrop_around(b, raster.width, raster.height, &raster.pixels, picture)
             .map_err(|e| CmdError::invalid(e.to_string()))?;
     Ok(Raster {
         width,
@@ -310,11 +329,19 @@ pub(crate) fn render_pipeline(
             "a redaction could not be verified; nothing was written",
         ));
     }
-    let raster = match crop {
-        Some(c) => crop_raster(raster, c)?,
-        None => raster,
+    // a crop is the picture; without one the picture is inside the margins grown for the annotations
+    let (raster, picture) = match crop {
+        Some(c) => {
+            let r = crop_raster(raster, c)?;
+            let whole = PictureBox::whole(r.width, r.height);
+            (r, whole)
+        }
+        None => {
+            let picture = picture_box(raster.width, raster.height, pad);
+            (raster, picture)
+        }
     };
-    let raster = with_backdrop(raster, backdrop_of(pad), state.max_pixels)?;
+    let raster = with_backdrop(raster, backdrop_of(pad), picture, state.max_pixels)?;
     Ok(Rendered {
         raster,
         render_ms,
@@ -466,16 +493,27 @@ fn ora_document(
     pad: Option<&Padding>,
 ) -> Result<(sc_ora::Document, Vec<String>, f64), CmdError> {
     let base = pad_raster(state.store.full_image(doc_id)?, pad, state.max_pixels)?;
-    ora_layers(state, base, annotations, crop, backdrop_of(pad))
+    let picture = picture_box(base.width, base.height, pad);
+    ora_layers(
+        state,
+        base,
+        annotations,
+        crop,
+        backdrop_of(pad),
+        Some(picture),
+    )
 }
 
 /// The OpenRaster layers of `base` with `annotations`: the background (redactions burned in) and the other annotations.
+/// `picture` is the picture's rectangle in `base` when `base` has margins around it (absent: `base` is the picture);
+/// a crop is the picture whatever `base` was.
 fn ora_layers(
     state: &AppState,
     mut base: Raster,
     annotations: &[Annotation],
     crop: Option<&Rect>,
     backdrop: Option<&Backdrop>,
+    picture: Option<PictureBox>,
 ) -> Result<(sc_ora::Document, Vec<String>, f64), CmdError> {
     let (redactions, others): (Vec<Annotation>, Vec<Annotation>) = annotations
         .iter()
@@ -537,10 +575,14 @@ fn ora_layers(
     let (mut base, mut overlay, mut at) = (base, overlay, 0);
     if let Some(b) = backdrop {
         let annotate = |e: sc_annotate::AnnotateError| CmdError::invalid(e.to_string());
-        (w, h) = backdrop_size(base.width, base.height, backdrop, state.max_pixels)?;
-        at = b.geometry(base.width, base.height).pad;
+        let picture = picture
+            .filter(|_| crop.is_none())
+            .unwrap_or_else(|| PictureBox::whole(base.width, base.height));
+        (w, h) = backdrop_size(base.width, base.height, backdrop, picture, state.max_pixels)?;
+        at = b.layout(base.width, base.height, picture).geometry.pad;
         let (bw, bh, pixels) =
-            sc_annotate::backdrop_layer(b, base.width, base.height).map_err(annotate)?;
+            sc_annotate::backdrop_layer_around(b, base.width, base.height, picture)
+                .map_err(annotate)?;
         layers.push(layer(
             "Backdrop",
             Raster {
@@ -550,10 +592,14 @@ fn ora_layers(
             },
             0,
         )?);
-        sc_annotate::round_corners(b, base.width, base.height, &mut base.pixels)
+        // Both layers are cut alike, so the layers flattened are the flat export but for the arc of a rounded
+        // corner where both are opaque: there the flat export cuts the two once, together (alpha = coverage), and
+        // the layers one after the other (alpha = 1 - (1 - coverage)^2), a slightly harder edge, one pixel wide.
+        sc_annotate::round_corners_in(b, base.width, base.height, &mut base.pixels, picture)
             .map_err(annotate)?;
         if let Some(o) = overlay.as_mut() {
-            sc_annotate::round_corners(b, o.width, o.height, &mut o.pixels).map_err(annotate)?;
+            sc_annotate::round_corners_in(b, o.width, o.height, &mut o.pixels, picture)
+                .map_err(annotate)?;
         }
     }
     layers.push(layer("Background", base, at)?);
@@ -581,6 +627,8 @@ pub(crate) const DOC_VERSION: u32 = 2;
 
 /// The `.skitchcraft` version of a document: 2 with a backdrop (an app that only reads version 1 would drop it
 /// without a word, and lose it at the next save: it refuses the file with "saved by a newer SkitchCraft"), else 1.
+/// What a version reads is fixed: a new kind of fill (or any other new value in `backdrop`) needs a higher version,
+/// since this one refuses a backdrop it cannot read.
 pub(crate) fn document_version(backdrop: Option<&Backdrop>) -> u32 {
     if backdrop.is_some() { 2 } else { 1 }
 }
@@ -595,7 +643,7 @@ pub struct OpenedDocument {
     pub source_path: String,
     pub annotations: serde_json::Value,
     pub crop: serde_json::Value,
-    /// The backdrop, or null (also when it cannot be read).
+    /// The backdrop, or null. A document whose backdrop cannot be read is not opened.
     pub backdrop: Option<Backdrop>,
 }
 
@@ -724,7 +772,7 @@ pub(crate) fn cloud_document_bytes(
         &base,
     )?;
     let version = document_version(backdrop);
-    let (doc, _, _) = ora_layers(state, base, &annotations[cut..], crop, backdrop)?;
+    let (doc, _, _) = ora_layers(state, base, &annotations[cut..], crop, backdrop, None)?;
     let entry = "skitchcraft/source.png".to_owned();
     let json = document_json(
         &entry,
@@ -756,14 +804,20 @@ pub(crate) fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError
     if v["format"] != "skitchcraft" {
         return Err(not_ours());
     }
+    let newer =
+        || CmdError::invalid("this document was saved by a newer SkitchCraft; update to open it");
     if v["version"]
         .as_u64()
         .is_some_and(|n| n > u64::from(DOC_VERSION))
     {
-        return Err(CmdError::invalid(
-            "this document was saved by a newer SkitchCraft; update to open it",
-        ));
+        return Err(newer());
     }
+    // A backdrop this app cannot read (a fill of a kind it does not know, a colour that is not one) is not dropped:
+    // the document would open without it and the next save would write it without it. Refused like a newer version.
+    let backdrop = match &v["backdrop"] {
+        serde_json::Value::Null => None,
+        b => Some(serde_json::from_value::<Backdrop>(b.clone()).map_err(|_| newer())?),
+    };
     let entry = v["source"]["entry"].as_str().unwrap_or_default();
     // only the entry this app writes (no other path inside the file is read)
     if entry != format!("skitchcraft/source.{}", source_ext(entry)) {
@@ -797,7 +851,7 @@ pub(crate) fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError
             serde_json::json!([])
         },
         crop: v["crop"].clone(),
-        backdrop: serde_json::from_value(v["backdrop"].clone()).ok(),
+        backdrop,
     })
 }
 
@@ -1518,18 +1572,82 @@ mod tests {
         assert_eq!(px(&c, 5, 5), orange);
         assert_eq!(px(&c, 44, 24), orange);
         assert_eq!(px(&c, 45, 24), blue);
-        // a canvas grown by annotations: its transparent margin is part of the picture, the backdrop shows through
-        let grown = Padding {
+        // a canvas grown by an annotation that passes the left edge by 16 px: the padding goes around the grown
+        // canvas, but the corners and the shadow are the picture's (at 32, 16 in the result, 64 x 64), and the
+        // annotation lies on the backdrop, uncut
+        let green = [0u8, 255, 0, 255];
+        let note: Annotation = serde_json::from_value(serde_json::json!({
+            "kind": "rect", "id": "n", "bounds": {"x": 0, "y": 28, "width": 24, "height": 8},
+            "stroke": null, "fill": {"r": 0, "g": 255, "b": 0, "a": 255}, "cornerRadius": 0
+        }))
+        .unwrap();
+        let grown = |radius: f64, shadow: f64| Padding {
             left: 16,
-            backdrop: Some(blue_backdrop(0.0, 0.0)),
+            backdrop: Some(blue_backdrop(radius, shadow)),
             ..Padding::default()
         };
-        let g = render_pipeline(&state, id, &[], None, Some(&grown))
+        let g = render_pipeline(
+            &state,
+            id,
+            std::slice::from_ref(&note),
+            None,
+            Some(&grown(25.0, 0.0)),
+        )
+        .unwrap()
+        .raster;
+        assert_eq!((g.width, g.height), (80 + 32, 64 + 32));
+        assert_eq!(px(&g, 16 + 8, 60), blue, "the margin of the grown canvas");
+        assert_eq!(px(&g, 16 + 16, 60), orange, "the picture's left edge");
+        assert_eq!(px(&g, 32, 16), blue, "the picture's own corner is rounded");
+        assert_eq!(px(&g, 32 + 63, 16 + 63), blue, "and the opposite one");
+        assert_eq!(px(&g, 16, 16), blue, "the grown canvas has no corner");
+        assert_eq!(px(&g, 16, 44), green, "the annotation on the backdrop");
+        assert_eq!(px(&g, 31, 51), green);
+        assert_eq!(px(&g, 39, 48), green, "and on the picture");
+        assert_eq!(px(&g, 15, 48), blue);
+        // the shadow is around the picture, not around the grown canvas
+        let g = render_pipeline(&state, id, &[], None, Some(&grown(0.0, 100.0)))
             .unwrap()
             .raster;
-        assert_eq!((g.width, g.height), (80 + 32, 64 + 32));
-        assert_eq!(px(&g, 16 + 8, 40), blue, "the margin of the grown canvas");
-        assert_eq!(px(&g, 16 + 16, 40), orange);
+        assert!(px(&g, 31, 60)[2] < 190, "{:?}", px(&g, 31, 60));
+        assert_eq!(px(&g, 15, 60), blue, "no shadow left of the margin");
+        assert!(px(&g, 64, 81)[2] < 190, "{:?}", px(&g, 64, 81));
+        // the layered export and the estimates of the grown canvas agree with it
+        let layered = grown(25.0, 60.0);
+        let (doc, _, _) = ora_document(
+            &state,
+            id,
+            std::slice::from_ref(&note),
+            None,
+            Some(&layered),
+        )
+        .unwrap();
+        let layers: Vec<(&str, i32, u32)> = doc
+            .layers
+            .iter()
+            .map(|l| (l.name.as_str(), l.x, l.image.width()))
+            .collect();
+        assert_eq!(
+            layers,
+            [
+                ("Backdrop", 0, 112),
+                ("Background", 16, 80),
+                ("Annotations", 16, 80)
+            ]
+        );
+        assert_eq!(doc.layers[1].image.get_pixel(16, 0).0[3], 0, "corner cut");
+        assert_eq!(doc.layers[1].image.get_pixel(48, 0).0, orange);
+        assert_eq!(doc.layers[2].image.get_pixel(0, 30).0, green, "uncut");
+        let bmp = ExportOptions {
+            format: ExportKind::Bmp,
+            quality: None,
+            lossless: None,
+            compress: None,
+        };
+        assert_eq!(
+            estimate_impl(&state, id, &[], None, &bmp, Some(&layered)).unwrap(),
+            bmp_size(112, 96)
+        );
         // rounded corners: the picture's corner pixel is the backdrop
         let round = framed(blue_backdrop(25.0, 0.0));
         let r = render_pipeline(&state, id, &[], None, Some(&round))
@@ -1653,6 +1771,10 @@ mod tests {
                 ("Annotations", 16, 16, 64)
             ]
         );
+        // Limit of this comparison: no annotation here is opaque over an opaque picture pixel on the arc of a
+        // rounded corner. There the layers, each cut to the corner, flatten to a slightly harder edge than the flat
+        // export (one pixel wide; see `ora_layers` and docs/openraster-compatibility.md), which this test would not
+        // accept everywhere.
         let merged = sc_ora::read_merged(&ora, &sc_ora::Limits::default()).unwrap();
         let flat = render_pipeline(&state, id, &annotations, None, Some(&pad))
             .unwrap()
@@ -1767,6 +1889,62 @@ mod tests {
         .unwrap();
         let refused = open_document_impl(&newer).unwrap_err();
         assert!(refused.message.contains("newer SkitchCraft"), "{refused:?}");
+        // so is a backdrop this app cannot read, whatever the version says: opened without it, the next save
+        // would write the document without it
+        for (what, bad) in [
+            (
+                "a fill of an unknown kind",
+                serde_json::json!({"fill": {"kind": "picture", "blur": 12}, "padding": 8}),
+            ),
+            (
+                "a colour that is not one",
+                serde_json::json!({"fill": {"kind": "color", "color": {"r": 300, "g": 0, "b": 0, "a": 255}}}),
+            ),
+            ("no fill", serde_json::json!({"padding": 8})),
+            ("not an object", serde_json::json!("sunset")),
+        ] {
+            let json = serde_json::json!({
+                "format": "skitchcraft", "version": 2, "annotations": [],
+                "source": {"entry": "skitchcraft/source.png", "name": "shot.png"}, "backdrop": bad
+            });
+            let unreadable = dir.path().join("Unreadable.skitchcraft");
+            sc_ora::write_with_extras(
+                &doc,
+                &unreadable,
+                &[
+                    (DOC_JSON.to_owned(), serde_json::to_vec(&json).unwrap()),
+                    (
+                        "skitchcraft/source.png".to_owned(),
+                        std::fs::read(&src).unwrap(),
+                    ),
+                ],
+            )
+            .unwrap();
+            let refused = open_document_impl(&unreadable).unwrap_err();
+            assert!(
+                refused.message.contains("newer SkitchCraft"),
+                "{what}: {refused:?}"
+            );
+        }
+        // `"backdrop": null` is a document without one
+        let json = serde_json::json!({
+            "format": "skitchcraft", "version": 1, "annotations": [],
+            "source": {"entry": "skitchcraft/source.png", "name": "shot.png"}, "backdrop": null
+        });
+        let plain = dir.path().join("Plain.skitchcraft");
+        sc_ora::write_with_extras(
+            &doc,
+            &plain,
+            &[
+                (DOC_JSON.to_owned(), serde_json::to_vec(&json).unwrap()),
+                (
+                    "skitchcraft/source.png".to_owned(),
+                    std::fs::read(&src).unwrap(),
+                ),
+            ],
+        )
+        .unwrap();
+        assert_eq!(open_document_impl(&plain).unwrap().backdrop, None);
         // the editable cloud copy keeps the backdrop too, and says its version
         let (bytes, version) =
             cloud_document_bytes(&state, opened.id, &objects, None, Some(&backdrop)).unwrap();
@@ -3317,7 +3495,11 @@ fn estimate_impl(
                 .ok_or_else(|| CmdError::invalid("crop is empty or outside the image"))?,
             None => (w, h),
         };
-        let (w, h) = backdrop_size(w, h, backdrop_of(pad), state.max_pixels)?;
+        let picture = match crop {
+            Some(_) => PictureBox::whole(w, h),
+            None => picture_box(w, h, pad),
+        };
+        let (w, h) = backdrop_size(w, h, backdrop_of(pad), picture, state.max_pixels)?;
         return Ok(bmp_size(w, h));
     }
     let reduced = reduced_render(state, doc_id, annotations, crop, pad)?;

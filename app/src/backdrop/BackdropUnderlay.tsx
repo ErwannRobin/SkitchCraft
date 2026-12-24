@@ -1,6 +1,7 @@
 // The backdrop on screen, under the picture: the background over the whole frame and the shadow of the picture's
-// rounded box. The picture itself (the WebGL canvas) and the annotations are cut to the same rounded box by their own
-// `clip-path` (viewer/viewport.ts `clipInset`). Same numbers as the export: backdrop.ts `backdropGeometry`.
+// rounded box (the picture's own rectangle, also when annotations grew the canvas around it). The picture itself (the
+// WebGL canvas) is cut to the same rounded box by its `clip-path` (viewer/viewport.ts `clipInset`), the annotations by
+// theirs (backdrop.ts `cornerClipPath`). Same numbers as the export: backdrop.ts `backdropLayout`.
 import type { Backdrop } from '../lib/types';
 import type { Size, View } from '../viewer/viewport';
 import { fillCss, shadowCss, type BackdropLayout } from './backdrop';
@@ -14,7 +15,7 @@ export function BackdropUnderlay({ layout, backdrop, view, vp }: { layout: Backd
       background: fillCss(backdrop.fill),
     }}>
       <div className="backdrop-shadow" style={{
-        left: g.pad * s, top: g.pad * s, width: picture.width * s, height: picture.height * s,
+        left: (picture.x - frame.x) * s, top: (picture.y - frame.y) * s, width: picture.width * s, height: picture.height * s,
         borderRadius: Math.min(g.radius, picture.width / 2, picture.height / 2) * s, boxShadow: shadowCss(g, s),
       }} />
     </div>

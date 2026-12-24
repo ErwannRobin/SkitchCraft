@@ -63,6 +63,17 @@ export function historyRedo(s: History): History {
   };
 }
 
+/**
+ * True when `next` is `cur` moved one step forward in its own history: its annotations, crop, picture and backdrop are
+ * those of the next step (the same values, not equal copies). Such a change drops no later step, so nothing is asked.
+ * Every part counts: a step that only changes the crop or the backdrop keeps the list of the step before it, so the
+ * list alone would take a new backdrop (or crop, or picture edit) made right before such a step for a redo.
+ */
+export function isRedoOf(cur: History, next: History): boolean {
+  return next.past.length === cur.past.length + 1 && cur.future.length > 0 && next.list === cur.future[0]
+    && next.crop === (cur.futureCrop[0] ?? null) && next.image === (cur.futureImage[0] ?? null) && next.backdrop === (cur.futureBackdrop[0] ?? null);
+}
+
 /** docIds of every image a stored history references (current, past and future steps). */
 export function historyDocIds(h: History): number[] {
   const ids = new Set<number>();

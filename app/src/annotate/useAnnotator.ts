@@ -12,7 +12,7 @@ import {
   translateAnnotation, type HandleId,
 } from './geometry';
 import {
-  EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, historyUndoImageEdit, type History,
+  EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, historyUndoImageEdit, isRedoOf, type History,
 } from './history';
 import { measureText } from './measure';
 import { nextStepNumber, normalizeSteps, setNextStep as shiftToNextStep, setStepNumber as renumberStep, MIN_STEP, MAX_STEP } from './steps';
@@ -190,7 +190,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const cur = hR.current;
     const n = fn(cur);
     if (n === cur) return;
-    const redo = n.past.length === cur.past.length + 1 && cur.future.length > 0 && n.list === cur.future[0];
+    const redo = isRedoOf(cur, n);
     if (guardR.current && jumpedR.current && !steppingR.current && cur.future.length > 0 && n.future.length === 0 && !redo) {
       const before: History = { ...cur, list: n.past[n.past.length - 1] ?? cur.list, crop: n.pastCrop[n.pastCrop.length - 1] ?? null, image: n.pastImage[n.pastImage.length - 1] ?? null, backdrop: n.pastBackdrop[n.pastBackdrop.length - 1] ?? null };
       guardR.current({

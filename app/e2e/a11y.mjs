@@ -44,6 +44,18 @@ const SCENES = [
   })),
   { name: 'backdrop panel, colour picker', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await openBackdrop(p); await p.click('.backdrop-bar .ctx-sw'); await p.waitForSelector('.backdrop-bar .cp-pop'); } },
   { name: 'backdrop panel, Arabic', url: IMAGE, ready: '.gl-canvas', context: { locale: 'ar' }, act: openBackdrop },
+  // Enter right after the panel opens applies what it shows: the focus starts where Enter does that (the preset in use,
+  // else the padding slider), never on a button that would first change the look. The panel closes, the backdrop stays.
+  { name: 'backdrop applied with Enter', url: IMAGE, ready: '.gl-canvas', act: async (p) => {
+    await openBackdrop(p);
+    const look = () => p.evaluate(() => document.querySelector('.backdrop-frame')?.style.background ?? null);
+    const shown = await look();
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('.backdrop-bar', { state: 'detached' });
+    await p.waitForSelector('.backdrop-frame');
+    const kept = await look();
+    if (!shown || kept !== shown) throw new Error(`Enter applied "${kept}" instead of the backdrop shown, "${shown}"`);
+  } },
   ...[['Save As', 's', '.fmt-card'], ['Export', 'e', '.send-tile']].flatMap(([name, key, ready]) => ['light', 'dark'].map((colorScheme) => ({
     name: `${name} sheet, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme },
     act: async (p) => { await p.keyboard.press(`Control+Shift+${key}`); await p.waitForSelector(ready); },

@@ -305,7 +305,9 @@ export class TileRenderer {
 
   /**
    * The colour the picture shows at viewport point (x, y) (CSS px), read right after a draw in the same task, or null
-   * when that point is outside the picture (or nothing can be read). Opaque: a see-through pixel shows over the backdrop.
+   * when that point is outside the picture (or nothing can be read). Opaque: a see-through pixel shows over the
+   * checkerboard. But on a backdrop (`bare`), where the page behind shows through: the pixel then comes as drawn, its
+   * colour multiplied by its alpha, with that alpha, and the caller puts it over what lies behind (ImageCanvas).
    */
   samplePixel(view: View, vp: Size, dpr: number, x: number, y: number): Color | null {
     const doc = this.doc;
@@ -315,7 +317,7 @@ export class TileRenderer {
     const ch = this.canvas.height, cw = this.canvas.width;
     const px = new Uint8Array(4);
     gl.readPixels(Math.min(cw - 1, Math.max(0, Math.floor(x * dpr))), ch - 1 - Math.min(ch - 1, Math.max(0, Math.floor(y * dpr))), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    return { r: px[0], g: px[1], b: px[2], a: 255 };
+    return { r: px[0], g: px[1], b: px[2], a: this.bare ? px[3] : 255 };
   }
 
   dispose() {

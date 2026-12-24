@@ -42,11 +42,12 @@ export function snapshotForExport(
   const backdrop = opts.grow !== false ? ann.backdrop ?? null : null;
   if (!backdrop) return snap;
   const pad: Padding = { ...(snap.pad ?? NO_MARGIN), backdrop };
-  // the picture the backdrop goes around: the grown canvas, the crop (snapped as the export cuts it), or the picture
-  const inner = snap.size ?? (crop ? snapPicture(crop) : doc.width && doc.height ? { width: doc.width, height: doc.height } : null);
+  // the picture the backdrop belongs to: the crop (snapped as the export cuts it), or the picture itself; a canvas
+  // grown by annotations keeps the picture's corners, shadow and lengths, and gets the padding around it
+  const inner = crop ? snapPicture(crop) : doc.width && doc.height ? { width: doc.width, height: doc.height } : null;
   if (!inner) return { ...snap, pad, backdrop };
-  const g = backdropGeometry(backdrop, inner.width, inner.height);
-  return { ...snap, pad, backdrop, backdropPad: g.pad, size: { width: g.width, height: g.height } };
+  const g = backdropGeometry(backdrop, inner.width, inner.height), around = snap.size ?? inner;
+  return { ...snap, pad, backdrop, backdropPad: g.pad, size: { width: around.width + 2 * g.pad, height: around.height + 2 * g.pad } };
 }
 
 /**

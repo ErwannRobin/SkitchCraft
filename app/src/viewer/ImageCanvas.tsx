@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { flushSync } from 'react-dom';
 import type { Backend } from '../lib/backend';
 import type { Backdrop, ImageSummary, Point, Adjustments, Color, Rect } from '../lib/types';
-import { backdropLayout } from '../backdrop/backdrop';
+import { backdropLayout, fillAt, overFill, type BackdropLayout } from '../backdrop/backdrop';
 import { BackdropUnderlay } from '../backdrop/BackdropUnderlay';
 import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type RenderStats, type SampleResult } from './renderer';
@@ -100,9 +100,9 @@ interface Props {
   /** An applied crop shown as the picture (document px, inside the picture): the view fits and stays within it, and the
    * picture is cut to it (the overlays use `clipInset`). It wins over `extent`; changing it fits the view again. */
   clip?: Rect | null;
-  /** The document's backdrop: drawn under the picture (`clip`, else `extent`, else the whole picture) with the padding
-   * around it, the picture's corners rounded and its shadow, as the export draws them (backdrop/backdrop.ts). The view
-   * fits and stays within the backdrop; changing it re-fits a view still in fit mode. */
+  /** The document's backdrop: drawn under the picture (`clip`, else the whole picture) with the picture's corners rounded
+   * and its shadow, and the padding around it (around `extent` when annotations grew the canvas), as the export draws
+   * them (backdrop/backdrop.ts). The view fits and stays within the backdrop; changing it re-fits a view still in fit mode. */
   backdrop?: Backdrop | null;
 }
 
@@ -155,8 +155,9 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const cb = useRef(props); cb.current = props;
   const docR = useRef(doc); docR.current = doc;
   // with a backdrop, the bounds are the picture and its padding
-  const framed = doc && props.backdrop ? backdropLayout(props.backdrop, props.clip ?? props.extent ?? { x: 0, y: 0, width: doc.width, height: doc.height }) : null;
+  const framed = doc && props.backdrop ? backdropLayout(props.backdrop, props.clip ?? { x: 0, y: 0, width: doc.width, height: doc.height }, props.clip ? null : props.extent) : null;
   const extentR = useRef<Rect | null>(null); extentR.current = framed?.frame ?? props.clip ?? props.extent ?? null;
+  const framedR = useRef<BackdropLayout | null>(null); framedR.current = framed;
   /** What the view fits and stays within: the crop, else the grown canvas, else the picture. */
   const bounds = (): Bounds | null => extentR.current ?? docR.current;
   /** The extent changed while a pointer was down on a view still in fit mode: fit when it comes up. */
@@ -245,7 +246,15 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   /** Colour under a point of the viewport (CSS px): from the GL canvas, or from the animation element playing above it. */
   const samplePoint = useCallback((x: number, y: number): Color | null => {
     const d = docR.current, r = rend.current; if (!d) return null;
-    if (r && !cb.current.hideImage) return r.samplePixel(viewR.current, vpR.current, dprR.current, x, y);
+    if (r && !cb.current.hideImage) {
+      const c = r.samplePixel(viewR.current, vpR.current, dprR.current, x, y);
+      // On a backdrop a see-through pixel shows the backdrop's fill behind it: the colour picked is the one on screen
+      // (the pixel over the fill at that place), not the pixel's own colour darkened by its alpha.
+      const f = framedR.current, fill = cb.current.backdrop?.fill;
+      if (!c || c.a >= 255 || !f || !fill) return c;
+      const at = screenToImage(viewR.current, vpR.current, { x, y });
+      return overFill(c, fillAt(fill, f.frame.width, f.frame.height, at.x - f.frame.x, at.y - f.frame.y));
+    }
     const px = imagePixelAt(viewR.current, vpR.current, d, { x, y });
     return px ? sampleUnderlay(wrap.current?.querySelector<HTMLElement>('.anim-underlay') ?? null, px, d) : null;
   }, []);

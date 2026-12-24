@@ -54,11 +54,39 @@ export function snapPicture(r: Rect): Rect {
   return { x, y, width: Math.max(1, Math.ceil(r.x + r.width) - x), height: Math.max(1, Math.ceil(r.y + r.height) - y) };
 }
 
-/** Where a backdrop goes around `picture` (document px): the picture as exported, the backdrop in px and the area it covers. */
+/**
+ * Where a backdrop goes around `picture` (document px): the picture as exported, the backdrop in px and the area it
+ * covers. The corners and the shadow are the picture's, and every length comes from the picture's size. `canvas` is the
+ * canvas grown by annotations that pass the picture (whole px, around the picture): the padding then goes around it, and
+ * what the annotations draw outside the picture lies on the backdrop. `Backdrop::layout` in the Rust compositor.
+ */
 export interface BackdropLayout { picture: Rect; geometry: BackdropGeometry; frame: Rect }
-export function backdropLayout(b: Backdrop, picture: Rect): BackdropLayout {
-  const p = snapPicture(picture), geometry = backdropGeometry(b, p.width, p.height);
-  return { picture: p, geometry, frame: { x: p.x - geometry.pad, y: p.y - geometry.pad, width: geometry.width, height: geometry.height } };
+export function backdropLayout(b: Backdrop, picture: Rect, canvas?: Rect | null): BackdropLayout {
+  const p = snapPicture(picture), geometry = backdropGeometry(b, p.width, p.height), c = canvas ?? p, pad = geometry.pad;
+  return { picture: p, geometry, frame: { x: c.x - pad, y: c.y - pad, width: c.width + 2 * pad, height: c.height + 2 * pad } };
+}
+
+/**
+ * What the rounded corners leave of what is drawn over the picture, as an SVG path (even-odd) in the units of `box`,
+ * the picture's rectangle. Without `within`: the rounded box, nothing outside it (a cropped picture: the crop cuts the
+ * annotations too). With `within` (a canvas grown by annotations, or the whole plane): all of it but the four corners
+ * of the box, so an annotation that passes the picture's edge goes on over the backdrop. Null when nothing is cut.
+ * The export cuts the same way (`compose` in crates/sc-annotate/src/backdrop.rs); the screen and the web build's
+ * export both use this path.
+ */
+export function cornerClipPath(box: Rect, radius: number, within?: Rect | null): string | null {
+  const { x, y, width: w, height: h } = box, r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  const x1 = x + w, y1 = y + h;
+  if (!within) {
+    return r > 0
+      ? `M${x + r},${y}H${x1 - r}A${r},${r} 0 0 1 ${x1},${y + r}V${y1 - r}A${r},${r} 0 0 1 ${x1 - r},${y1}H${x + r}A${r},${r} 0 0 1 ${x},${y1 - r}V${y + r}A${r},${r} 0 0 1 ${x + r},${y}Z`
+      : `M${x},${y}H${x1}V${y1}H${x}Z`;
+  }
+  if (r <= 0) return null;
+  const a = `A${r},${r} 0 0 0 `;
+  return `M${within.x},${within.y}H${within.x + within.width}V${within.y + within.height}H${within.x}Z`
+    + `M${x},${y}H${x + r}${a}${x},${y + r}Z` + `M${x1},${y}V${y + r}${a}${x1 - r},${y}Z`
+    + `M${x1},${y1}H${x1 - r}${a}${x1},${y1 - r}Z` + `M${x},${y1}V${y1 - r}${a}${x + r},${y1}Z`;
 }
 
 export const cssColor = (c: Color): string => (c.a >= 255 ? `rgb(${c.r}, ${c.g}, ${c.b})` : `rgba(${c.r}, ${c.g}, ${c.b}, ${+(c.a / 255).toFixed(4)})`);
@@ -66,6 +94,33 @@ export const cssColor = (c: Color): string => (c.a >= 255 ? `rgb(${c.r}, ${c.g},
 /** The CSS `background` of a fill. */
 export const fillCss = (f: BackdropFill): string =>
   (f.kind === 'color' ? cssColor(f.color) : `linear-gradient(${f.angle}deg, ${cssColor(f.from)}, ${cssColor(f.to)})`);
+
+/**
+ * The colour of the fill at the point `(x, y)` of a frame of `width` x `height` (px, from its top left corner), with
+ * its alpha: what `fillCss` shows there. `Fill::at` in crates/sc-annotate/src/backdrop.rs.
+ */
+export function fillAt(f: BackdropFill, width: number, height: number, x: number, y: number): Color {
+  if (f.kind === 'color') return f.color;
+  const rad = (f.angle * Math.PI) / 180, dx = Math.sin(rad), dy = -Math.cos(rad);
+  const len = Math.abs(width * dx) + Math.abs(height * dy);
+  const t = len > 0 ? Math.min(1, Math.max(0, ((x - width / 2) * dx + (y - height / 2) * dy) / len + 0.5)) : 0;
+  // as CSS: the colours are mixed with their alpha applied
+  const a = f.from.a + (f.to.a - f.from.a) * t;
+  if (a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+  const mix = (from: number, to: number) => Math.round((from * f.from.a + (to * f.to.a - from * f.from.a) * t) / a);
+  return { r: mix(f.from.r, f.to.r), g: mix(f.from.g, f.to.g), b: mix(f.from.b, f.to.b), a: Math.round(a) };
+}
+
+/**
+ * What shows where a see-through pixel of the picture lies on the backdrop: `pixel` (its colour already multiplied by
+ * its alpha, as the viewer draws it on a backdrop) over `under` (the fill there). Opaque; null when nothing shows.
+ */
+export function overFill(pixel: Color, under: Color): Color | null {
+  const a = pixel.a / 255, rest = (under.a / 255) * (1 - a), out = a + rest;
+  if (out <= 0) return null;
+  const ch = (p: number, u: number) => Math.min(255, Math.round((p + u * rest) / out));
+  return { r: ch(pixel.r, under.r), g: ch(pixel.g, under.g), b: ch(pixel.b, under.b), a: 255 };
+}
 
 /** The CSS `box-shadow` of the picture at `scale` screen px per picture px, or undefined without a shadow. */
 export const shadowCss = (g: BackdropGeometry, scale: number): string | undefined =>
@@ -109,6 +164,21 @@ export function normalizeBackdrop(value: unknown): Backdrop | null {
   const n = (x: unknown, max: number) => clamped(typeof x === 'number' ? x : 0, max);
   return { fill, padding: n(v.padding, MAX_BACKDROP_PERCENT), radius: n(v.radius, MAX_BACKDROP_PERCENT), shadow: n(v.shadow, 100) };
 }
+
+/**
+ * The backdrop of a document being opened: null without one (no key, or null). One that cannot be read (a fill of a kind
+ * this app does not know, a colour that is not one) refuses the document with the error of a newer version, like
+ * `open_document_impl` in app/src-tauri/src/commands.rs: opened without it, the next save would write the document
+ * without its backdrop. So a new kind of fill needs a higher document version.
+ */
+export function documentBackdrop(value: unknown): Backdrop | null {
+  if (value == null) return null;
+  const b = normalizeBackdrop(value);
+  if (!b) throw { code: 'invalid', message: NEWER_DOCUMENT };
+  return b;
+}
+/** What a document from a newer app is refused with. */
+export const NEWER_DOCUMENT = 'this document was saved by a newer SkitchCraft; update to open it';
 
 export const sameBackdrop = (a: Backdrop | null | undefined, b: Backdrop | null | undefined): boolean =>
   (a ?? null) === (b ?? null) || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));

@@ -25,7 +25,7 @@ import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isLinuxPlatform, isMacPlatform, isWindowsPlatform, isNativeMenuChord, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import { isPdfPagePicture } from './lib/pdfPagePath';
+import { isPdfPagePicture, isPlainPicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
 import type { AngleFill, Annotation, Backdrop, EditOp, PdfPageSpec, TextLine, CodeHit, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageLayerData, ImageSummary, Point, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
@@ -81,7 +81,7 @@ import { measureText } from './annotate/measure';
 import { contentCrop } from './annotate/contentCrop';
 import { canvasExtent, isGrown } from './annotate/extent';
 import { BackdropBar } from './backdrop/BackdropBar';
-import { backdropLayout, lastBackdrop, normalizeBackdrop, rememberBackdrop } from './backdrop/backdrop';
+import { backdropLayout, cornerClipPath, documentBackdrop, lastBackdrop, normalizeBackdrop, rememberBackdrop } from './backdrop/backdrop';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
 import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
@@ -213,6 +213,8 @@ interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null
 /** Where a PDF opens: a page, with the annotations it had (a restart). */
 interface PdfStart { page: number; annotations: Annotation[]; crop: Rect | null }
 const LAST_IMAGE_KEY = 'sc.lastImage';
+/** The whole plane, in document px (for `cornerClipPath`: annotations are cut nowhere but in the picture's corners). */
+const EVERYWHERE: Rect = { x: -1e7, y: -1e7, width: 2e7, height: 2e7 };
 function loadLastImage(): LastImage | null {
   try {
     const v = JSON.parse(localStorage.getItem(LAST_IMAGE_KEY) ?? 'null') as LastImage | null;
@@ -968,8 +970,10 @@ export default function App({ backend }: { backend: Backend }) {
 
   const busyRef = useRef(busy); busyRef.current = busy || edits.busy;
   /** Export snapshot of the displayed picture; PDF pages and animations keep their page / frame size (no growing canvas). */
+  /** A plain picture (lib/pdfPagePath.ts): what grows its canvas, takes image layers and has a backdrop, on screen and in every export. */
+  const plainPicture = (path: string) => isPlainPicture(path, pdfPages.current, animated.current);
   const exportSnap = useCallback((d: { path: string; docId: number; width?: number; height?: number } | null) =>
-    snapshotForExport(d, annot.current, undefined, { grow: !(d && (pdfPages.current.has(d.path) || isPdfPagePicture(d.path) || animated.current.has(d.path))) }), []);
+    snapshotForExport(d, annot.current, undefined, { grow: !d || isPlainPicture(d.path, pdfPages.current, animated.current) }), []);
   const saveFlow = useSave({
     backend, dialogs, notify, fail, mac,
     current: () => {
@@ -1262,7 +1266,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (editBusy()) return;
     try {
       const d = await backend.openDocument(path);
-      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null, backdrop: normalizeBackdrop(d.backdrop) };
+      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null, backdrop: documentBackdrop(d.backdrop) };
       store.current.set(d.sourcePath, h);
       // as saved: nothing to save yet
       markSaved(d.sourcePath, h);
@@ -1281,7 +1285,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       push('share', t('Downloading the editable copy…'));
       const d = await backend.cloudOpenDocument(p.id, p.title || t('Untitled'));
-      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null, backdrop: normalizeBackdrop(d.backdrop) };
+      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null, backdrop: documentBackdrop(d.backdrop) };
       store.current.set(d.sourcePath, h);
       markSaved(d.sourcePath, h);
       await openFile(d.sourcePath);
@@ -1711,7 +1715,7 @@ export default function App({ backend }: { backend: Backend }) {
   /** False on a PDF page or an animation: a picture pasted there replaces it instead. */
   const takesImageLayers = () => {
     const open = annot.current.displayDoc;
-    return !!open && !(pdfPages.current.has(open.path) || isPdfPagePicture(open.path) || animated.current.has(open.path));
+    return !!open && plainPicture(open.path);
   };
   /** Adds `layers` as image annotations around `at` (document px; null: the centre of the view), each one a step lower. */
   const insertImageLayers = (layers: ImageLayerData[], at: Point | null): boolean => {
@@ -2886,7 +2890,9 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- the backdrop: a property of a picture (PDF pages, animations and videos export their page / frames as they are).
   // The screen shows the document's, or the one being set in the Backdrop panel; not while the crop tool or an image
   // edit shows the whole picture with its own overlay.
-  const backdropAllowed = !!displayDoc && !pdfPage && !anim && !media && !covered;
+  // The same test as `exportSnap`: a PDF page's picture opened without its PDF is not a plain picture either.
+  const backdropAllowed = !!displayDoc && plainPicture(displayDoc.path) && !media && !covered;
+  const pdfPicture = !!displayDoc && !anim && !plainPicture(displayDoc.path);
   openBackdropRef.current = () => {
     if (!backdropAllowed || busy || edits.busy) return;
     edits.cancel();
@@ -2898,15 +2904,23 @@ export default function App({ backend }: { backend: Backend }) {
   useEffect(() => { if (edits.mode || ann.tool === 'crop' || !backdropAllowed) setBackdropDraft(null); }, [edits.mode, ann.tool, backdropAllowed]);
   const shownBackdrop = backdropAllowed && !edits.mode && ann.tool !== 'crop' && !ann.cropDraft ? backdropDraft ?? ann.backdrop : null;
   const backdropBox = useMemo(
-    () => (shownBackdrop && displayDoc ? backdropLayout(shownBackdrop, shownCrop ?? canvasGrown ?? { x: 0, y: 0, width: displayDoc.width, height: displayDoc.height }) : null),
+    // the corners and the shadow are the picture's (the crop, else the picture itself); a canvas grown by annotations only moves the padding out
+    () => (shownBackdrop && displayDoc ? backdropLayout(shownBackdrop, shownCrop ?? { x: 0, y: 0, width: displayDoc.width, height: displayDoc.height }, shownCrop ? null : canvasGrown) : null),
     [shownBackdrop, displayDoc, shownCrop, canvasGrown],
+  );
+  // What the corners cut of the annotations, as the export does: all of them outside a crop (the crop is the picture),
+  // else only the four corners of the picture (annotations that pass its edge lie on the backdrop). Only what is
+  // committed is cut: the drawing in progress, the selection frame and handles and the text box stay whole.
+  const paintClip = useMemo(
+    () => (backdropBox ? cornerClipPath(backdropBox.picture, backdropBox.geometry.radius, shownCrop ? null : EVERYWHERE) : null),
+    [backdropBox, shownCrop],
   );
   const applyBackdrop = (b: Backdrop | null) => {
     if (b) rememberBackdrop(b);
     ann.setBackdrop(b);
     setBackdropDraft(null);
   };
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: c.id === 'backdrop' && pdfPage && !media && !covered ? 'Not available for PDF pages' : media || anim ? (MEDIA_OPS.has(c.id) || (anim && !media && ANIM_EDITS.has(c.id)) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: c.id === 'backdrop' && pdfPicture && !media && !covered ? 'Not available for PDF pages' : media || anim ? (MEDIA_OPS.has(c.id) || (anim && !media && ANIM_EDITS.has(c.id)) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
@@ -3092,7 +3106,7 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} onTextDoubleClick={editPdfTextAt} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim} extent={canvasGrown} clip={shownCrop} backdrop={shownBackdrop}
           >
-            {(view, vp, ctx) => (<><div className="crop-clip" style={{ clipPath: backdropBox ? clipInset(backdropBox.picture, view, vp, backdropBox.geometry.radius) : clipInset(shownCrop, view, vp) }}>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && (isVideo ? <VideoUnderlay url={anim.url} doc={ctx.doc} view={view} vp={vp} warp={warp} onElement={setVideoEl} /> : <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />)}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} layerPreview={edits.layerPreview} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} onAddLink={startAddLink} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfLinkLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} notes={ann.annotations} active={ann.tool === 'select' && !ann.editor} annotationAt={anyAnnotationAt} onOpen={followPdfLink} />}</div>{linkEdit && pdfPage && !ann.image && !warp && ann.tool === 'select' && (() => {
+            {(view, vp, ctx) => (<><div className="crop-clip" style={{ clipPath: backdropBox ? undefined : clipInset(shownCrop, view, vp) }}>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && (isVideo ? <VideoUnderlay url={anim.url} doc={ctx.doc} view={view} vp={vp} warp={warp} onElement={setVideoEl} /> : <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />)}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} layerPreview={edits.layerPreview} paintClip={paintClip} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} onAddLink={startAddLink} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfLinkLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} notes={ann.annotations} active={ann.tool === 'select' && !ann.editor} annotationAt={anyAnnotationAt} onOpen={followPdfLink} />}</div>{linkEdit && pdfPage && !ann.image && !warp && ann.tool === 'select' && (() => {
               const b = linkEdit.boxes[linkEdit.boxes.length - 1];
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
@@ -3103,7 +3117,7 @@ export default function App({ backend }: { backend: Backend }) {
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
           {backdropDraft && backdropAllowed && !edits.modeBar && (
             <div className="mode-bar-slot">
-              <BackdropBar value={backdropDraft} size={backdropBox ? { width: backdropBox.geometry.width, height: backdropBox.geometry.height } : null} canRemove={!!ann.backdrop}
+              <BackdropBar value={backdropDraft} size={backdropBox ? { width: backdropBox.frame.width, height: backdropBox.frame.height } : null} canRemove={!!ann.backdrop}
                 onChange={setBackdropDraft} onApply={() => applyBackdrop(backdropDraft)} onCancel={() => setBackdropDraft(null)} onRemove={() => applyBackdrop(null)} />
             </div>
           )}
