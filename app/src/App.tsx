@@ -27,7 +27,7 @@ import { SESSION_KEY_CATEGORY, displayShortcut, isLinuxPlatform, isMacPlatform, 
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import { isPdfPagePicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
-import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, CodeHit, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageLayerData, ImageSummary, Point, Rect, RecoverySession } from './lib/types';
+import type { AngleFill, Annotation, Backdrop, EditOp, PdfPageSpec, TextLine, CodeHit, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageLayerData, ImageSummary, Point, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -80,6 +80,8 @@ import { placeImageBounds } from './annotate/placeImage';
 import { measureText } from './annotate/measure';
 import { contentCrop } from './annotate/contentCrop';
 import { canvasExtent, isGrown } from './annotate/extent';
+import { BackdropBar } from './backdrop/BackdropBar';
+import { backdropLayout, lastBackdrop, normalizeBackdrop, rememberBackdrop } from './backdrop/backdrop';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
 import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
@@ -207,7 +209,7 @@ function WindowEdges({ native = false }: { native?: boolean }) {
 }
 
 /** The image open when the app quits, offered at the next start among the recent files (localStorage: available before the first paint). */
-interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null; /** `path` is a PDF: the page shown (0-based); the annotations and crop are that page's. */ page?: number }
+interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null; backdrop?: Backdrop | null; /** `path` is a PDF: the page shown (0-based); the annotations and crop are that page's. */ page?: number }
 /** Where a PDF opens: a page, with the annotations it had (a restart). */
 interface PdfStart { page: number; annotations: Annotation[]; crop: Rect | null }
 const LAST_IMAGE_KEY = 'sc.lastImage';
@@ -558,6 +560,9 @@ export default function App({ backend }: { backend: Backend }) {
   const support = useSupport({ backend, version: APP_VERSION, notify });
   const animatedEditRef = useRef<(op: EditOp) => boolean>(() => false);
   const edits = useImageEdits({ backend, annotator: ann, displayDoc, fileDocId: doc?.docId ?? null, onDocCreated, notify, animatedEdit: (op) => animatedEditRef.current(op) });
+  /** The backdrop being set in the Backdrop panel (null: the panel is closed). */
+  const [backdropDraft, setBackdropDraft] = useState<Backdrop | null>(null);
+  const openBackdropRef = useRef<() => void>(() => {});
   const editsRef = useRef(edits); editsRef.current = edits;
   /** Copy, cut, delete, lift and filters of the pixel selection (pointer tool). */
   const pixel = usePixelOps({ backend, annot, edits: editsRef, notify, fail });
@@ -1175,7 +1180,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       // a video keeps only the part between the marks, at the speed picked
       const stored = source && cutsVideo(videoCutsRef.current[source]) ? await withVideoProgress(source, 'Saving video…', () => savedSource(source)) : source;
-      await backend.saveDocument(d.docId, stored, snap.pictureAnnotations, snap.crop ?? null, target);
+      await backend.saveDocument(d.docId, stored, snap.pictureAnnotations, snap.crop ?? null, target, snap.backdrop ?? null);
       docFiles.current.set(nav.path, target);
       markSaved(nav.path, annot.current.snapshot());
       // the document is now the saved file: title and path (re-render), recent files, and the image restored at launch
@@ -1257,7 +1262,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (editBusy()) return;
     try {
       const d = await backend.openDocument(path);
-      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null };
+      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null, backdrop: normalizeBackdrop(d.backdrop) };
       store.current.set(d.sourcePath, h);
       // as saved: nothing to save yet
       markSaved(d.sourcePath, h);
@@ -1276,7 +1281,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       push('share', t('Downloading the editable copy…'));
       const d = await backend.cloudOpenDocument(p.id, p.title || t('Untitled'));
-      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null };
+      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null, backdrop: normalizeBackdrop(d.backdrop) };
       store.current.set(d.sourcePath, h);
       markSaved(d.sourcePath, h);
       await openFile(d.sourcePath);
@@ -1921,7 +1926,8 @@ export default function App({ backend }: { backend: Backend }) {
     setLastOpen(null);
     if (/\.skitchcraft$/i.test(last.path)) { void openDocRef.current(last.path); return; }
     if (last.page != null && /\.pdf$/i.test(last.path)) { void openPdfRef.current(last.path, { page: last.page, annotations: last.annotations, crop: last.crop }); return; }
-    if (last.annotations.length || last.crop) store.current.set(last.path, { ...EMPTY_HISTORY, list: last.annotations, crop: last.crop });
+    const backdrop = normalizeBackdrop(last.backdrop);
+    if (last.annotations.length || last.crop || backdrop) store.current.set(last.path, { ...EMPTY_HISTORY, list: last.annotations, crop: last.crop, backdrop });
     openPaths([last.path]);
   }, [lastOpen, openPaths]);
   /** Clear recent files (start screen, palette, menu): the list, the image left open at the last quit and, once confirmed, the unsaved work of earlier runs. */
@@ -1947,8 +1953,8 @@ export default function App({ backend }: { backend: Backend }) {
     const page = pdfPages.current.get(doc.path);
     const docFile = page ? undefined : docFiles.current.get(doc.path); // an editable document comes back as that file
     if (docFile) { rememberLastImage({ path: docFile, annotations: [], crop: null }); return; }
-    rememberLastImage({ path: page ? page.pdf : doc.path, ...(page ? { page: page.index } : {}), annotations: ann.image ? [] : ann.annotations, crop: ann.image ? null : ann.crop });
-  }, [doc, ann.annotations, ann.crop, ann.image]);
+    rememberLastImage({ path: page ? page.pdf : doc.path, ...(page ? { page: page.index } : {}), annotations: ann.image ? [] : ann.annotations, crop: ann.image ? null : ann.crop, ...(ann.backdrop && !ann.image && !page ? { backdrop: ann.backdrop } : {}) });
+  }, [doc, ann.annotations, ann.crop, ann.image, ann.backdrop]);
 
   // self-test: once the initial open has produced an ImageSummary, run the probes once
   useEffect(() => {
@@ -1979,6 +1985,7 @@ export default function App({ backend }: { backend: Backend }) {
       else if (ANIM_EDITS.has(id) && !coveredRef.current) editsRef.current.run(id);
       return;
     }
+    if (id === 'backdrop') { openBackdropRef.current(); return; }
     if (!coveredRef.current) editsRef.current.run(id);
   }, [runMediaOp, turnAnimation]);
 
@@ -2241,7 +2248,7 @@ export default function App({ backend }: { backend: Backend }) {
   const [plansOpen, setPlansOpen] = useState(false);
   const plansOpenRef = useRef(false); plansOpenRef.current = plansOpen;
   // The shared chip of the top bar (#287 §3.3): the open document's link, from the local pairing.
-  const chipFingerprint = useMemo(() => (doc ? fingerprintOf(hist) : null), [doc, hist.list, hist.crop, hist.image]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chipFingerprint = useMemo(() => (doc ? fingerprintOf(hist) : null), [doc, hist.list, hist.crop, hist.image, hist.backdrop]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = useSharedChip({
     backend, enabled: cloud, docKey: doc?.path ?? null, fingerprint: chipFingerprint,
     shareLink: () => { void shareLinkRef.current(); }, openLibrary: () => openLibrary(),
@@ -2470,7 +2477,7 @@ export default function App({ backend }: { backend: Backend }) {
       : Promise.resolve(null);
     setBusy(true); busyRef.current = true; shareHold.current = upload;
     try {
-      const sidecar = buildSidecar(snap.annotations, snap.crop ?? null, width, height);
+      const sidecar = buildSidecar(snap.annotations, snap.crop ?? null, width, height, snap.backdropPad ?? 0);
       const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload);
       releaseShare(upload);
       startPreview(upload, snap);
@@ -2596,7 +2603,7 @@ export default function App({ backend }: { backend: Backend }) {
     // the file itself when the step shows the file's own picture; otherwise the picture as edited
     const source = !state.image && !origins.current.has(nav.path) && !nav.derived ? nav.path : null;
     try {
-      const path = await backend.forkDocument(docId, source, state.list, state.crop, `${nav.fileName.replace(/\.[^.]+$/, '')} (${t('fork')})`);
+      const path = await backend.forkDocument(docId, source, state.list, state.crop, `${nav.fileName.replace(/\.[^.]+$/, '')} (${t('fork')})`, state.backdrop ?? null);
       platform.newWindow([path]);
     } catch (e) { fail(e); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2876,7 +2883,30 @@ export default function App({ backend }: { backend: Backend }) {
   }, [displayDoc, pdfPage, anim, growAnnotations]);
   // an applied crop is the picture: the view shows only it, until the crop tool opens on the whole picture again
   const shownCrop = ann.tool === 'crop' || ann.cropDraft ? null : ann.crop;
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media || anim ? (MEDIA_OPS.has(c.id) || (anim && !media && ANIM_EDITS.has(c.id)) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
+  // ---- the backdrop: a property of a picture (PDF pages, animations and videos export their page / frames as they are).
+  // The screen shows the document's, or the one being set in the Backdrop panel; not while the crop tool or an image
+  // edit shows the whole picture with its own overlay.
+  const backdropAllowed = !!displayDoc && !pdfPage && !anim && !media && !covered;
+  openBackdropRef.current = () => {
+    if (!backdropAllowed || busy || edits.busy) return;
+    edits.cancel();
+    if (ann.tool === 'crop') ann.setTool('select');
+    setBackdropDraft((d) => d ?? ann.backdrop ?? lastBackdrop());
+  };
+  const docPath = doc?.path;
+  useEffect(() => { setBackdropDraft(null); }, [docPath]);
+  useEffect(() => { if (edits.mode || ann.tool === 'crop' || !backdropAllowed) setBackdropDraft(null); }, [edits.mode, ann.tool, backdropAllowed]);
+  const shownBackdrop = backdropAllowed && !edits.mode && ann.tool !== 'crop' && !ann.cropDraft ? backdropDraft ?? ann.backdrop : null;
+  const backdropBox = useMemo(
+    () => (shownBackdrop && displayDoc ? backdropLayout(shownBackdrop, shownCrop ?? canvasGrown ?? { x: 0, y: 0, width: displayDoc.width, height: displayDoc.height }) : null),
+    [shownBackdrop, displayDoc, shownCrop, canvasGrown],
+  );
+  const applyBackdrop = (b: Backdrop | null) => {
+    if (b) rememberBackdrop(b);
+    ann.setBackdrop(b);
+    setBackdropDraft(null);
+  };
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: c.id === 'backdrop' && pdfPage && !media && !covered ? 'Not available for PDF pages' : media || anim ? (MEDIA_OPS.has(c.id) || (anim && !media && ANIM_EDITS.has(c.id)) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
@@ -3060,17 +3090,23 @@ export default function App({ backend }: { backend: Backend }) {
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
             onError={(m) => setError({ code: 'io', message: m })}
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} onTextDoubleClick={editPdfTextAt} imageWarp={warp}
-            adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim} extent={canvasGrown} clip={shownCrop}
+            adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim} extent={canvasGrown} clip={shownCrop} backdrop={shownBackdrop}
           >
-            {(view, vp, ctx) => (<><div className="crop-clip" style={{ clipPath: clipInset(shownCrop, view, vp) }}>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && (isVideo ? <VideoUnderlay url={anim.url} doc={ctx.doc} view={view} vp={vp} warp={warp} onElement={setVideoEl} /> : <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />)}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} layerPreview={edits.layerPreview} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} onAddLink={startAddLink} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfLinkLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} notes={ann.annotations} active={ann.tool === 'select' && !ann.editor} annotationAt={anyAnnotationAt} onOpen={followPdfLink} />}</div>{linkEdit && pdfPage && !ann.image && !warp && ann.tool === 'select' && (() => {
+            {(view, vp, ctx) => (<><div className="crop-clip" style={{ clipPath: backdropBox ? clipInset(backdropBox.picture, view, vp, backdropBox.geometry.radius) : clipInset(shownCrop, view, vp) }}>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && (isVideo ? <VideoUnderlay url={anim.url} doc={ctx.doc} view={view} vp={vp} warp={warp} onElement={setVideoEl} /> : <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />)}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} layerPreview={edits.layerPreview} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} onAddLink={startAddLink} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfLinkLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} notes={ann.annotations} active={ann.tool === 'select' && !ann.editor} annotationAt={anyAnnotationAt} onOpen={followPdfLink} />}</div>{linkEdit && pdfPage && !ann.image && !warp && ann.tool === 'select' && (() => {
               const b = linkEdit.boxes[linkEdit.boxes.length - 1];
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
-            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
+            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, backdropBox?.frame ?? shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned modeOptions={edits.options} />}
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
+          {backdropDraft && backdropAllowed && !edits.modeBar && (
+            <div className="mode-bar-slot">
+              <BackdropBar value={backdropDraft} size={backdropBox ? { width: backdropBox.geometry.width, height: backdropBox.geometry.height } : null} canRemove={!!ann.backdrop}
+                onChange={setBackdropDraft} onApply={() => applyBackdrop(backdropDraft)} onCancel={() => setBackdropDraft(null)} onRemove={() => applyBackdrop(null)} />
+            </div>
+          )}
           {ann.tool === 'stamp' && ann.stampItem && displayDoc && !covered && <StampPreview item={ann.stampItem} />}
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} pen={ann.style.pen} selected={ann.selectedIds.length > 0} mac={mac} />}
           {!gridMode && !compareState && <StageCorners />}

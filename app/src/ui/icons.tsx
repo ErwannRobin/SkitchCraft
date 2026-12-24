@@ -56,6 +56,8 @@ export function ImageCommandIcon({ id }: { id: ImageCommand }) {
     case 'replace': return <Svg size={18}><path d="M5 9h12" /><path d="M14 5.5L17.5 9 14 12.5" /><path d="M19 15H7" /><path d="M10 11.5L6.5 15 10 18.5" /></Svg>;
     case 'crop': return <Svg size={18}><path d="M7 3v14h14" /><path d="M3 7h14v14" /></Svg>;
     case 'extend': return <Svg size={18}><rect x="8" y="8" width="8" height="8" rx="1" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></Svg>;
+    // a picture with rounded corners set on a larger background
+    case 'backdrop': return <Svg size={18}><rect x="3" y="4" width="18" height="16" rx="2.5" /><rect x="7" y="8" width="10" height="8" rx="1.8" fill="currentColor" fillOpacity=".35" /></Svg>;
     case 'straighten': return <Svg size={18}><path d="M4 8l15-3 1 11-15 3z" /><path d="M4 8l15-3" strokeWidth={2.6} /></Svg>;
     case 'redEye': return <Svg size={18}><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" /><circle cx="12" cy="12" r="2.8" fill="currentColor" /></Svg>;
     case 'rotateLeft': return <Svg size={18}><path d="M5 9a7.5 7.5 0 1 1-.5 6" /><path d="M4.5 4.5V9H9" /></Svg>;

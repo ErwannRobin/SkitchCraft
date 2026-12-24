@@ -21,6 +21,7 @@ const moved = (x: Annotation, y: Annotation) => {
 export function describeStep(a: HistoryState, b: HistoryState): StepName {
   if ((a.image?.docId ?? null) !== (b.image?.docId ?? null)) return { text: b.image ? 'Image edited' : 'Original image' };
   if (JSON.stringify(a.crop) !== JSON.stringify(b.crop)) return { text: b.crop ? 'Cropped' : 'Crop removed' };
+  if (JSON.stringify(a.backdrop ?? null) !== JSON.stringify(b.backdrop ?? null)) return { text: !b.backdrop ? 'Backdrop removed' : a.backdrop ? 'Backdrop changed' : 'Backdrop added' };
   const before = new Map(a.list.map((x) => [x.id, x])), after = new Map(b.list.map((x) => [x.id, x]));
   const added = b.list.filter((x) => !before.has(x.id));
   const removed = a.list.filter((x) => !after.has(x.id));

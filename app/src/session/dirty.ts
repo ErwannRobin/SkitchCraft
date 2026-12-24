@@ -1,17 +1,20 @@
 // Dirty tracking (docs/p0-completion.md "Dirty tracking, prompts and quit"). Pure: no React, no backend.
 import type { History } from '../annotate/history';
-import type { Annotation, Rect } from '../lib/types';
+import type { Annotation, Backdrop, Rect } from '../lib/types';
 
 /** What was last opened, restored or saved for one navigation key. `'unsaved'` = a document with no file yet (capture, paste). */
-export type Baseline = { list: Annotation[]; crop: Rect | null; imageDocId: number | null } | 'unsaved';
+export type Baseline = { list: Annotation[]; crop: Rect | null; imageDocId: number | null; backdrop?: Backdrop | null } | 'unsaved';
 
 /** An item opened from a file starts at an empty history. */
 export const CLEAN_BASELINE: Baseline = { list: [], crop: null, imageDocId: null };
 
-export const baselineFrom = (h: History): Baseline => ({ list: h.list, crop: h.crop, imageDocId: h.image?.docId ?? null });
+export const baselineFrom = (h: History): Baseline => ({ list: h.list, crop: h.crop, imageDocId: h.image?.docId ?? null, backdrop: h.backdrop });
 
 const sameCrop = (a: Rect | null, b: Rect | null) =>
   a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+
+const sameBackdrop = (a: Backdrop | null | undefined, b: Backdrop | null | undefined) =>
+  (a ?? null) === (b ?? null) || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
 
 /** Same list by reference (the undo stack shares arrays) or by value. */
 export function sameList(a: readonly Annotation[], b: readonly Annotation[]): boolean {
@@ -25,7 +28,7 @@ export function sameList(a: readonly Annotation[], b: readonly Annotation[]): bo
 export function isDirty(h: History, b: Baseline | undefined): boolean {
   if (b === 'unsaved') return true;
   const base = b ?? CLEAN_BASELINE as Exclude<Baseline, 'unsaved'>;
-  return !sameList(h.list, base.list) || !sameCrop(h.crop, base.crop) || (h.image?.docId ?? null) !== base.imageDocId;
+  return !sameList(h.list, base.list) || !sameCrop(h.crop, base.crop) || (h.image?.docId ?? null) !== base.imageDocId || !sameBackdrop(h.backdrop, base.backdrop);
 }
 
 /** Navigation keys with unsaved changes. `current` (the live annotator state) wins over a stale stored copy. */
@@ -42,5 +45,5 @@ export function dirtyKeys(
 
 /** Whether a history left behind on navigation must be kept: it has undo state, an edited image, or unsaved changes. */
 export function shouldKeepHistory(h: History, b: Baseline | undefined): boolean {
-  return h.list.length > 0 || h.past.length > 0 || h.future.length > 0 || !!h.crop || !!h.image || isDirty(h, b);
+  return h.list.length > 0 || h.past.length > 0 || h.future.length > 0 || !!h.crop || !!h.image || !!h.backdrop || isDirty(h, b);
 }

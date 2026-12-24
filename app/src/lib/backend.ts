@@ -1,4 +1,4 @@
-import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
+import type { Backdrop, TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, ScrollCapture, ScrollInfo, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
@@ -12,7 +12,8 @@ import { insetQuad } from '../edit/geometry';
 import { isMacPlatform } from './shortcuts';
 import { moveInside } from '../record/region';
 import { t } from '../i18n';
-import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regionCanvas, sizeOf, skitchcraftDocument, toBlob, type Picture } from './web/canvas';
+import { annotationsOnly, applyEdit, canvas, findContent, flatSize, flatten, encode, regionCanvas, sizeOf, skitchcraftDocument, toBlob, type Picture } from './web/canvas';
+import { DOCUMENT_VERSION, normalizeBackdrop } from '../backdrop/backdrop';
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
@@ -101,7 +102,7 @@ export interface Backend {
   /** Shows the file selected in Finder / Explorer. */
   revealInFolder(path: string): Promise<void>;
   /** Saves an editable `.skitchcraft` document: the picture (`sourcePath`, or the picture shown when null) and its annotations. */
-  saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string): Promise<void>;
+  saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string, backdrop?: Backdrop | null): Promise<void>;
   openDocument(path: string): Promise<OpenedDocument>;
   /** PDF: the file's bytes (for the page renderer), a rendered page written as a picture (returns its path), and the
    * PDF written back with the pages' annotations. */
@@ -175,7 +176,7 @@ export interface Backend {
   cloudOpenInNewWindow?(id: string): Promise<void>;
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
-  forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
+  forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string, backdrop?: Backdrop | null): Promise<string>;
   /** Native menu: its English labels, and their translations. */
   menuStrings(): Promise<string[]>;
   setMenuLabels(labels: Record<string, string>): Promise<void>;
@@ -527,8 +528,8 @@ class TauriBackend implements Backend {
   editAnimation(path: string, op: EditOp) { return this.inv!<string>('edit_animation', { path, op }); }
   trimVideo(path: string, start: number, end: number, speed: number) { return this.inv!<string>('trim_video', { path, start, end, speed }); }
   revealInFolder(path: string) { return this.inv!<void>('reveal_in_folder', { path }); }
-  saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string) {
-    return this.inv!<void>('save_document', { docId, sourcePath, annotations, crop, outPath });
+  saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string, backdrop?: Backdrop | null) {
+    return this.inv!<void>('save_document', { docId, sourcePath, annotations, crop, outPath, backdrop: backdrop ?? null });
   }
   openDocument(path: string) { return this.inv!<OpenedDocument>('open_document', { path }); }
   readPdf(path: string) { return this.inv!<ArrayBuffer>('read_pdf', { path }); }
@@ -606,8 +607,8 @@ class TauriBackend implements Backend {
   sharedLinkForget(publicationId: string) { return this.inv!<void>('shared_link_forget', { publicationId }); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
-  forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
-    return this.inv!<string>('fork_document', { docId, sourcePath, annotations, crop, name });
+  forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string, backdrop?: Backdrop | null) {
+    return this.inv!<string>('fork_document', { docId, sourcePath, annotations, crop, name, backdrop: backdrop ?? null });
   }
   menuStrings() { return this.inv!<string[]>('menu_strings', {}); }
   setMenuLabels(labels: Record<string, string>) { return this.inv!<void>('set_menu_labels', { labels }); }
@@ -1146,8 +1147,10 @@ class MockBackend implements Backend {
     const flat = await flatten(picture, crop, pad, a.length > 0);
     const m = pad ?? { left: 0, top: 0 };
     const ox = crop ? -crop.x : m.left, oy = crop ? -crop.y : m.top;
+    // with a backdrop the background layer is the picture on it, and the annotations are moved and cut like the picture
     const background = await flatten(picture, crop, pad, false);
-    const annotations = a.length ? await annotationsOnly(flat.width, flat.height, ox, oy) : null;
+    const inner = flatSize(picture, crop, pad);
+    const annotations = a.length ? await annotationsOnly(inner.width, inner.height, ox, oy, pad?.backdrop) : null;
     return { flat, layers: { background, annotations } };
   }
   async exportFlattened(docId: number, a: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null): Promise<ExportReport> {
@@ -1363,7 +1366,7 @@ class MockBackend implements Backend {
   }
   /** Documents "saved" in this mock session. */
   private documents = new Map<string, OpenedDocument>();
-  async saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string) {
+  async saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string, backdrop: Backdrop | null = null) {
     const picture = this.docs.get(docId)?.picture;
     if (picture) {
       // the picture's own file when the page has it, else the picture shown, as PNG
@@ -1372,14 +1375,14 @@ class MockBackend implements Backend {
       const source = own && sourcePath
         ? { name: baseName(sourcePath), bytes: own }
         : { name: `${doc.fileName.replace(/\.[^.]+$/, '') || 'image'}.png`, bytes: new Uint8Array(await (await toBlob(await flatten(picture, null, null, false))).arrayBuffer()) };
-      const { flat, layers } = await this.rendered(picture, annotations, crop, null);
-      await writeFile(outPath, await skitchcraftDocument(flat, layers, source, annotations, crop, 'web'));
+      const { flat, layers } = await this.rendered(picture, annotations, crop, backdrop ? { left: 0, top: 0, right: 0, bottom: 0, backdrop } : null);
+      await writeFile(outPath, await skitchcraftDocument(flat, layers, source, annotations, crop, 'web', backdrop));
       const kept = own && sourcePath ? sourcePath : await this.keepPicture(`${DROPPED_FOLDER}/${source.name}`, picture);
-      this.documents.set(outPath, { sourcePath: kept, annotations: structuredClone(annotations), crop });
+      this.documents.set(outPath, { sourcePath: kept, annotations: structuredClone(annotations), crop, backdrop });
       return;
     }
     await sleep(30);
-    this.documents.set(outPath, { sourcePath: sourcePath ?? '/mock/photos/IMG_0001.png', annotations: structuredClone(annotations), crop });
+    this.documents.set(outPath, { sourcePath: sourcePath ?? '/mock/photos/IMG_0001.png', annotations: structuredClone(annotations), crop, backdrop });
   }
   /** A file of the page written over (Save on the picture's own file): opening it again shows what was saved. */
   private async replaced(path: string, blob: Blob) {
@@ -1415,9 +1418,9 @@ class MockBackend implements Backend {
     try { zip = readZip(new Uint8Array(await file.arrayBuffer())); } catch { throw notOurs; }
     const json = await zip.read('skitchcraft/document.json');
     if (!json) throw notOurs;
-    const v = JSON.parse(new TextDecoder().decode(json)) as { format?: string; version?: number; source?: { entry?: string; name?: string }; annotations?: Annotation[]; crop?: Rect | null };
+    const v = JSON.parse(new TextDecoder().decode(json)) as { format?: string; version?: number; source?: { entry?: string; name?: string }; annotations?: Annotation[]; crop?: Rect | null; backdrop?: unknown };
     if (v.format !== 'skitchcraft') throw notOurs;
-    if ((v.version ?? 1) > 1) throw { code: 'invalid', message: 'this document was saved by a newer SkitchCraft; update to open it' };
+    if ((v.version ?? 1) > DOCUMENT_VERSION) throw { code: 'invalid', message: 'this document was saved by a newer SkitchCraft; update to open it' };
     const entry = v.source?.entry ?? '';
     const ext = /^skitchcraft\/source\.([a-z0-9]{1,8})$/i.exec(entry)?.[1];
     const bytes = ext ? await zip.read(entry) : null;
@@ -1426,7 +1429,7 @@ class MockBackend implements Backend {
     const kept = new File([bytes as BlobPart], name, { type: mimeOf(name) });
     const [source] = await this.addBrowserFiles([kept]);
     if (!source) throw { code: 'unsupported', message: 'This browser cannot show the picture of this document' };
-    return { sourcePath: source, annotations: Array.isArray(v.annotations) ? v.annotations : [], crop: v.crop ?? null };
+    return { sourcePath: source, annotations: Array.isArray(v.annotations) ? v.annotations : [], crop: v.crop ?? null, backdrop: normalizeBackdrop(v.backdrop) };
   }
   async pickDocumentSavePath(name: string) { return webHost() ? pickWebSavePath(name, 'SkitchCraft', ['skitchcraft']) : `/mock/${name}`; }
   /** A small two-page PDF written by hand (the browser mock cannot read files); a name with "scan" has no text of its own. */
@@ -1521,12 +1524,12 @@ class MockBackend implements Backend {
     await sleep(20);
   }
   async openUrl(url: string) { window.open(url, '_blank', 'noopener'); }
-  async forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
+  async forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string, backdrop: Backdrop | null = null) {
     const out = `/mock/forks/${name.replace(/\.[^.]+$/, '')}.skitchcraft`;
     // the picture of that step: its file, else the edited picture kept as a file (a new window opens it by path)
     const picture = this.docs.get(docId)?.picture;
     const source = sourcePath ?? (picture ? await this.keepPicture(`${DROPPED_FOLDER}/${name.replace(/\.[^.]+$/, '')}.png`, picture) : '/mock/photos/IMG_0001.png');
-    this.documents.set(out, { sourcePath: source, annotations: structuredClone(annotations), crop });
+    this.documents.set(out, { sourcePath: source, annotations: structuredClone(annotations), crop, backdrop });
     return out;
   }
   async menuStrings() { return []; }
@@ -2063,7 +2066,7 @@ class MockBackend implements Backend {
     const s = all[sessionId];
     if (!s) throw { code: 'not_found', message: 'No such recovery session' };
     return s.items.map((i) => ({
-      key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotations: i.annotations, crop: i.crop, sourceChanged: false,
+      key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotations: i.annotations, crop: i.crop, backdrop: i.backdrop ?? null, sourceChanged: false,
       image: i.imageDocId != null ? this.newDoc(i.fileName, 4000, 3000) : null,
     }));
   }
