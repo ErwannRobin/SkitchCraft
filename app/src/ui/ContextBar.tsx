@@ -9,7 +9,7 @@ import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons
 import { isLinkNote } from '../viewer/pdfLinks';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
 import { FILL_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, STAMP_GLYPH } from './toolGlyphs';
-import { BOX_SHAPES, boxShapeOf, type BoxShape } from '../annotate/restyle';
+import { BOX_SHAPES, armedOfKind, armedShowsKind, boxShapeOf, stampOfKind, stampShowsKind, type BoxShape } from '../annotate/restyle';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
@@ -322,22 +322,18 @@ function StepNumber({ label, value, onSet }: { label: string; value: number; onS
   );
 }
 
-/** A stamp's kind (its sign and colour together): picked as icons, not as a colour. A stamp with an icon of its own
- * (StampIcons, advanced mode) keeps it: the kind then sets its colour, and the symbol drawn where the icon is unknown. */
-function StampKinds({ annot, stamps }: { annot: AnnotatorApi; stamps: Extract<Annotation, { kind: 'stamp' }>[] }) {
+/** A stamp's kind (its sign and colour together): picked as icons, not as a colour. Advanced mode: a stamp with an icon
+ * of its own (StampIcons) keeps it, and no kind is then shown as picked, since no kind's sign is what is drawn. Simple
+ * mode (no Icon section): the click gives what the kind shows (annotate/restyle.ts, `stampOfKind`). */
+function StampKinds({ annot, stamps, simple }: { annot: AnnotatorApi; stamps: Extract<Annotation, { kind: 'stamp' }>[]; simple: boolean }) {
   const first = stamps[0];
-  const defaults = new Set(STAMP_IDS.map((id) => t(STAMPS[id].label)));
   return (
     <div className="ctx-group" role="radiogroup" aria-label={t('Stamp')}>
       {STAMP_IDS.map((id) => {
         const st = STAMPS[id];
-        const on = first.symbol === st.symbol && same(first.color, st.color);
         return (
-          <button key={id} type="button" role="radio" aria-checked={on} className="ctx-icon ctx-stamp" title={t(st.label)} aria-label={t(st.label)}
-            onClick={() => annot.updateSelected((a) => (a.kind === 'stamp'
-              // a stamp still showing its default text takes the new kind's text; typed text is kept
-              ? { ...a, symbol: st.symbol, color: st.color, label: a.label === null || defaults.has(a.label) ? t(st.label) : a.label }
-              : a))}>
+          <button key={id} type="button" role="radio" aria-checked={stampShowsKind(first, id)} className="ctx-icon ctx-stamp" title={t(st.label)} aria-label={t(st.label)}
+            onClick={() => annot.updateSelected((a) => (a.kind === 'stamp' ? stampOfKind(a, id, !simple) : a))}>
             <span className="stamp-disc" style={{ background: rgb(st.color) }} aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={13} /></span>
           </button>
         );
@@ -424,7 +420,7 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
       {marker && <StepNumber label="Step number" value={marker.number} onSet={(v) => annot.setStepNumber(marker.id, v)} />}
       {image && <ImageOpacity annot={annot} image={image} />}
-      {stampList.length > 0 && <StampKinds annot={annot} stamps={stampList} />}
+      {stampList.length > 0 && <StampKinds annot={annot} stamps={stampList} simple={simple} />}
       {!simple && stampList.length > 0 && (
         <StampIcons symbol={stampList[0].symbol} icon={iconOf(stampList[0])}
           onSymbol={(symbol) => annot.updateSelected((a) => { if (a.kind !== 'stamp') return a; const { icon: _icon, ...rest } = a; void _icon; return { ...rest, symbol }; })}
@@ -587,9 +583,9 @@ function StampToolBar({ annot, item, simple = false }: { annot: AnnotatorApi; it
           {STAMP_IDS.map((id) => {
             const k = STAMPS[id];
             return (
-              <button key={id} type="button" role="radio" aria-checked={item.stamp === id} className="ctx-icon ctx-stamp" title={t(k.label)} aria-label={t(k.label)}
+              <button key={id} type="button" role="radio" aria-checked={armedShowsKind(item, id)} className="ctx-icon ctx-stamp" title={t(k.label)} aria-label={t(k.label)}
                 // advanced mode: the icon picked for the next stamps stays when their kind changes
-                onClick={() => annot.armStamp({ type: 'stamp', stamp: id, ...(!simple && item.icon ? { icon: item.icon } : {}) })}>
+                onClick={() => annot.armStamp(armedOfKind(item, id, !simple))}>
                 <span className="stamp-disc" style={{ background: rgb(k.color) }} aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[k.symbol]} size={13} /></span>
               </button>
             );

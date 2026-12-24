@@ -3,6 +3,8 @@ import { keysShown, useKeysShown } from './shortcutHints';
 import { t } from '../i18n';
 import { DROP_EMOJI_SIZE, STAMPS, type AnnotatorApi, type PlaceItem, type SizeId, type StampId } from '../annotate/toolState';
 import type { Color } from '../lib/types';
+import { armedOfKind, armedShowsKind } from '../annotate/restyle';
+import { useAdvanced } from './advancedMode';
 import { GlyphIcon } from './icons';
 import { STAMP_GLYPH } from './toolGlyphs';
 import { EMOJI, EMOJI_CATEGORIES, emojiInfo, emojiTitle, searchEmoji, useEmojiLang, type EmojiCategory } from '../lib/emoji';
@@ -38,7 +40,8 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
   const [recent, setRecent] = useState<string[]>(() => loadJson(RECENT_KEY, [], isStringList).filter(emojiAvailable).slice(0, RECENT_MAX));
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
-  const live = useRef({ annotator, canvas, hasDoc }); live.current = { annotator, canvas, hasDoc };
+  const [advanced] = useAdvanced();
+  const live = useRef({ annotator, canvas, hasDoc, advanced }); live.current = { annotator, canvas, hasDoc, advanced };
 
   // the item the stamp tool places (highlighted in the panel)
   const armed = annotator.tool === 'stamp' ? annotator.stampItem : null;
@@ -54,7 +57,8 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     if (!has) return;
     if (item.type === 'marker') { a.setTool('marker'); return; }
     if (at) a.place(item, at, size);
-    else a.armStamp(item);
+    // a kind clicked while the stamp tool places an icon: advanced mode keeps the icon, as the options bar does
+    else a.armStamp(item.type === 'stamp' ? armedOfKind(a.tool === 'stamp' ? a.stampItem : null, item.stamp, live.current.advanced) : item);
     if (item.type === 'emoji') {
       setRecent((r) => { const next = pushRecent(r, item.glyph, RECENT_MAX); saveJson(RECENT_KEY, next); return next; });
     }
@@ -146,7 +150,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
           {STAMP_IDS.map((id) => {
             const st = STAMPS[id];
             return (
-              <button key={id} type="button" className="stamp-btn" disabled={!hasDoc} aria-pressed={armed?.type === 'stamp' && armed.stamp === id} title={t('{name} stamp (double-click it on the image to change its text)', { name: t(st.label) })}
+              <button key={id} type="button" className="stamp-btn" disabled={!hasDoc} aria-pressed={armedShowsKind(armed, id)} title={t('{name} stamp (double-click it on the image to change its text)', { name: t(st.label) })}
                 style={{ '--stamp': css(st.color) } as CSSProperties} {...handlers({ type: 'stamp', stamp: id }, t(st.label), null)}>
                 <span className="stamp-disc" aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={12} /></span>{t(st.label)}
               </button>

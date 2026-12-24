@@ -1,13 +1,44 @@
 import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH, roundedCornerRadius } from './geometry';
-import { SIZE_FACTORS, STAMPS, stepSizeId, type SizeId, type ToolStyle } from './toolState';
+import { SIZE_FACTORS, STAMPS, stepSizeId, type PlaceItem, type SizeId, type StampId, type ToolStyle } from './toolState';
+import { iconOf } from '../lib/stampIcons';
 import { t } from '../i18n';
 
 const sameRgb = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b;
 
+type Stamp = Extract<Annotation, { kind: 'stamp' }>;
+
+// A click on a stamp kind (Approved, Rejected...: a sign and a colour together), the same rule in the options bar and
+// in the right panel. Advanced mode has an Icon section, so an icon picked there is kept: the kind sets the colour, the
+// text and the symbol under the icon. Simple mode has none, so the click gives exactly what the kind shows.
+
+/** A placed stamp given the kind `id`. Text typed by hand is kept; a stamp's default text becomes the new kind's. */
+export function stampOfKind(a: Stamp, id: StampId, advanced: boolean): Stamp {
+  const k = STAMPS[id], { icon, ...rest } = a;
+  const defaultText = a.label === null || Object.values(STAMPS).some((s) => a.label === t(s.label));
+  return { ...rest, symbol: k.symbol, color: k.color, label: defaultText ? t(k.label) : a.label, ...(advanced && icon !== undefined ? { icon } : {}) };
+}
+
+/** What the stamp tool places next once the kind `id` is picked, `armed` being what it places now. */
+export function armedOfKind(armed: PlaceItem | null, id: StampId, advanced: boolean): PlaceItem {
+  return { type: 'stamp', stamp: id, ...(advanced && armed?.type === 'stamp' && armed.icon ? { icon: armed.icon } : {}) };
+}
+
+/** Whether a placed stamp draws the sign of the kind `id` in its colour (false with an icon of its own). */
+export function stampShowsKind(a: Stamp, id: StampId): boolean {
+  const k = STAMPS[id];
+  return iconOf(a) === null && a.symbol === k.symbol && sameRgb(a.color, k.color) && a.color.a === k.color.a;
+}
+
+/** Whether the stamp tool places the kind `id` with its own sign (false with an icon or another symbol picked). */
+export function armedShowsKind(armed: PlaceItem | null, id: StampId): boolean {
+  return armed?.type === 'stamp' && armed.stamp === id && !armed.icon && (armed.symbol ?? STAMPS[id].symbol) === STAMPS[id].symbol;
+}
+
 /**
  * Recolour one annotation. Highlighter keeps its alpha; redaction and emoji are untouched. A stamp takes the symbol that goes
- * with its new colour (green = check, orange = warning...), and its text too while it still shows a stamp's default text.
+ * with its new colour (green = check, orange = warning...) while it still shows the symbol of its old colour: a symbol picked
+ * by hand (a star on a green stamp) is kept. Its text follows too while it still shows a stamp's default text.
  */
 export function recolourAnnotation(a: Annotation, color: Color): Annotation {
   switch (a.kind) {
@@ -18,7 +49,8 @@ export function recolourAnnotation(a: Annotation, color: Color): Annotation {
       const kind = Object.values(STAMPS).find((s) => sameRgb(s.color, color));
       if (!kind) return { ...a, color };
       const defaultText = a.label == null || Object.values(STAMPS).some((s) => a.label === s.label || a.label === t(s.label));
-      return { ...a, color, symbol: kind.symbol, label: defaultText && a.label != null ? t(kind.label) : a.label };
+      const wasKind = Object.values(STAMPS).some((s) => sameRgb(s.color, a.color) && s.symbol === a.symbol);
+      return { ...a, color, symbol: wasKind ? kind.symbol : a.symbol, label: defaultText && a.label != null ? t(kind.label) : a.label };
     }
     case 'highlight': return { ...a, color: { ...color, a: a.color.a } };
     case 'pen': return { ...a, stroke: { ...a.stroke, color: a.highlighter ? { ...color, a: a.stroke.color.a } : color } };
