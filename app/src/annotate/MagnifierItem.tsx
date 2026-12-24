@@ -4,7 +4,7 @@ import type { AnimationPlayer } from './animationPlayer';
 import { Finish } from './AnnotationItem';
 import { haloStroked, rgba, shadowStroked } from './geometry';
 import { connectorLine, cornerRadius, detailWidth, drawableLens, magnifierBounds, type Magnifier } from './magnifier';
-import { PicturePatch, type FetchRef } from './PixelatePreview';
+import { PicturePatch, type FetchRef, type ImageLayer, type Redaction } from './PixelatePreview';
 
 const WHITE = { r: 255, g: 255, b: 255, a: 255 };
 
@@ -13,9 +13,17 @@ const WHITE = { r: 255, g: 255, b: 255, a: 255 };
  * and `children`, what the layer draws under the magnifier, both enlarged and cut to the bubble), then its border.
  * The same parts, in the same order, as the exporter's `draw_magnifier` (crates/sc-annotate): the bubble shows what
  * is under the magnifier, never the magnifier itself or what comes after it.
+ *
+ * The picture in the bubble is one image that already holds the image layers and every redaction (`PicturePatch`):
+ * no element of a bubble holds pixels a redaction hides, so neither does a copy of it (a bubble in a bubble, or the
+ * SVG the web build exports).
  */
-export const MagnifierItem = memo(function MagnifierItem({ a, filters, doc, fetchRef, player, children }: {
+export const MagnifierItem = memo(function MagnifierItem({ a, filters, doc, fetchRef, player, redactions, layers, empty = false, children }: {
   a: Magnifier; filters: boolean; doc: ImageSummary | null; fetchRef: FetchRef; player?: AnimationPlayer | null;
+  /** Every redaction and image layer of the picture, whatever their place in the list: they are part of the picture shown. */
+  redactions?: readonly Redaction[]; layers?: readonly ImageLayer[];
+  /** A bubble past the nesting limit: its outline only, nothing inside. */
+  empty?: boolean;
   /** The annotations under the magnifier, in document px (the layer draws them a second time here). */
   children?: ReactNode;
 }) {
@@ -41,14 +49,16 @@ export const MagnifierItem = memo(function MagnifierItem({ a, filters, doc, fetc
           {joined(colour, wd)}
         </Finish>
       )}
-      <clipPath id={clip}>{shape(b, {})}</clipPath>
-      <g clipPath={`url(#${clip})`}>
-        {/* the point p of the bubble shows the point of the picture `sourcePoint(l, p)` */}
-        <g transform={`translate(${b.x + b.width / 2} ${b.y + b.height / 2}) scale(${l.zoom}) translate(${-(s.x + s.width / 2)} ${-(s.y + s.height / 2)})`}>
-          <PicturePatch region={s} doc={doc} fetchRef={fetchRef} pixelated={!!a.pixelated} player={player} />
-          {children}
+      {!empty && <clipPath id={clip}>{shape(b, {})}</clipPath>}
+      {!empty && (
+        <g clipPath={`url(#${clip})`}>
+          {/* the point p of the bubble shows the point of the picture `sourcePoint(l, p)` */}
+          <g transform={`translate(${b.x + b.width / 2} ${b.y + b.height / 2}) scale(${l.zoom}) translate(${-(s.x + s.width / 2)} ${-(s.y + s.height / 2)})`}>
+            <PicturePatch region={s} doc={doc} fetchRef={fetchRef} pixelated={!!a.pixelated} player={player} redactions={redactions} layers={layers} />
+            {children}
+          </g>
         </g>
-      </g>
+      )}
       {w > 0 && (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha}>
           {halo && shape(b, { fill: 'none', stroke: halo, strokeWidth: w + 2 * o, strokeLinejoin: 'round' })}

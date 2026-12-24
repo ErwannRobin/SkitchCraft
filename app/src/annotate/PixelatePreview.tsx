@@ -2,17 +2,20 @@
 // the image's own tiles so it matches the export. Tiles are cached and shared, so once they are loaded the preview
 // follows the pointer frame by frame; while the first tiles load, the last preview stays (stretched) instead of a
 // placeholder.
-import { memo, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { Annotation, ImageSummary, Rect } from '../lib/types';
 import { annotationBounds, pivotOf, snapRect } from './geometry';
 import { blockAverages, blockSizeFor, eraseFill, eraseFillRound, pickLevel } from './pixelate';
+import { burnRedactions, hiddenArea, spread, type Burn, type Fill } from './patch';
 import type { AnimationPlayer, FrameData } from './animationPlayer';
 
 export type Fetch = (docId: number, level: number, col: number, row: number, signal?: AbortSignal) => Promise<ArrayBuffer>;
 export type FetchRef = MutableRefObject<Fetch | undefined>;
 export type RedactMode = 'pixelate' | 'erase';
 export type ImageLayer = Extract<Annotation, { kind: 'image' }>;
-interface Preview { key: string; url: string; x: number; y: number; w: number; h: number; smooth: boolean }
+export type Redaction = Extract<Annotation, { kind: 'redaction' }>;
+/** What an obscured area shows, and the same as a picture (`url`). */
+interface Preview extends Fill { key: string; url: string; smooth: boolean }
 
 // ---- shared tile cache (raw RGBA per tile), with in-flight requests deduplicated
 const TILE_MAX = 96;
@@ -130,16 +133,30 @@ function toUrl(data: Uint8ClampedArray, w: number, h: number): string | null {
   return canvas.toDataURL();
 }
 
+/** The job of the preview of an obscured area with `bounds`, and the key of its result. */
+function redactionJob(doc: ImageSummary, bounds: Rect, mode: RedactMode, round: boolean, layers: readonly ImageLayer[] | undefined, fi: number): { job: Job; key: string } {
+  const r = snapRect(bounds, doc.width, doc.height), block = blockSizeFor(bounds.width, bounds.height), over = layersOver(layers, r);
+  const key = `${doc.docId}:${mode}${round ? 'o' : ''}:${r.x},${r.y},${r.width},${r.height}:${block}${fi >= 0 ? `:f${fi}` : ''}${over.key ? `:${over.key}` : ''}`;
+  return { job: { doc, region: r, mode, block, layers: over.list, round }, key };
+}
+
 /** The preview now, when every tile is cached; otherwise the tiles still to come. */
 function build(fetch: Fetch, job: Job, key: string, frame: FrameData | null): Preview | { wait: Promise<unknown> } | null {
+  const f = compute(fetch, job, frame);
+  if (!f || 'wait' in f) return f;
+  const url = toUrl(f.data, f.dw, f.dh);
+  return url ? { key, url, ...f } : null;
+}
+
+/** The pixels an obscured area shows (never those it hides), when every tile is cached; otherwise the tiles still to come. */
+function compute(fetch: Fetch, job: Job, frame: FrameData | null): (Fill & { smooth: boolean }) | { wait: Promise<unknown> } | null {
   const raw = frame ? gatherFrame(frame, job) : gather(fetch, job);
   const g = raw.ready ? withLayers(raw, job.layers) : raw;
   if (!g.ready) return { wait: g.wait };
   const { region, mode, block } = job;
   if (mode === 'pixelate') {
     const { bw, bh, data } = blockAverages(g.px, g.rw, g.rh, g.lx0, g.ly0, g.s, region, block);
-    const url = toUrl(data, bw, bh);
-    return url ? { key, url, x: region.x, y: region.y, w: bw * block, h: bh * block, smooth: false } : null;
+    return { data, dw: bw, dh: bh, x: region.x, y: region.y, w: bw * block, h: bh * block, smooth: false };
   }
   // erase: the area in level pixels, framed by the row / column just outside it when the image has one
   const lv = { width: g.lvW, height: g.lvH };
@@ -156,8 +173,7 @@ function build(fetch: Fetch, job: Job, key: string, frame: FrameData | null): Pr
     ? eraseFillRound(w, h, (region.x + region.width / 2) * g.s - ax0, (region.y + region.height / 2) * g.s - ay0, (region.width / 2) * g.s, (region.height / 2) * g.s,
       (x, y) => (ax0 + x < 0 || ay0 + y < 0 || ax0 + x >= lv.width || ay0 + y >= lv.height ? null : at(x, y)))
     : eraseFill(w, h, at, { top: ay0 > 0, bottom: ay1 < lv.height, left: ax0 > 0, right: ax1 < lv.width });
-  const url = toUrl(data, w, h);
-  return url ? { key, url, x: ax0 / g.s, y: ay0 / g.s, w: w / g.s, h: h / g.s, smooth: true } : null;
+  return w < 1 || h < 1 ? null : { data, dw: w, dh: h, x: ax0 / g.s, y: ay0 / g.s, w: w / g.s, h: h / g.s, smooth: true };
 }
 
 const done = new Map<string, Preview>();
@@ -182,10 +198,9 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
     on();
     return player.subscribe(on);
   }, [player]);
-  const r = doc ? snapRect(bounds, doc.width, doc.height) : bounds;
-  const block = blockSizeFor(bounds.width, bounds.height);
-  const over = layersOver(layers, r);
-  const key = doc ? `${doc.docId}:${mode}${round ? 'o' : ''}:${r.x},${r.y},${r.width},${r.height}:${block}${fi >= 0 ? `:f${fi}` : ''}${over.key ? `:${over.key}` : ''}` : '';
+  const planned = doc ? redactionJob(doc, bounds, mode, round, layers, fi) : null;
+  const r = planned?.job.region ?? bounds, block = planned?.job.block ?? blockSizeFor(bounds.width, bounds.height);
+  const over = { list: planned?.job.layers ?? [] }, key = planned?.key ?? '';
   const [pv, setPv] = useState<Preview | null>(() => done.get(key) ?? null);
   const latest = useRef({ doc, r, block, key, mode, round, frame: null as FrameData | null, layers: over.list });
   latest.current = { doc, r, block, key, mode, round, frame: fi >= 0 && player ? player.frame(fi) : null, layers: over.list };
@@ -233,19 +248,82 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
 const PATCH_GRID = 64;
 /** Tiles read for one patch at most; a larger source is read from a coarser level. */
 const PATCH_TILES = 24;
-const patches = new Map<string, Preview>();
+/** A patch as a picture, and what it was made with (`mask`: the image layers and the redactions in it). */
+interface Patch { key: string; mask: string; url: string; x: number; y: number; w: number; h: number }
+const patches = new Map<string, Patch>();
 const PATCH_MAX = 48;
+const NO_REDACTIONS: readonly Redaction[] = [];
+const outward = (r: Rect): Rect => { const x = Math.floor(r.x), y = Math.floor(r.y); return { x, y, width: Math.ceil(r.x + r.width) - x, height: Math.ceil(r.y + r.height) - y }; };
 
 /**
- * The pixels of the picture around `region`, as an image in document px: what a magnifier's bubble enlarges
- * (annotate/MagnifierItem.tsx). Read from the picture's tiles at full size (from a coarser level when the area is
- * large), on a coarse grid so a small move does not read it again. Outside the picture there is nothing to show.
+ * What the patch for the grid cells `grown` is made of: its box `r` (the picture's part of `grown`, and where image
+ * layers reach past the picture, their part too), the image layers and the redactions that touch it, and a `mask` that
+ * changes whenever one of those does.
  */
-export const PicturePatch = memo(function PicturePatch({ region, doc, fetchRef, pixelated = false, player }: {
+function patchPlan(doc: ImageSummary, grown: Rect, redactions: readonly Redaction[], layers: readonly ImageLayer[] | undefined) {
+  const inside = snapRect(grown, doc.width, doc.height), over = layersOver(layers, grown);
+  // the box of the picture's part and of the layers, cut to the grid cells
+  let box = inside.width > 0 && inside.height > 0 ? [inside.x, inside.y, inside.x + inside.width, inside.y + inside.height] : null;
+  for (const l of over.list) {
+    const b = outward(annotationBounds(l)), lb = [b.x, b.y, b.x + b.width, b.y + b.height];
+    if (!lb.every(Number.isFinite)) continue;
+    box = box ? [Math.min(box[0], lb[0]), Math.min(box[1], lb[1]), Math.max(box[2], lb[2]), Math.max(box[3], lb[3])] : lb;
+  }
+  const bx0 = Math.max(grown.x, box?.[0] ?? 0), by0 = Math.max(grown.y, box?.[1] ?? 0);
+  const bx1 = Math.min(grown.x + grown.width, box?.[2] ?? 0), by1 = Math.min(grown.y + grown.height, box?.[3] ?? 0);
+  const r: Rect = box ? { x: bx0, y: by0, width: Math.max(0, bx1 - bx0), height: Math.max(0, by1 - by0) } : inside;
+  const hidden = redactions.filter((a) => { const h = hiddenArea(a.bounds); return !!h && h.x0 < r.x + r.width && r.x < h.x1 && h.y0 < r.y + r.height && r.y < h.y1; });
+  const mask = `${over.key}|${hidden.map((a) => `${a.method}${a.shape === 'ellipse' ? 'o' : ''}@${a.bounds.x},${a.bounds.y},${a.bounds.width},${a.bounds.height}`).join(';')}`;
+  return { r, layers: over.list, all: layers, hidden, mask };
+}
+
+/**
+ * The patch now, when every tile is cached; otherwise what is still to come. The picture (or the frame on screen), the
+ * image layers over it, then every redaction that touches it burned in (annotate/patch.ts), whatever their place in
+ * the list: the picture a bubble enlarges never holds a pixel a redaction hides.
+ */
+function buildPatch(fetch: Fetch, doc: ImageSummary, plan: ReturnType<typeof patchPlan>, frame: FrameData | null, fi: number): Omit<Patch, 'key' | 'mask'> | { wait: Promise<unknown> } | null {
+  const inside = snapRect(plan.r, doc.width, doc.height);
+  const job: Job = { doc, region: inside, mode: 'pixelate', block: 1, layers: plan.layers, round: false, maxTiles: PATCH_TILES };
+  let raw: Gathered = { ready: true, s: 1, lvW: doc.width, lvH: doc.height, lx0: 0, ly0: 0, rw: 0, rh: 0, px: new Uint8ClampedArray(0) };
+  if (inside.width >= 1 && inside.height >= 1) {
+    const got = frame ? gatherFrame(frame, job) : gather(fetch, job);
+    if (!got.ready) return { wait: got.wait };
+    raw = got;
+  }
+  const g = withLayers({ ...raw, ...spread(raw, plan.r) }, plan.layers);
+  if (!g.ready) return { wait: g.wait };
+  const burns: Burn[] = [], waits: Promise<unknown>[] = [];
+  for (const a of plan.hidden) {
+    if (a.method === 'solid') { burns.push({ bounds: a.bounds, method: 'solid' }); continue; }
+    const { job: j, key } = redactionJob(doc, a.bounds, a.method === 'erase' ? 'erase' : 'pixelate', a.shape === 'ellipse', plan.all, fi);
+    // what the redaction itself shows on the picture (its own preview, when it is built already)
+    const fill = done.get(key) ?? (j.region.width >= 1 && j.region.height >= 1 ? compute(fetch, j, frame) : null);
+    if (fill && 'wait' in fill) { waits.push(fill.wait); continue; }
+    burns.push({ bounds: a.bounds, method: a.method, round: a.shape === 'ellipse', fill });
+  }
+  if (waits.length) return { wait: Promise.all(waits) };
+  burnRedactions(g, burns);
+  const url = toUrl(g.px, g.rw, g.rh);
+  return url ? { url, x: g.lx0 / g.s, y: g.ly0 / g.s, w: g.rw / g.s, h: g.rh / g.s } : null;
+}
+
+/**
+ * The picture around `region` as a bubble shows it, as an image in document px: what a magnifier enlarges
+ * (annotate/MagnifierItem.tsx). The picture's pixels with the image layers (`layers`) and every redaction
+ * (`redactions`) already in them, so no part of a bubble holds what a redaction hides. Read from the picture's tiles at
+ * full size (from a coarser level when the area is large), on a coarse grid so a small move does not read it again.
+ * Outside the picture and its image layers there is nothing to show.
+ */
+export const PicturePatch = memo(function PicturePatch({ region, doc, fetchRef, pixelated = false, player, redactions = NO_REDACTIONS, layers }: {
   region: Rect; doc: ImageSummary | null; fetchRef: FetchRef;
   /** Sharp blocks when enlarged, instead of smoothed pixels. */
   pixelated?: boolean;
   player?: AnimationPlayer | null;
+  /** Every redaction of the picture (the one being drawn too): burned into the patch. */
+  redactions?: readonly Redaction[];
+  /** Image layers: part of the picture, drawn into the patch before the redactions. */
+  layers?: readonly ImageLayer[];
 }) {
   const [fi, setFi] = useState(() => (player?.info() ? player.index() : -1));
   useEffect(() => {
@@ -254,39 +332,34 @@ export const PicturePatch = memo(function PicturePatch({ region, doc, fetchRef, 
     on();
     return player.subscribe(on);
   }, [player]);
+  // bumped when tiles this patch waited for have arrived
+  const [tick, setTick] = useState(0);
   // a pixel more on each side (smoothing reads the neighbours), then out to the grid, then cut to the picture
   const g = PATCH_GRID, x0 = Math.floor((region.x - 1) / g) * g, y0 = Math.floor((region.y - 1) / g) * g;
   const grown = { x: x0, y: y0, width: Math.ceil((region.x + region.width + 1) / g) * g - x0, height: Math.ceil((region.y + region.height + 1) / g) * g - y0 };
-  const r = doc ? snapRect(grown, doc.width, doc.height) : grown;
-  const key = doc && r.width >= 1 && r.height >= 1 ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}${fi >= 0 ? `:f${fi}` : ''}` : '';
-  const [pv, setPv] = useState<Preview | null>(() => patches.get(key) ?? null);
-  const latest = useRef({ doc, r, key, frame: null as FrameData | null });
-  latest.current = { doc, r, key, frame: fi >= 0 && player ? player.frame(fi) : null };
-  const timer = useRef(0);
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const run = () => {
-      timer.current = 0;
-      const { doc: d, r: rr, key: k, frame: fr } = latest.current;
-      const f = fetchRef.current;
-      if (!d || !f || !k) return;
-      const cached = patches.get(k);
-      if (cached) { setPv(cached); return; }
-      const job: Job = { doc: d, region: rr, mode: 'pixelate', block: 1, layers: [], round: false, maxTiles: PATCH_TILES };
-      const got = fr ? gatherFrame(fr, job) : gather(f, job);
-      if (!got.ready) { void got.wait.then(() => setTick((n) => n + 1)); return; }
-      const url = toUrl(got.px, got.rw, got.rh);
-      if (!url) return;
-      const res: Preview = { key: k, url, x: got.lx0 / got.s, y: got.ly0 / got.s, w: got.rw / got.s, h: got.rh / got.s, smooth: !pixelated };
-      if (patches.size > PATCH_MAX) patches.delete(patches.keys().next().value as string);
-      patches.set(k, res);
-      setPv(res);
-    };
-    if (!timer.current) timer.current = window.setTimeout(run, 0);
-    return () => { if (timer.current) window.clearTimeout(timer.current); timer.current = 0; };
+  const plan = doc && [grown.x, grown.y, grown.width, grown.height].every(Number.isFinite) ? patchPlan(doc, grown, redactions, layers) : null;
+  const r = plan?.r, mask = plan?.mask ?? '';
+  const key = doc && r && r.width >= 1 && r.height >= 1 ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}${fi >= 0 ? `:f${fi}` : ''}|${mask}` : '';
+  // built while rendering (from cached tiles), not after it: a redaction is in the bubble in the same frame as on the picture
+  const built = useMemo(() => {
+    const f = fetchRef.current;
+    if (!doc || !plan || !key) return null;
+    const cached = patches.get(key);
+    if (cached || !f) return cached ?? null;
+    const res = buildPatch(f, doc, plan, fi >= 0 && player ? player.frame(fi) : null, fi);
+    if (!res) return null;
+    if ('wait' in res) { void res.wait.then(() => setTick((n) => n + 1)); return null; }
+    const patch: Patch = { key, mask, ...res };
+    if (patches.size > PATCH_MAX) patches.delete(patches.keys().next().value as string);
+    patches.set(key, patch);
+    return patch;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
-  // the last patch stays where its pixels are until the next one is ready: it still shows the right place
-  if (!pv || !key) return null;
+  const last = useRef<Patch | null>(null);
+  if (built) last.current = built;
+  // until the next patch is ready the last one stays where its pixels are, but only one made with the same layers and
+  // redactions: a patch from before a redaction was added or moved is never shown
+  const pv = built ?? (key && last.current?.mask === mask ? last.current : null);
+  if (!pv) return null;
   return <image href={pv.url} x={pv.x} y={pv.y} width={pv.w} height={pv.h} preserveAspectRatio="none" style={{ imageRendering: pixelated ? 'pixelated' : 'auto' }} />;
 });

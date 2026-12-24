@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test:a11y": "node e2e/a11y.mjs",
-    "test:a11y:site": "node e2e/site-a11y.mjs"
+    "test:a11y:site": "node e2e/site-a11y.mjs",
+    "test:web-export": "node e2e/web-export.mjs"
   },
   "dependencies": {
     "@crabnebula/tauri-plugin-drag": "^2.1.0",

@@ -6,6 +6,7 @@ import { buildSidecar, SIDECAR_KINDS } from '../lib/cloud';
 import { DOCUMENT_VERSION, documentVersion, readsDocumentVersion } from '../lib/documentVersion';
 import { decodeAnnotations, encodeAnnotations } from './annotationClipboard';
 import { canvasExtent } from './extent';
+import { AnnotationLayer } from './AnnotationLayer';
 import { annotationBounds, hitTest, hitTopmost, isRotatable, translateAnnotation } from './geometry';
 import { EMPTY_HISTORY, historyPush, historyRedo, historyUndo } from './history';
 import { describeStep } from './historyLog';
@@ -16,7 +17,8 @@ import {
 } from './magnifier';
 import { MagnifierItem } from './MagnifierItem';
 import { measureText } from './measure';
-import { paintStack, shownUnder, type StackEntry } from './paintStack';
+import { bubbleContents, insideBubble, MAX_NESTING, paintStack, shownUnder, type StackEntry } from './paintStack';
+import type { Annotator } from './useAnnotator';
 import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import { applyHandleDrag, selectionFrame, selectionHandles, type HandleDrag } from './selection';
 import { DEFAULT_STYLE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS } from './toolState';
@@ -331,9 +333,21 @@ describe('what the bubble shows', () => {
     expect(ids(stack)).toEqual(['far', 'under', 'm', 'over']);
     expect(ids(shownUnder(stack, 2, m.source, measureText))).toEqual(['under']);
   });
-  it('includes the redactions over its source, so the bubble shows them and not what they hide', () => {
-    const stack = paintStack([redaction('r', 15, 20), m], {});
-    expect(ids(shownUnder(stack, 1, m.source, measureText))).toEqual(['r']);
+  it('leaves the redactions and the image layers to its picture, where they are burned in: never elements of their own', () => {
+    const layer: Annotation = { kind: 'image', id: 'i', bounds: { x: 12, y: 20, width: 10, height: 10 }, src: 'data:,' };
+    const stack = paintStack([layer, redaction('r', 15, 20), box('under', 12, 22), m], { draft: redaction('d', 16, 22), draftAfter: 1 });
+    expect(ids(stack)).toEqual(['i', 'r', 'd', 'under', 'm']);
+    expect(ids(shownUnder(stack, 4, m.source, measureText))).toEqual(['under']);
+  });
+  it('is worked out once for the whole stack, with the same result', () => {
+    const first = mag('first', { center: { x: 20, y: 60 } }), second = mag('second', { source: { x: 5, y: 50, width: 30, height: 20 }, center: { x: 150, y: 60 } });
+    const stack = paintStack([redaction('r', 15, 20), box('far', 150, 80), spot('s', 190, 90), box('under', 12, 22), first, box('low', 10, 55), second, mag('bad', { zoom: NaN })], { dimAt: 's' });
+    const contents = bubbleContents(stack, measureText);
+    stack.forEach((e, i) => {
+      const l = e.t === 'item' && isMagnifier(e.a) ? drawableLens(e.a) : null;
+      expect(contents[i]?.map((j) => stack[j]) ?? null, `entry ${i}`).toEqual(l ? shownUnder(stack, i, l.source, measureText) : null);
+    });
+    expect(contents.map((c) => c?.map((j) => ids([stack[j]])[0]) ?? null)).toEqual([null, null, null, null, null, ['dim', 'under'], null, ['dim', 'first', 'low'], null]);
   });
   it('includes the dim layer of the spotlights only when that layer is under the magnifier', () => {
     const under = paintStack([spot('s', 150, 50), m], { dimAt: 's' });
@@ -362,9 +376,52 @@ describe('what the bubble shows', () => {
   });
 });
 
+describe('bubbles in bubbles', () => {
+  // a redaction, and four magnifiers: the source of each holds the bubble of the one before it
+  const chain: Annotation[] = [
+    { kind: 'redaction', id: 'r', bounds: { x: 10, y: 10, width: 6, height: 6 }, method: 'solid' },
+    mag('m1', { source: { x: 8, y: 8, width: 10, height: 10 }, center: { x: 50, y: 20 } }), // bubble 40..60 x 10..30
+    mag('m2', { source: { x: 38, y: 8, width: 24, height: 24 }, center: { x: 120, y: 40 } }), // bubble 96..144 x 16..64
+    mag('m3', { source: { x: 94, y: 14, width: 52, height: 52 }, center: { x: 250, y: 80 } }), // bubble 198..302 x 28..132
+    mag('m4', { source: { x: 196, y: 26, width: 108, height: 108 }, center: { x: 500, y: 300 } }),
+  ];
+  it('stop at the nesting limit: a bubble that deep has nothing inside', () => {
+    const stack = paintStack(chain, {}), contents = bubbleContents(stack, measureText);
+    expect(contents).toEqual([null, [], [1], [2], [3]]);
+    expect(MAX_NESTING).toBe(3);
+    for (let depth = 0; depth < MAX_NESTING; depth++) expect(insideBubble(contents, 4, depth)).toEqual([3]);
+    expect(insideBubble(contents, 1, 0)).toEqual([]); // nothing under it: a bubble with its picture only
+    expect(insideBubble(contents, 1, MAX_NESTING)).toBeNull(); // past the limit: empty, without even its picture
+    expect(insideBubble(contents, 4, MAX_NESTING + 2)).toBeNull();
+  });
+  it('are drawn by the layer down to the limit; the one past it is an outline without a picture or a copy of what is under it', () => {
+    const doc = { docId: 1, width: 800, height: 600, tileSize: 256, levels: [{ width: 800, height: 600 }] };
+    const annotator = { annotations: chain, draft: null, editor: null, cropDraft: null, marquee: null, annotationsHidden: false, selectedIds: [], snapGuides: [], pixelSelection: null } as unknown as Annotator;
+    const html = renderToStaticMarkup(createElement(AnnotationLayer, {
+      view: { cx: 400, cy: 300, scale: 1 }, vp: { width: 800, height: 600 }, annotator, chrome: false,
+      ctx: { doc, fetchTile: undefined, interacting: false } as never,
+    }));
+    const count = (re: RegExp) => html.match(re)?.length ?? 0;
+    // m1; m2 with m1; m3 with m2 with m1; m4 with m3 with m2 with m1: ten magnifiers drawn
+    expect(count(/class="magnifier"/g)).toBe(10);
+    // only the last of them (m1, three bubbles deep in m4) has no inside: nine have the clipped group that holds the picture
+    expect(count(/<clipPath id="lens-/g)).toBe(9);
+    expect(count(/clip-path="url\(#lens-/g)).toBe(9);
+    // the redaction is drawn once, on the picture: no bubble holds it as an element (it is in the picture they enlarge)
+    expect(count(/class="redaction-solid"/g)).toBe(1);
+  });
+});
+
 describe('on screen', () => {
   const fetchRef = { current: undefined } as MutableRefObject<undefined>;
   const draw = (a: Magnifier) => renderToStaticMarkup(createElement(MagnifierItem, { a, filters: true, doc: null, fetchRef }));
+  it('draws an empty bubble as its outline only: no clipped group, so no picture and nothing under it', () => {
+    const html = renderToStaticMarkup(createElement(MagnifierItem, { a: mag('m'), filters: true, doc: null, fetchRef, empty: true }, createElement('rect', { id: 'under' })));
+    expect(html).toContain('class="magnifier"');
+    expect(html).not.toContain('<clipPath');
+    expect(html).not.toContain('id="under"');
+    expect(html).not.toContain('<image');
+  });
   it('cuts the enlarged picture to the bubble and maps the centre of the source to the centre of the bubble', () => {
     const html = draw(mag('m'));
     expect(html).toContain('<clipPath');

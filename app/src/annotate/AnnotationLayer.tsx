@@ -3,7 +3,7 @@ import type { Annotation, Rect } from '../lib/types';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { AnnotationItem } from './AnnotationItem';
-import type { ImageLayer } from './PixelatePreview';
+import type { ImageLayer, Redaction } from './PixelatePreview';
 import { paintOrder } from './geometry';
 import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay, SnapGuidesOverlay } from './SelectionOverlay';
 import { TextEditor } from './TextEditor';
@@ -12,15 +12,12 @@ import { dimLayer, pageTextFirst } from './spotlight';
 import { MagnifierItem } from './MagnifierItem';
 import { drawableLens, isMagnifier } from './magnifier';
 import { measureText } from './measure';
-import { paintStack, shownUnder, type StackEntry } from './paintStack';
+import { bubbleContents, insideBubble, paintStack, type StackEntry } from './paintStack';
 import type { Annotator } from './useAnnotator';
 import type { AnimationPlayer } from './animationPlayer';
 import { t } from '../i18n';
 import type { LayerPreview } from '../edit/useImageEdits';
 
-/** Bubbles drawn inside a bubble (a magnifier whose source holds the bubble of another, and so on): deeper ones stay empty
- * on screen. The exporter has no such limit: it reads the pixels already drawn. */
-const MAX_NESTING = 3;
 /** The copies of an annotation drawn inside bubbles: the same data under another id, so the ids of its filters and
  * clip paths stay unique in the page. Kept, so a copy is the same object from one render to the next. */
 const copies = new WeakMap<Annotation, Map<string, Annotation>>();
@@ -66,6 +63,11 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const dimArea = useMemo(() => canvas ?? { x: 0, y: 0, width: ctx.doc.width, height: ctx.doc.height }, [canvas, ctx.doc.width, ctx.doc.height]);
   // the image layers are part of the picture: obscured areas hide them too (as the exporter does)
   const layers = useMemo(() => annotations.filter((a): a is ImageLayer => a.kind === 'image'), [annotations]);
+  // every redaction, the one being drawn too: a bubble shows the picture with all of them, wherever they are in the list
+  const redactions = useMemo(() => {
+    const list = annotations.filter((a): a is Redaction => a.kind === 'redaction');
+    return draftRedaction ? [...list, draftRedaction] : list;
+  }, [annotations, draftRedaction]);
   // where the draft goes in paint order: after the last image layer and the last pixelate (pixelate draft) or the last
   // redaction (solid draft)
   const solidDraft = draftRedaction?.method === 'solid';
@@ -77,16 +79,18 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   // everything drawn, from the bottom up; a magnifier draws what is under it a second time, enlarged, in its bubble
   const stack = useMemo(() => paintStack(ordered, { dimAt: dim?.at, draft, draftAfter: lastRedaction, hidden: editor?.id }),
     [ordered, dim?.at, draft, lastRedaction, editor?.id]);
+  // what each bubble shows, worked out once for the stack
+  const contents = useMemo(() => bubbleContents(stack, measureText), [stack]);
   const draw = (e: StackEntry, i: number, depth: number, scope: string): ReactNode => {
     if (e.t === 'dim') return dim && <SpotlightLayer key={`dim${scope}`} layer={dim} area={dimArea} />;
     const a = copyFor(e.a, scope), shown = !e.live && filters;
     if (isMagnifier(a)) {
-      const l = drawableLens(a);
-      if (!l) return null;
-      const under = depth < MAX_NESTING ? shownUnder(stack, i, l.source, measureText) : [];
+      if (!drawableLens(a)) return null;
+      // past the nesting limit a bubble stays empty: no picture in it, and nothing of what is under it
+      const under = insideBubble(contents, i, depth);
       return (
-        <MagnifierItem key={a.id} a={a} filters={shown} doc={ctx.doc} fetchRef={fetchRef} player={player}>
-          {under.map((u) => draw(u, stack.indexOf(u), depth + 1, `${scope}~${i}`))}
+        <MagnifierItem key={a.id} a={a} filters={shown} doc={ctx.doc} fetchRef={fetchRef} player={player} redactions={redactions} layers={layers} empty={!under}>
+          {under?.map((j) => draw(stack[j], j, depth + 1, `${scope}~${i}`))}
         </MagnifierItem>
       );
     }
