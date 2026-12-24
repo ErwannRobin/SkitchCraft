@@ -9,11 +9,12 @@ import { snapshotForExport } from '../lib/shortcuts';
 import { baselineFrom, isDirty, shouldKeepHistory } from '../session/dirty';
 import { buildRecoveryItems, restoredHistory } from '../session/recoveryItems';
 import { IMAGE_COMMANDS, commandDisabledReason } from '../edit/commands';
+import { hsvToRgb } from '../ui/color';
 // the same vectors as the Rust compositor (crates/sc-annotate/tests/backdrop.rs): preview and export share the geometry
 import cases from '../../../crates/sc-annotate/tests/fixtures/backdrop_geometry.json';
 import {
-  BACKDROP_PRESETS, DEFAULT_BACKDROP, DOCUMENT_VERSION, backdropDocumentVersion, backdropGeometry, backdropHasAlpha, backdropLayout, cornerClipPath,
-  documentBackdrop, fillAt, fillCss, normalizeBackdrop, overFill, sameBackdrop, shadowCss, snapPicture,
+  BACKDROP_PRESETS, DEFAULT_BACKDROP, DOCUMENT_VERSION, annotationClipPath, backdropDocumentVersion, backdropGeometry, backdropHasAlpha, backdropLayout, colourOnBackdrop, cornerClipPath,
+  documentBackdrop, fillAt, fillCss, normalizeBackdrop, overFill, sameBackdrop, shadowCss, showsFill, snapPicture,
 } from './backdrop';
 
 const white: Backdrop = { fill: { kind: 'color', color: { r: 255, g: 255, b: 255, a: 255 } }, padding: 10, radius: 5, shadow: 50 };
@@ -110,6 +111,39 @@ describe('cornerClipPath', () => {
   });
 });
 
+describe('a colour picked in the colour picker', () => {
+  it('has whole channels whatever the hue, saturation and brightness, so a document that holds it is read back', () => {
+    // the picker's square and hue slider give fractions (a pointer position, 359.9 degrees): `hsvToRgb` rounds them
+    for (const hsv of [{ h: 359.9, s: 0.333, v: 0.777 }, { h: 12.34, s: 0.5001, v: 0.9999 }, { h: 210, s: 0.75, v: 0.9 }, { h: 0.01, s: 1 / 3, v: 2 / 3 }]) {
+      const color = hsvToRgb(hsv);
+      expect([color.r, color.g, color.b, color.a].every(Number.isInteger)).toBe(true);
+      const written = JSON.parse(JSON.stringify({ fill: { kind: 'gradient', from: color, to: color, angle: 135 }, padding: 8, radius: 2, shadow: 50 })) as unknown;
+      expect(documentBackdrop(written)?.fill).toEqual({ kind: 'gradient', from: color, to: color, angle: 135 });
+    }
+    // a fraction is not a colour: such a document is refused, not opened without its backdrop
+    expect(() => documentBackdrop({ fill: { kind: 'color', color: { r: 12.5, g: 0, b: 0, a: 255 } }, padding: 8, radius: 2, shadow: 50 })).toThrow();
+  });
+});
+
+describe('annotationClipPath', () => {
+  const picture = { x: 0, y: 0, width: 200, height: 100 };
+  it('cuts the annotations at the edge of the picture when the canvas has not grown, as the export does', () => {
+    // a redaction that passes the picture's right edge by 30 px does not grow the canvas: it stops at x = 200
+    expect(annotationClipPath(picture, 0)).toBe('M0,0H200V100H0Z');
+    expect(annotationClipPath(picture, 0, null)).toBe('M0,0H200V100H0Z');
+    // with rounded corners, the rounded box (the same as for a crop)
+    expect(annotationClipPath(picture, 5)).toBe(cornerClipPath(picture, 5));
+  });
+  it('cuts them at the edge of a grown canvas, and in the corners of the picture', () => {
+    const canvas = { x: -20, y: 0, width: 260, height: 100 };
+    // square corners: the canvas alone (never the whole plane)
+    expect(annotationClipPath(picture, 0, canvas)).toBe('M-20,0H240V100H-20Z');
+    const d = annotationClipPath(picture, 5, canvas);
+    expect(d).toBe(cornerClipPath(picture, 5, canvas));
+    expect(d.startsWith('M-20,0H240V100H-20Z')).toBe(true);
+  });
+});
+
 describe('the colour picked on a backdrop', () => {
   const black = { r: 0, g: 0, b: 0, a: 255 }, whiteC = { r: 255, g: 255, b: 255, a: 255 };
   it('finds the fill at a point like the export paints it', () => {
@@ -136,6 +170,49 @@ describe('the colour picked on a backdrop', () => {
     // over a see-through fill only what shows counts; nothing at all gives no colour
     expect(overFill({ r: 0, g: 0, b: 0, a: 0 }, { ...blue, a: 128 })).toEqual(blue);
     expect(overFill({ r: 0, g: 0, b: 0, a: 0 }, { ...blue, a: 0 })).toBeNull();
+  });
+  it('picks the fill on the padding, on a grown margin and in the cut corners, the picture elsewhere', () => {
+    const blue = { r: 20, g: 40, b: 200, a: 255 }, red = { r: 200, g: 0, b: 0, a: 255 };
+    // a 200 x 100 picture, padding 10, corner radius 20; the canvas grown 30 px to the right by an annotation
+    const look = { fill: { kind: 'color', color: blue }, padding: 10, radius: 20, shadow: 0 } as const;
+    const plain = backdropLayout(look, { x: 0, y: 0, width: 200, height: 100 });
+    const grown = backdropLayout(look, { x: 0, y: 0, width: 200, height: 100 }, { x: 0, y: 0, width: 230, height: 100 });
+    // the padding
+    expect(showsFill(plain, -5, 50)).toBe(true);
+    expect(showsFill(plain, 100, 105)).toBe(true);
+    // outside the frame: nothing of the backdrop
+    expect(showsFill(plain, -11, 50)).toBe(false);
+    expect(showsFill(plain, 210, 50)).toBe(false);
+    // the margin of the grown canvas, and the padding around it
+    expect(showsFill(plain, 215, 50)).toBe(false);
+    expect(showsFill(grown, 215, 50)).toBe(true);
+    expect(showsFill(grown, 235, 50)).toBe(true);
+    // the picture, up to its edges
+    expect(showsFill(plain, 100, 50)).toBe(false);
+    expect(showsFill(plain, 100, 0.5)).toBe(false);
+    expect(showsFill(plain, 0.5, 50)).toBe(false);
+    // the four cut corners (inside the picture's box, outside its rounded one), not the rounded part next to them
+    for (const [x, y] of [[1, 1], [199, 1], [199, 99], [1, 99]]) expect(showsFill(plain, x, y)).toBe(true);
+    for (const [x, y] of [[7, 7], [193, 7], [193, 93], [7, 93]]) expect(showsFill(plain, x, y)).toBe(false);
+    // square corners cut nothing
+    expect(showsFill(backdropLayout({ ...look, radius: 0 }, { x: 0, y: 0, width: 200, height: 100 }), 1, 1)).toBe(false);
+    // a crop is the picture: what lies around it inside the frame is the fill, whatever the picture has there
+    const cropped = backdropLayout(look, { x: 50, y: 20, width: 100, height: 60 });
+    expect(showsFill(cropped, 46, 50)).toBe(true);
+    expect(showsFill(cropped, 100, 50)).toBe(false);
+
+    // the colour: the fill where it shows (the hidden pixel of a cut corner does not count), the pixel elsewhere
+    expect(colourOnBackdrop(plain, look.fill, -5, 50, null)).toEqual(blue);
+    expect(colourOnBackdrop(plain, look.fill, 1, 1, red)).toEqual(blue);
+    expect(colourOnBackdrop(plain, look.fill, 100, 50, red)).toEqual(red);
+    expect(colourOnBackdrop(plain, look.fill, 100, 50, { r: 128, g: 0, b: 0, a: 128 })).toEqual({ r: 138, g: 20, b: 100, a: 255 });
+    expect(colourOnBackdrop(plain, look.fill, -11, 50, null)).toBeNull();
+    // a gradient: the fill at that place of the frame (220 x 120), opaque even when the fill is see-through
+    const fade = { kind: 'gradient', from: { r: 0, g: 0, b: 0, a: 255 }, to: { r: 255, g: 255, b: 255, a: 255 }, angle: 90 } as const;
+    expect(colourOnBackdrop(plain, fade, -10, 50, null)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+    expect(colourOnBackdrop(plain, fade, 209.999, 50, null)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+    expect(colourOnBackdrop(plain, { kind: 'color', color: { ...blue, a: 128 } }, -5, 50, null)).toEqual(blue);
+    expect(colourOnBackdrop(plain, { kind: 'color', color: { ...blue, a: 0 } }, -5, 50, null)).toBeNull();
   });
 });
 
