@@ -105,17 +105,22 @@ describe('a stamp with an icon', () => {
     expect(waiting).toContain('<circle');
     expect(waiting).not.toContain('<polyline');
     expect(waiting).not.toContain('<path');
+    // the disc says what it shows, for the web export, which copies the layer: nothing on a stamp without an icon
+    expect(plain).not.toContain('data-stamp-icon');
+    expect(waiting).toContain('data-stamp-icon="wait"');
     const set = await loadStampIcons();
     await stampIconsSettled();
     expect(stampIconsState()).toBe('ready');
     const rocket = draw(stamp({ icon: 'rocket' }));
+    expect(rocket).toContain('data-stamp-icon="loaded"');
     expect(rocket).not.toContain('<polyline');
     expect(rocket).toContain(`<g transform="${stampIconTransform({ x: 100, y: 100 }, 50)}" fill="#fff"><path d="${set!.byId.get('rocket')!.parts[0]}"`);
     // every part of an icon made of several
     expect(draw(stamp({ icon: 'chat_off' })).match(/<path /g)).toHaveLength(set!.byId.get('chat_off')!.parts.length);
     expect(set!.byId.get('chat_off')!.parts.length).toBeGreaterThan(1);
     // an icon this build does not have, or a field that is not a name: the built-in symbol
-    expect(draw(stamp({ icon: 'no_such_icon' }))).toBe(plain);
+    // (drawn like a stamp without an icon, apart from the mark: the icons are loaded, this is what the stamp shows for good)
+    expect(draw(stamp({ icon: 'no_such_icon' })).replace(' data-stamp-icon="loaded"', '')).toBe(plain);
     expect(draw({ ...stamp(), icon: 7 } as unknown as Stamp)).toBe(plain);
   });
   it('maps the 24 px grid to a square of 1.2 radius centred on the disc', () => {

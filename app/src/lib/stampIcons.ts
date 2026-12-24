@@ -61,7 +61,8 @@ export function stampIconsSettled(): Promise<void> { return pending ? pending.th
 /** The icon set once loaded; `want` starts the load. Re-renders when the load ends. */
 export function useStampIcons(want: boolean): { state: State; icons: StampIconSet | null } {
   const s = useSyncExternalStore(subscribe, stampIconsState, stampIconsState);
-  // a failed load is not retried here (the stamp shows its symbol); the picker retries when it opens
+  // a failed load is not retried here (the stamp shows its symbol); the picker retries when it opens, the web export
+  // before it copies the stamps (lib/web/canvas.ts)
   useEffect(() => { if (want && s === 'idle') void loadStampIcons(); }, [want, s]);
   return { state: s, icons };
 }

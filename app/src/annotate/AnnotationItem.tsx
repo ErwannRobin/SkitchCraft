@@ -152,7 +152,8 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
             </>
           )}
           {halo && <circle cx={c.x} cy={c.y} r={r} fill="none" stroke={halo} strokeWidth={2 * o} />}
-          <circle cx={c.x} cy={c.y} r={r} fill={opaque(a.color)} />
+          {/* data-stamp-icon: what a stamp with an icon shows, for the web export, which copies this layer (lib/web/canvas.ts) */}
+          <circle cx={c.x} cy={c.y} r={r} fill={opaque(a.color)} data-stamp-icon={iconOf(a) === null ? undefined : stampIcons.icons ? 'loaded' : drawing === 'wait' ? 'wait' : 'failed'} />
           {Array.isArray(drawing) && <g transform={stampIconTransform(c, r)} fill={WHITE}>{drawing.map((d, i) => <path key={i} d={d} />)}</g>}
           {sym?.type === 'polyline' && <polyline points={pts(sym.points)} fill="none" stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" strokeLinejoin="round" />}
           {sym?.type === 'lines' && sym.segments.map((s, i) => <line key={i} x1={s[0].x} y1={s[0].y} x2={s[1].x} y2={s[1].y} stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" />)}

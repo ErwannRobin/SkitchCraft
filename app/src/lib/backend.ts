@@ -886,11 +886,12 @@ function pictureLayer(picture: Picture): ImageLayerData {
  *  the click or key that asked for it still counts (Safari requires it). */
 async function copyInBrowser(picture: Picture, crop: Rect | null, pad: Padding | null, annotations: boolean): Promise<CopyReport> {
   const started = performance.now();
-  const flat = flatten(picture, crop, pad, annotations);
+  const warnings: string[] = [];
+  const flat = flatten(picture, crop, pad, annotations, warnings);
   const png = flat.then((c) => toBlob(c));
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
   const c = await flat;
-  return { width: c.width, height: c.height, renderMs: Math.round(performance.now() - started), redactionsVerified: true, warnings: [] };
+  return { width: c.width, height: c.height, renderMs: Math.round(performance.now() - started), redactionsVerified: true, warnings };
 }
 const canWriteClipboard = () => typeof ClipboardItem !== 'undefined' && 'write' in (navigator.clipboard ?? {});
 /** Whether the page runs as the online demo (`?showcase=`): the browser stands in for the computer (files, screen,
@@ -1143,12 +1144,14 @@ class MockBackend implements Backend {
   }
   /** The picture with its annotations (or without, when there are none), and its OpenRaster layers. */
   private async rendered(picture: Picture, a: Annotation[], crop: Rect | null, pad: Padding | null) {
-    const flat = await flatten(picture, crop, pad, a.length > 0);
+    // what the annotation layer could not draw as on a complete page (stamp icons that do not load)
+    const warnings: string[] = [];
+    const flat = await flatten(picture, crop, pad, a.length > 0, warnings);
     const m = pad ?? { left: 0, top: 0 };
     const ox = crop ? -crop.x : m.left, oy = crop ? -crop.y : m.top;
     const background = await flatten(picture, crop, pad, false);
     const annotations = a.length ? await annotationsOnly(flat.width, flat.height, ox, oy) : null;
-    return { flat, layers: { background, annotations } };
+    return { flat, layers: { background, annotations }, warnings };
   }
   async exportFlattened(docId: number, a: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null): Promise<ExportReport> {
     const picture = this.docs.get(docId)?.picture;
@@ -1156,9 +1159,10 @@ class MockBackend implements Backend {
       const started = performance.now();
       const ext = outPath.split('.').pop()?.toLowerCase() ?? 'png';
       const opts: ExportOptions = options ?? { format: ext === 'jpg' || ext === 'jpeg' ? 'jpeg' : ext === 'tif' ? 'tiff' : (['png', 'webp', 'tiff', 'bmp', 'ora'].includes(ext) ? ext : 'png') as ExportOptions['format'], quality: 90 };
-      const { flat, layers } = await this.rendered(picture, a, crop ?? null, pad ?? null);
+      const { flat, layers, warnings: drawn } = await this.rendered(picture, a, crop ?? null, pad ?? null);
       const rendered = performance.now();
-      const { blob, warnings } = await encode(flat, opts, layers);
+      const { blob, warnings: written } = await encode(flat, opts, layers);
+      const warnings = [...drawn, ...written];
       const encoded = performance.now();
       await writeFile(outPath, blob);
       await this.replaced(outPath, blob);
