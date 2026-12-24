@@ -38,7 +38,9 @@ Counted by the build script at the commit above (173 files):
 - 23 right-to-left variants (`…_rtl`): the left-to-right drawing is bundled;
 - 4 multi-colour icons (the pride flags): a stamp's icon has one colour.
 
-Icons with no 24 px Filled drawing upstream (386 folders: other sizes only) are not part of this set. Two icons whose
+Icons with no 24 px Filled drawing upstream are not part of this set: 485 of upstream's 3041 icon folders at that
+commit (other sizes or styles only), counted on upstream's file list. The sparse checkout of the build script shows
+only 386 of them, because the other 99 have no `metadata.json` either and are then not fetched at all. Two icons whose
 view box is not 24 × 24 upstream (`document_table_search`, `mail_rewind`) are fitted into the grid as an SVG viewer
 would. The script refuses, and counts, anything else the format cannot hold exactly (even-odd fills, opacity,
 transforms, other elements or path commands): none at this commit.

@@ -201,6 +201,8 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
 - The icon's 24 × 24 grid is mapped to the square of side 1.2·r centred on position (`STAMP_ICON_BOX` in `app/src/annotate/geometry.ts`, `BOX` in `crates/sc-annotate/src/icons.rs`), and rotates with the stamp.
 - Each part of the icon's path data (parts are separated by `|`) is filled on its own in white with the non-zero rule. The path data only uses absolute `M L H V C Z`.
 - The interface loads the file on demand and draws nothing in the disc while it loads; the Rust renderer embeds the paths and reports `<id>: unknown icon <name>, built-in symbol drawn` when it falls back.
+- An `icon` that is not a string (a file edited by hand) is no icon on both sides: the interface ignores it (`iconOf`), and the Rust model reads it as absent instead of refusing the annotation list.
+- The web build exports by copying the page's annotation layer, so it first loads the icons and waits for the page to draw them (`stampIconsDrawn` in `app/src/lib/web/canvas.ts`); when they cannot be loaded, the export report carries a warning.
 
 **Stamp label.** When `label` is non-null, it is drawn before the circle.
 
