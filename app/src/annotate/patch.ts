@@ -5,8 +5,10 @@
 import type { Rect } from '../lib/types';
 
 /** Straight RGBA pixels of a part of the picture: pixel (0, 0) is the pixel (lx0, ly0) of a copy of the picture `s`
- * times its size (1: the picture itself; less: a coarser level of it). */
-export interface Pixels { px: Uint8ClampedArray; rw: number; rh: number; lx0: number; ly0: number; s: number }
+ * times its size (1: the picture itself; less: a coarser copy of it). `sy`: the same down the picture, where it is not
+ * `s` (a reduced frame of an animation rounds its width and its height apart). The scale has to be the one the copy
+ * was made with: pixel i of it is made of the picture px i / s to (i + 1) / s. */
+export interface Pixels { px: Uint8ClampedArray; rw: number; rh: number; lx0: number; ly0: number; s: number; sy?: number }
 /** What a pixelate or "remove" redaction shows: `data` (dw x dh, straight RGBA) stretched over the box x, y, w, h
  * (document px). */
 export interface Fill { data: Uint8ClampedArray; dw: number; dh: number; x: number; y: number; w: number; h: number }
@@ -25,28 +27,49 @@ export function hiddenArea(b: Rect): { x0: number; y0: number; x1: number; y1: n
 
 /**
  * Burns `burns` into `p`, in the exporter's order: pixelate and "remove" first (in list order), then the solid blocks,
- * which always win. Every pixel of `p` that holds a part of a hidden area is replaced; in a coarser copy that is also
- * the pixels the edge of the area runs through, since they mix a hidden pixel with its neighbour.
+ * which always win. Every pixel of `p` that holds a part of a hidden area is replaced. In a coarser copy that is every
+ * pixel that can hold one (`reach`): rather one too many than one too few.
  */
 export function burnRedactions(p: Pixels, burns: readonly Burn[]): void {
   for (const solid of [false, true]) for (const b of burns) if ((b.method === 'solid') === solid) burn(p, b);
 }
 
+/**
+ * The picture px (the last excluded) that the pixel `i` of a coarser copy can hold, along one axis: its own, and those
+ * of the pixel before and after it, since what made the copy reads past a pixel's own box (the triangle filter of a
+ * reduced frame by half a pixel, a browser's smoothing of an image layer by up to one).
+ */
+const reach = (i: number, s: number): [number, number] => [(i - 1) / s, (i + 2) / s];
+/** The pixels of a coarser copy (the last excluded) that can hold a part of the picture px a0..a1: those `reach` gives. */
+const reached = (a0: number, a1: number, s: number): [number, number] => [Math.floor(a0 * s) - 1, Math.ceil(a1 * s) + 1];
+/** Of the picture px that touch lo..hi, the centre of the one whose centre is nearest to `c`. */
+const nearest = (c: number, lo: number, hi: number) => Math.min(Math.max(Math.round(c - 0.5), Math.floor(lo)), Math.ceil(hi) - 1) + 0.5;
+
 function burn(p: Pixels, b: Burn): void {
   const a = hiddenArea(b.bounds);
   if (!a) return;
-  const { s, px, rw } = p, f = b.method === 'solid' ? null : b.fill ?? null;
-  const x0 = Math.max(0, Math.floor(a.x0 * s) - p.lx0), x1 = Math.min(rw, Math.ceil(a.x1 * s) - p.lx0);
-  const y0 = Math.max(0, Math.floor(a.y0 * s) - p.ly0), y1 = Math.min(p.rh, Math.ceil(a.y1 * s) - p.ly0);
-  // round: the pixels whose centre is in the ellipse (as the exporter); a pixel of a coarser copy the ellipse only
-  // touches holds hidden pixels too, so there the ellipse is taken one such pixel larger
-  const round = !!b.round && b.method !== 'solid', grow = s < 1 ? 1 / s : 0;
+  const { s: sx, px, rw } = p, sy = p.sy ?? sx, f = b.method === 'solid' ? null : b.fill ?? null, coarse = sx < 1 || sy < 1;
+  const [cx0, cx1] = coarse ? reached(a.x0, a.x1, sx) : [a.x0, a.x1], [cy0, cy1] = coarse ? reached(a.y0, a.y1, sy) : [a.y0, a.y1];
+  const x0 = Math.max(0, cx0 - p.lx0), x1 = Math.min(rw, cx1 - p.lx0);
+  const y0 = Math.max(0, cy0 - p.ly0), y1 = Math.min(p.rh, cy1 - p.ly0);
+  // round: the pixels whose centre is in the ellipse (as the exporter). A pixel of a coarser copy can hold many: it is
+  // replaced when one of them is hidden, that is when the one whose centre is nearest to the ellipse's is
+  const round = !!b.round && b.method !== 'solid';
   const cx = b.bounds.x + b.bounds.width / 2, cy = b.bounds.y + b.bounds.height / 2;
-  const rx = Math.abs(b.bounds.width) / 2 + grow, ry = Math.abs(b.bounds.height) / 2 + grow;
+  const rx = Math.abs(b.bounds.width) / 2, ry = Math.abs(b.bounds.height) / 2;
+  const off = (x: number, y: number) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    const dx = (p.lx0 + x + 0.5) / s, dy = (p.ly0 + y + 0.5) / s, o = (y * rw + x) * 4;
-    if (round && ((dx - cx) / rx) ** 2 + ((dy - cy) / ry) ** 2 > 1) continue;
+    const o = (y * rw + x) * 4;
+    let dx = (p.lx0 + x + 0.5) / sx, dy = (p.ly0 + y + 0.5) / sy;
+    if (round && !coarse && off(dx, dy) > 1) continue;
+    if (round && coarse) {
+      const [hx0, hx1] = reach(p.lx0 + x, sx), [hy0, hy1] = reach(p.ly0 + y, sy);
+      if (off(nearest(cx, hx0, hx1), nearest(cy, hy0, hy1)) > 1) continue;
+    }
     if (b.method === 'solid') { px[o] = px[o + 1] = px[o + 2] = 0; px[o + 3] = 255; continue; }
+    // what the area shows there; a pixel of a coarser copy that only reaches into the area shows what its edge does
+    if (coarse && !round) { dx = Math.min(Math.max(dx, a.x0 + 0.5), a.x1 - 0.5); dy = Math.min(Math.max(dy, a.y0 + 0.5), a.y1 - 0.5); }
+    if (coarse && round) { const q = off(dx, dy); if (q > 1) { const t = 1 / Math.sqrt(q); dx = cx + (dx - cx) * t; dy = cy + (dy - cy) * t; } }
     let at = f ? sample(f, dx, dy) : -1;
     // the rim of a round fill: its own pixels end where their centre leaves the ellipse, so the one just inside is taken
     if (f && round) {
@@ -73,12 +96,12 @@ function sample(f: Fill, x: number, y: number): number {
  * layer that reaches over its edge). The same pixels when `p` covers `r` already.
  */
 export function spread(p: Pixels, r: Rect): Pixels {
-  const none = p.rw < 1 || p.rh < 1;
-  const bx0 = Math.floor(r.x * p.s), by0 = Math.floor(r.y * p.s), bx1 = Math.ceil((r.x + r.width) * p.s), by1 = Math.ceil((r.y + r.height) * p.s);
+  const none = p.rw < 1 || p.rh < 1, sy = p.sy ?? p.s;
+  const bx0 = Math.floor(r.x * p.s), by0 = Math.floor(r.y * sy), bx1 = Math.ceil((r.x + r.width) * p.s), by1 = Math.ceil((r.y + r.height) * sy);
   const lx0 = none ? bx0 : Math.min(p.lx0, bx0), ly0 = none ? by0 : Math.min(p.ly0, by0);
   const rw = (none ? bx1 : Math.max(p.lx0 + p.rw, bx1)) - lx0, rh = (none ? by1 : Math.max(p.ly0 + p.rh, by1)) - ly0;
   if (!none && rw === p.rw && rh === p.rh) return p;
   const px = new Uint8ClampedArray(Math.max(0, rw) * Math.max(0, rh) * 4);
   if (!none) for (let y = 0; y < p.rh; y++) px.set(p.px.subarray(y * p.rw * 4, (y + 1) * p.rw * 4), ((p.ly0 - ly0 + y) * rw + (p.lx0 - lx0)) * 4);
-  return { px, rw: Math.max(0, rw), rh: Math.max(0, rh), lx0, ly0, s: p.s };
+  return { px, rw: Math.max(0, rw), rh: Math.max(0, rh), lx0, ly0, s: p.s, sy };
 }

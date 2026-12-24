@@ -38,14 +38,23 @@ function tile(fetch: Fetch, docId: number, level: number, col: number, row: numb
   return p;
 }
 
-interface Job { doc: ImageSummary; region: Rect; mode: RedactMode; block: number; layers: ImageLayer[]; round: boolean; /** Most tiles read (default 12). */ maxTiles?: number }
-type Gathered = { ready: true; s: number; lvW: number; lvH: number; lx0: number; ly0: number; rw: number; rh: number; px: Uint8ClampedArray };
+interface Job {
+  doc: ImageSummary; region: Rect; mode: RedactMode; block: number; layers: ImageLayer[]; round: boolean;
+  /** Most tiles read (default 12). */
+  maxTiles?: number;
+  /** For a bubble's patch: the scale the copy was really made with, on each axis (a level halves to ceil(w / 2) each
+   * time, so its pixels are a power of two wide whatever its width; a reduced frame rounds its width and its height
+   * apart). The burn of the redactions needs to know which picture px a pixel of the copy is made of. */
+  exact?: boolean;
+}
+/** `s`, `sy`: the copy's scale across and down the picture (the same, but for an `exact` job). */
+type Gathered = { ready: true; s: number; sy: number; lvW: number; lvH: number; lx0: number; ly0: number; rw: number; rh: number; px: Uint8ClampedArray };
 /** Level pixels of `region` grown by `pad`, or the tile requests still missing. */
-function gather(fetch: Fetch, { doc, region, mode, block, maxTiles }: Job): Gathered | { ready: false; wait: Promise<unknown> } {
+function gather(fetch: Fetch, { doc, region, mode, block, maxTiles, exact }: Job): Gathered | { ready: false; wait: Promise<unknown> } {
   // "remove" is smooth: a level about 128 px across the area is plenty
   const want = mode === 'erase' ? Math.max(1, Math.max(region.width, region.height) / 128) : block;
   const L = pickLevel(doc.levels, doc.width, doc.tileSize, region, want, maxTiles);
-  const lv = doc.levels[L], T = doc.tileSize, s = lv.width / doc.width, pad = mode === 'erase' ? 1 : 0;
+  const lv = doc.levels[L], T = doc.tileSize, s = exact ? 1 / 2 ** L : lv.width / doc.width, pad = mode === 'erase' ? 1 : 0;
   const lx0 = Math.max(0, Math.floor(region.x * s) - pad), ly0 = Math.max(0, Math.floor(region.y * s) - pad);
   const lx1 = Math.min(lv.width, Math.max(lx0 + 1, Math.ceil((region.x + region.width) * s) + pad));
   const ly1 = Math.min(lv.height, Math.max(ly0 + 1, Math.ceil((region.y + region.height) * s) + pad));
@@ -67,19 +76,19 @@ function gather(fetch: Fetch, { doc, region, mode, block, maxTiles }: Job): Gath
     }
   }
   if (missing.length) return { ready: false, wait: Promise.all(missing) };
-  return { ready: true, s, lvW: lv.width, lvH: lv.height, lx0, ly0, rw, rh, px };
+  return { ready: true, s, sy: s, lvW: lv.width, lvH: lv.height, lx0, ly0, rw, rh, px };
 }
 
 /** The same pixels taken from one frame of an animation (the frame on screen), at the frame's own scale. */
-function gatherFrame(f: FrameData, { doc, region, mode }: Job): Gathered {
-  const s = f.w / doc.width, pad = mode === 'erase' ? 1 : 0;
-  const lx0 = Math.max(0, Math.floor(region.x * s) - pad), ly0 = Math.max(0, Math.floor(region.y * s) - pad);
+function gatherFrame(f: FrameData, { doc, region, mode, exact }: Job): Gathered {
+  const s = f.w / doc.width, sy = exact ? f.h / doc.height : s, pad = mode === 'erase' ? 1 : 0;
+  const lx0 = Math.max(0, Math.floor(region.x * s) - pad), ly0 = Math.max(0, Math.floor(region.y * sy) - pad);
   const lx1 = Math.min(f.w, Math.max(lx0 + 1, Math.ceil((region.x + region.width) * s) + pad));
-  const ly1 = Math.min(f.h, Math.max(ly0 + 1, Math.ceil((region.y + region.height) * s) + pad));
+  const ly1 = Math.min(f.h, Math.max(ly0 + 1, Math.ceil((region.y + region.height) * sy) + pad));
   const rw = Math.max(0, lx1 - lx0), rh = Math.max(0, ly1 - ly0);
   const px = new Uint8ClampedArray(rw * rh * 4);
   for (let y = 0; y < rh; y++) px.set(f.data.subarray(((ly0 + y) * f.w + lx0) * 4, ((ly0 + y) * f.w + lx0 + rw) * 4), y * rw * 4);
-  return { ready: true, s, lvW: f.w, lvH: f.h, lx0, ly0, rw, rh, px };
+  return { ready: true, s, sy, lvW: f.w, lvH: f.h, lx0, ly0, rw, rh, px };
 }
 
 // ---- image layers (pasted or lifted pictures): decoded once, drawn over the picture's pixels before they are obscured
@@ -115,7 +124,7 @@ function withLayers(g: Gathered, layers: ImageLayer[]): Gathered | { ready: fals
   c.putImageData(new ImageData(new Uint8ClampedArray(g.px), g.rw, g.rh), 0, 0);
   layers.forEach((l, i) => {
     const b = l.bounds, p = pivotOf(l)!;
-    c.setTransform(g.s, 0, 0, g.s, -g.lx0, -g.ly0);
+    c.setTransform(g.s, 0, 0, g.sy, -g.lx0, -g.ly0);
     if (l.rotation) { c.translate(p.x, p.y); c.rotate((l.rotation * Math.PI) / 180); c.translate(-p.x, -p.y); }
     c.globalAlpha = l.opacity != null && l.opacity < 1 ? l.opacity : 1;
     c.drawImage(imgs[i] as HTMLImageElement, b.x, b.y, b.width, b.height);
@@ -284,8 +293,8 @@ function patchPlan(doc: ImageSummary, grown: Rect, redactions: readonly Redactio
  */
 function buildPatch(fetch: Fetch, doc: ImageSummary, plan: ReturnType<typeof patchPlan>, frame: FrameData | null, fi: number): Omit<Patch, 'key' | 'mask'> | { wait: Promise<unknown> } | null {
   const inside = snapRect(plan.r, doc.width, doc.height);
-  const job: Job = { doc, region: inside, mode: 'pixelate', block: 1, layers: plan.layers, round: false, maxTiles: PATCH_TILES };
-  let raw: Gathered = { ready: true, s: 1, lvW: doc.width, lvH: doc.height, lx0: 0, ly0: 0, rw: 0, rh: 0, px: new Uint8ClampedArray(0) };
+  const job: Job = { doc, region: inside, mode: 'pixelate', block: 1, layers: plan.layers, round: false, maxTiles: PATCH_TILES, exact: true };
+  let raw: Gathered = { ready: true, s: 1, sy: 1, lvW: doc.width, lvH: doc.height, lx0: 0, ly0: 0, rw: 0, rh: 0, px: new Uint8ClampedArray(0) };
   if (inside.width >= 1 && inside.height >= 1) {
     const got = frame ? gatherFrame(frame, job) : gather(fetch, job);
     if (!got.ready) return { wait: got.wait };
@@ -305,7 +314,7 @@ function buildPatch(fetch: Fetch, doc: ImageSummary, plan: ReturnType<typeof pat
   if (waits.length) return { wait: Promise.all(waits) };
   burnRedactions(g, burns);
   const url = toUrl(g.px, g.rw, g.rh);
-  return url ? { url, x: g.lx0 / g.s, y: g.ly0 / g.s, w: g.rw / g.s, h: g.rh / g.s } : null;
+  return url ? { url, x: g.lx0 / g.s, y: g.ly0 / g.sy, w: g.rw / g.s, h: g.rh / g.sy } : null;
 }
 
 /**

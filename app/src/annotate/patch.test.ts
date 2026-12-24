@@ -97,10 +97,25 @@ describe('the picture a bubble enlarges, with the redactions burned in', () => {
     }
     expect(at(half, 11, 4)).toEqual([228, 100, 228, 255]); // (22..23, 8..9): half hidden, a blend of the secret colour
     burnRedactions(half, [{ bounds: solid, method: 'solid' }]);
+    // those that hold a hidden pixel, and the one beside them (what made the copy may have read into it): no further
     for (let y = 0; y < half.rh; y++) for (let x = 0; x < half.rw; x++) {
       const touches = 2 * x < 23 && 2 * x + 2 > 10 && 2 * y < 18 && 2 * y + 2 > 8;
-      expect(at(half, x, y), `(${x}, ${y})`).toEqual(touches ? BLACK : [200, 200, 200, 255]);
+      const beside = 2 * (x - 1) < 23 && 2 * (x + 2) > 10 && 2 * (y - 1) < 18 && 2 * (y + 2) > 8;
+      if (touches) expect(at(half, x, y), `(${x}, ${y})`).toEqual(BLACK);
+      else if (!beside) expect(at(half, x, y), `(${x}, ${y})`).toEqual([200, 200, 200, 255]);
     }
+    expect(at(half, 4, 4)).toEqual(BLACK); // (8..9, 8..9): beside the area, covered too
+  });
+
+  it('shows, in a coarser copy, what a pixelated area shows up to its edge: no hole beside it', () => {
+    const bounds: Rect = { x: 16, y: 16, width: 16, height: 16 };
+    const quarter: Pixels = { px: new Uint8ClampedArray(16 * 12 * 4).fill(9), rw: 16, rh: 12, lx0: 0, ly0: 0, s: 0.25 };
+    const fill: Fill = { data: new Uint8ClampedArray([10, 20, 30, 255]), dw: 1, dh: 1, x: 16, y: 16, w: 16, h: 16 };
+    burnRedactions(quarter, [{ bounds, method: 'pixelate', fill }]);
+    // the area is the pixels 4..7 of the copy; 3 and 8 are beside it
+    for (let y = 3; y <= 8; y++) for (let x = 3; x <= 8; x++) expect(at(quarter, x, y), `(${x}, ${y})`).toEqual([10, 20, 30, 255]);
+    expect(at(quarter, 2, 5)).toEqual([9, 9, 9, 9]);
+    expect(at(quarter, 9, 5)).toEqual([9, 9, 9, 9]);
   });
 
   it('replaces, for a round area, the pixels whose centre is in the ellipse, like the exporter', () => {
