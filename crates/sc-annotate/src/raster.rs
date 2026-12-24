@@ -5,8 +5,10 @@
 use crate::AnnotateError;
 use crate::arrow::{arrow_centreline, arrow_outline};
 use crate::emoji;
+use crate::magnifier::{Lens, magnifier_detail_width, magnifier_lens};
 use crate::model::{
-    Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, SpotlightShape, StampSymbol,
+    Annotation, Color, MagnifierShape, Point, Rect, RedactionMethod, RedactionShape,
+    SpotlightShape, StampSymbol,
 };
 use crate::text::{self, FontSet};
 use tiny_skia as sk;
@@ -489,6 +491,8 @@ fn poly(points: &[(f32, f32)], close: bool) -> Option<sk::Path> {
 /// drawn before it, once, with a hole for every spotlight. With
 /// an empty [`FontSet`], text and marker numbers are skipped with a warning. Invalid
 /// geometry (NaN, negative sizes, ...) is skipped with a warning, never a panic.
+/// A magnifier shows the canvas as it is when its turn comes in pass 2: the picture after the redactions and the
+/// annotations before it in the array, so its bubble never shows what a redaction hides.
 /// Note: converting through premultiplied alpha may change RGB of pixels whose
 /// alpha is below 255.
 pub fn render(
@@ -497,6 +501,32 @@ pub fn render(
     pixels: &mut [u8],
     annotations: &[Annotation],
     fonts: &FontSet,
+) -> Result<RenderReport, AnnotateError> {
+    render_impl(width, height, pixels, annotations, fonts, None)
+}
+
+/// [`render`] on a layer that lies over the picture `below` (RGBA8, straight alpha, same size): `pixels` gets the
+/// annotations only, and `below` is never changed. A magnifier shows `below` with the layer so far over it, so
+/// `pixels` laid over `below` gives what [`render`] draws on `below` itself. Redactions apply to the layer alone:
+/// burn them into `below` first.
+pub fn render_over(
+    width: u32,
+    height: u32,
+    below: &[u8],
+    pixels: &mut [u8],
+    annotations: &[Annotation],
+    fonts: &FontSet,
+) -> Result<RenderReport, AnnotateError> {
+    render_impl(width, height, pixels, annotations, fonts, Some(below))
+}
+
+fn render_impl(
+    width: u32,
+    height: u32,
+    pixels: &mut [u8],
+    annotations: &[Annotation],
+    fonts: &FontSet,
+    below: Option<&[u8]>,
 ) -> Result<RenderReport, AnnotateError> {
     if annotations.len() > MAX_ANNOTATIONS {
         return Err(AnnotateError::TooManyAnnotations {
@@ -507,13 +537,15 @@ pub fn render(
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|n| n.checked_mul(4));
-    if expected != Some(pixels.len()) {
-        return Err(AnnotateError::BadBuffer {
-            width,
-            height,
-            expected: expected.unwrap_or(usize::MAX),
-            actual: pixels.len(),
-        });
+    for len in [Some(pixels.len()), below.map(<[u8]>::len)] {
+        if len.is_some_and(|len| expected != Some(len)) {
+            return Err(AnnotateError::BadBuffer {
+                width,
+                height,
+                expected: expected.unwrap_or(usize::MAX),
+                actual: len.unwrap_or(0),
+            });
+        }
     }
     let mut report = RenderReport {
         drawn: 0,
@@ -583,6 +615,12 @@ pub fn render(
                 }
             };
             record(&mut report, id, outcome);
+            continue;
+        }
+        if let Annotation::Magnifier { id, .. } = a {
+            let outcome = draw_magnifier(&mut cv, a, below);
+            record(&mut report, id, outcome);
+            report_skips(&mut cv, id, &mut report);
             continue;
         }
         draw_one(&mut cv, a, fonts, &mut report, &mut warned_font);
@@ -670,6 +708,210 @@ fn dim_layer(cv: &mut Canvas, annotations: &[Annotation], dim: f64) -> Draw {
     Draw::Done
 }
 
+/// The pixels a magnifier enlarges, copied before anything of it is drawn (its bubble may lie over its source):
+/// the canvas over the area of the source, one pixel wider on each side for the interpolation, cut to the picture.
+/// Premultiplied alpha. Only that area is copied, whatever the size of the picture.
+struct Patch {
+    x0: usize,
+    y0: usize,
+    w: usize,
+    h: usize,
+    px: Vec<[f32; 4]>,
+}
+
+impl Patch {
+    /// `None` when the source lies wholly outside the picture.
+    fn copy(cv: &Canvas, below: Option<&[u8]>, source: &Rect) -> Option<Patch> {
+        let edge = |v: f64, max: u32| v.clamp(0.0, f64::from(max)) as usize;
+        let x0 = edge(source.x.floor() - 1.0, cv.w);
+        let y0 = edge(source.y.floor() - 1.0, cv.h);
+        let x1 = edge((source.x + source.width).ceil() + 1.0, cv.w);
+        let y1 = edge((source.y + source.height).ceil() + 1.0, cv.h);
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let (w, h, stride) = (x1 - x0, y1 - y0, cv.w as usize);
+        let top = cv.pm.pixels();
+        let mut px = Vec::with_capacity(w * h);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let t = top[y * stride + x];
+                let mut p = [t.red(), t.green(), t.blue(), t.alpha()].map(f32::from);
+                // on a layer: the picture below shows wherever the layer does not cover it
+                if let Some(b) = below.and_then(|b| b.get((y * stride + x) * 4..)) {
+                    let (through, alpha) = (1.0 - p[3] / 255.0, f32::from(b[3]) / 255.0);
+                    for (v, under) in p.iter_mut().zip(b).take(3) {
+                        *v += f32::from(*under) * alpha * through;
+                    }
+                    p[3] += f32::from(b[3]) * through;
+                }
+                px.push(p);
+            }
+        }
+        Some(Patch { x0, y0, w, h, px })
+    }
+
+    /// The pixel at `(x, y)` of the picture (the nearest one of the patch when outside it).
+    fn at(&self, x: usize, y: usize) -> [f32; 4] {
+        let x = x.clamp(self.x0, self.x0 + self.w - 1) - self.x0;
+        let y = y.clamp(self.y0, self.y0 + self.h - 1) - self.y0;
+        self.px[y * self.w + x]
+    }
+
+    /// The colour at the point `(u, v)` of the picture: of the pixel it is in (`pixelated`), or between the
+    /// centres of the four pixels around it.
+    fn sample(&self, u: f64, v: f64, w: u32, h: u32, pixelated: bool) -> [f32; 4] {
+        if pixelated {
+            return self.at(u.floor() as usize, v.floor() as usize);
+        }
+        let fx = (u - 0.5).clamp(0.0, f64::from(w - 1));
+        let fy = (v - 0.5).clamp(0.0, f64::from(h - 1));
+        let (ix, iy) = (fx.floor() as usize, fy.floor() as usize);
+        let (tx, ty) = ((fx - fx.floor()) as f32, (fy - fy.floor()) as f32);
+        let (a, b) = (self.at(ix, iy), self.at(ix + 1, iy));
+        let (c, d) = (self.at(ix, iy + 1), self.at(ix + 1, iy + 1));
+        std::array::from_fn(|i| {
+            let top = a[i] + (b[i] - a[i]) * tx;
+            let bottom = c[i] + (d[i] - c[i]) * tx;
+            top + (bottom - top) * ty
+        })
+    }
+}
+
+fn point(x: f64, y: f64) -> Point {
+    Point { x, y }
+}
+
+/// The outline of `r` in the shape of the lens (the bubble, or the mark around the source).
+fn lens_path(lens: &Lens, r: &Rect) -> Option<sk::Path> {
+    let rect = sk_rect(r)?;
+    match lens.shape {
+        MagnifierShape::Ellipse => sk::PathBuilder::from_oval(rect),
+        MagnifierShape::Rect => rrect(
+            rect.x(),
+            rect.y(),
+            rect.width(),
+            rect.height(),
+            lens.corner_radius(r) as f32,
+        ),
+    }
+}
+
+/// A magnifier: the mark around the source and the line to the bubble, then the bubble with the source enlarged
+/// in it, then its border. `below`: the picture under the layer being drawn ([`render_over`]).
+fn draw_magnifier(cv: &mut Canvas, a: &Annotation, below: Option<&[u8]>) -> Draw {
+    let Annotation::Magnifier {
+        source,
+        center,
+        zoom,
+        shape,
+        stroke,
+        connector,
+        pixelated,
+        outline,
+        ..
+    } = a
+    else {
+        return Draw::Silent;
+    };
+    let lens = match magnifier_lens(source, *center, *zoom, *shape) {
+        Err(why) => return Draw::Skipped(why),
+        Ok(None) => return Draw::Silent,
+        Ok(Some(lens)) => lens,
+    };
+    if !stroke.width.is_finite() {
+        return Draw::Skipped("invalid stroke");
+    }
+    let (Some(bubble), Some(mark)) = (
+        lens_path(&lens, &lens.bubble),
+        lens_path(&lens, &lens.source),
+    ) else {
+        return Draw::Skipped("invalid bounds");
+    };
+    // what the bubble shows is read before the magnifier draws anything
+    let patch = Patch::copy(cv, below, &lens.source);
+    cv.rot = sk::Transform::identity();
+    let st = stroke_of(stroke);
+    let (o, s) = st.map_or((0.0, 0.0), |(_, w)| {
+        ((0.18 * w).max(1.0), (0.12 * w).max(1.0))
+    });
+    if let Some((colour, w)) = st {
+        let wd = magnifier_detail_width(f64::from(w)) as f32;
+        let line = connector
+            .then(|| lens.connector())
+            .flatten()
+            .and_then(|(p, q)| Some(poly(&[pt(p)?, pt(q)?], false)))
+            .flatten();
+        let mut fin = Finish::new(*outline, s);
+        for path in [Some(mark), line].into_iter().flatten() {
+            fin.add_halo(Op::Stroke(path.clone(), wd + 2.0 * o));
+            fin.add_body(Op::Stroke(path, wd), colour);
+        }
+        cv.finish(&fin);
+    }
+    if let Some(patch) = &patch {
+        magnify(cv, &lens, &bubble, patch, *pixelated);
+    }
+    if st.is_some() {
+        cv.finish(&Finish::stroked(bubble, st, None, *outline, o, s));
+    }
+    Draw::Done
+}
+
+/// Fills the bubble with the source enlarged: each pixel of the bubble takes the colour of the point of the
+/// picture it shows ([`Lens::source_point`]), smoothly between the pixels around that point or as sharp blocks
+/// (`pixelated`), laid over what is under the bubble. A point outside the picture shows nothing: what is under the
+/// bubble stays.
+fn magnify(cv: &mut Canvas, lens: &Lens, bubble: &sk::Path, patch: &Patch, pixelated: bool) {
+    let b = &lens.bubble;
+    let bb = (
+        b.x as f32,
+        b.y as f32,
+        (b.x + b.width) as f32,
+        (b.y + b.height) as f32,
+    );
+    let Some((x0, y0, x1, y1)) = cv.clip_box(bb, 1.0, 0.0) else {
+        return;
+    };
+    let Some(mut cover) = sk::Mask::new(x1 - x0, y1 - y0) else {
+        return;
+    };
+    let shift = sk::Transform::from_translate(-(x0 as f32), -(y0 as f32));
+    cover.fill_path(bubble, sk::FillRule::Winding, true, shift);
+    let (w, h, stride) = (f64::from(cv.w), f64::from(cv.h), cv.w as usize);
+    let row_len = (x1 - x0) as usize;
+    let pixels = cv.pm.pixels_mut();
+    for (row, y) in cover.data().chunks(row_len).zip(y0 as usize..) {
+        for (k, x) in row.iter().zip(x0 as usize..) {
+            if *k == 0 {
+                continue;
+            }
+            let at = lens.source_point(point(x as f64 + 0.5, y as f64 + 0.5));
+            if at.x < 0.0 || at.y < 0.0 || at.x >= w || at.y >= h {
+                continue;
+            }
+            let src = patch.sample(at.x, at.y, cv.w, cv.h, pixelated);
+            let (k, through) = (f32::from(*k) / 255.0, src[3] / 255.0);
+            let px = &mut pixels[y * stride + x];
+            let dst = [px.red(), px.green(), px.blue(), px.alpha()].map(f32::from);
+            let out: [u8; 4] = std::array::from_fn(|i| {
+                (dst[i] + (src[i] - dst[i] * through) * k)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
+            });
+            let alpha = out[3];
+            if let Some(c) = sk::PremultipliedColorU8::from_rgba(
+                out[0].min(alpha),
+                out[1].min(alpha),
+                out[2].min(alpha),
+                alpha,
+            ) {
+                *px = c;
+            }
+        }
+    }
+}
+
 fn draw_one(
     cv: &mut Canvas,
     a: &Annotation,
@@ -679,15 +921,19 @@ fn draw_one(
 ) {
     let outcome = draw(cv, a, fonts, report, warned_font);
     record(report, annotation_id(a), outcome);
+    report_skips(cv, annotation_id(a), report);
+}
+
+/// Warnings for the cosmetic parts the canvas skipped while drawing the annotation `id`.
+fn report_skips(cv: &mut Canvas, id: &str, report: &mut RenderReport) {
     if std::mem::take(&mut cv.shadow_skipped) {
         report
             .warnings
-            .push(format!("{}: shadow skipped (too large)", annotation_id(a)));
+            .push(format!("{id}: shadow skipped (too large)"));
     }
     if std::mem::take(&mut cv.layer_skipped) {
         report.warnings.push(format!(
-            "{}: translucency layer skipped (too large), drawn directly",
-            annotation_id(a)
+            "{id}: translucency layer skipped (too large), drawn directly"
         ));
     }
 }
@@ -712,6 +958,7 @@ fn annotation_id(a: &Annotation) -> &str {
         | Annotation::Highlight { id, .. }
         | Annotation::Redaction { id, .. }
         | Annotation::Spotlight { id, .. }
+        | Annotation::Magnifier { id, .. }
         | Annotation::Image { id, .. }
         | Annotation::Pen { id, .. } => id,
     }
@@ -914,8 +1161,10 @@ fn draw(
             }
             Draw::Done
         }
-        // redactions and the spotlights' dim layer are drawn by `render`
-        Annotation::Redaction { .. } | Annotation::Spotlight { .. } => Draw::Silent,
+        // redactions, the spotlights' dim layer and magnifiers are drawn by `render`
+        Annotation::Redaction { .. }
+        | Annotation::Spotlight { .. }
+        | Annotation::Magnifier { .. } => Draw::Silent,
         Annotation::Text {
             position,
             content,

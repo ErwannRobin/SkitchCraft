@@ -109,6 +109,24 @@ fn default_dim() -> f64 {
     DEFAULT_SPOTLIGHT_DIM
 }
 
+/// Outline of a magnifier's bubble (and of the mark around its source).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MagnifierShape {
+    /// A rectangle with rounded corners.
+    Rect,
+    /// The ellipse inscribed in the rectangle (a circle over a square source).
+    #[default]
+    Ellipse,
+}
+
+/// Zoom of a magnifier whose JSON has none.
+pub const DEFAULT_MAGNIFIER_ZOOM: f64 = 2.0;
+
+fn default_zoom() -> f64 {
+    DEFAULT_MAGNIFIER_ZOOM
+}
+
 /// Symbol drawn inside a stamp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -322,6 +340,36 @@ pub enum Annotation {
         /// Rotation about the centre of `bounds`, degrees clockwise.
         #[serde(default)]
         rotation: f64,
+    },
+    /// Magnifier: a bubble that shows the `source` area `zoom` times larger.
+    ///
+    /// The bubble is centred on `center` and is `zoom` times the size of `source`. It shows the canvas as it is
+    /// when the magnifier is drawn: the picture after the redactions, and every annotation before it in the array
+    /// (never those after it). Geometry and limits: [`crate::magnifier_lens`].
+    Magnifier {
+        /// Identifier.
+        id: String,
+        /// The area shown in the bubble.
+        source: Rect,
+        /// Centre of the bubble.
+        center: Point,
+        /// Enlargement, clamped to 1..=[`crate::MAX_MAGNIFIER_ZOOM`].
+        #[serde(default = "default_zoom")]
+        zoom: f64,
+        /// Outline of the bubble.
+        #[serde(default)]
+        shape: MagnifierShape,
+        /// Border of the bubble; the mark around the source and the line to it are half as wide.
+        stroke: Stroke,
+        /// `true` (default): a line joins the bubble and the source.
+        #[serde(default = "yes", skip_serializing_if = "is_true")]
+        connector: bool,
+        /// `false` (default): the enlarged pixels are smoothed; `true`: each pixel becomes a sharp block.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pixelated: bool,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
     },
     /// Picture (pasted or lifted pixels) stretched to `bounds`; `src` is a
     /// `data:image/png;base64,` URL.
