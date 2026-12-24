@@ -6,6 +6,8 @@ import { mockEditDims, type EditFailure } from '../../edit/editDims';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, removeFlatBackground, warpPerspective, type Raster } from './pixels';
 import { writeZip, type ZipEntry } from './zip';
 import { documentVersion } from '../documentVersion';
+import { patchesReady } from '../../annotate/patchPending';
+import { t } from '../../i18n';
 
 export type Picture = HTMLImageElement | HTMLCanvasElement;
 
@@ -173,8 +175,15 @@ export async function flatten(p: Picture, crop: Rect | null, pad: Padding | null
   return c;
 }
 
+/** How long an export waits for the bubbles that are still reading their picture (annotate/patchPending.ts). */
+const PATCH_WAIT_MS = 8000;
+
 /** The page's annotation layer drawn in picture pixels (offset by `ox`, `oy`), as a picture; null when there is none. */
 export async function annotationLayer(width: number, height: number, ox: number, oy: number): Promise<HTMLImageElement | null> {
+  if (!document.querySelector('svg.annot-layer')) return null;
+  // a magnifier's bubble whose picture is still being read would be copied empty: wait for it, and fail rather than
+  // write a picture without it
+  if (!await patchesReady(PATCH_WAIT_MS)) throw { code: 'unavailable', message: t('A magnifier is still loading its picture. Try again in a moment.') };
   const layer = document.querySelector<SVGSVGElement>('svg.annot-layer');
   if (!layer) return null;
   const svg = layer.cloneNode(true) as SVGSVGElement;

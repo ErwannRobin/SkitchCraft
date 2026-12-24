@@ -7,6 +7,7 @@ import type { Annotation, ImageSummary, Rect } from '../lib/types';
 import { annotationBounds, pivotOf, snapRect } from './geometry';
 import { blockAverages, blockSizeFor, eraseFill, eraseFillRound, pickLevel } from './pixelate';
 import { burnRedactions, hiddenArea, spread, type Burn, type Fill } from './patch';
+import { patchWaiting } from './patchPending';
 import type { AnimationPlayer, FrameData } from './animationPlayer';
 
 export type Fetch = (docId: number, level: number, col: number, row: number, signal?: AbortSignal) => Promise<ArrayBuffer>;
@@ -267,9 +268,10 @@ const outward = (r: Rect): Rect => { const x = Math.floor(r.x), y = Math.floor(r
 /**
  * What the patch for the grid cells `grown` is made of: its box `r` (the picture's part of `grown`, and where image
  * layers reach past the picture, their part too), the image layers and the redactions that touch it, and a `mask` that
- * changes whenever one of those does.
+ * changes whenever one of those does. A pixelate or "remove" redaction shows a blend of all it covers, so the image
+ * layers anywhere under it count too, also those outside `grown`.
  */
-function patchPlan(doc: ImageSummary, grown: Rect, redactions: readonly Redaction[], layers: readonly ImageLayer[] | undefined) {
+export function patchPlan(doc: ImageSummary, grown: Rect, redactions: readonly Redaction[], layers: readonly ImageLayer[] | undefined) {
   const inside = snapRect(grown, doc.width, doc.height), over = layersOver(layers, grown);
   // the box of the picture's part and of the layers, cut to the grid cells
   let box = inside.width > 0 && inside.height > 0 ? [inside.x, inside.y, inside.x + inside.width, inside.y + inside.height] : null;
@@ -282,7 +284,9 @@ function patchPlan(doc: ImageSummary, grown: Rect, redactions: readonly Redactio
   const bx1 = Math.min(grown.x + grown.width, box?.[2] ?? 0), by1 = Math.min(grown.y + grown.height, box?.[3] ?? 0);
   const r: Rect = box ? { x: bx0, y: by0, width: Math.max(0, bx1 - bx0), height: Math.max(0, by1 - by0) } : inside;
   const hidden = redactions.filter((a) => { const h = hiddenArea(a.bounds); return !!h && h.x0 < r.x + r.width && r.x < h.x1 && h.y0 < r.y + r.height && r.y < h.y1; });
-  const mask = `${over.key}|${hidden.map((a) => `${a.method}${a.shape === 'ellipse' ? 'o' : ''}@${a.bounds.x},${a.bounds.y},${a.bounds.width},${a.bounds.height}`).join(';')}`;
+  // as the key of the redaction's own preview (`redactionJob`) names them
+  const under = (a: Redaction) => (a.method === 'solid' ? '' : layersOver(layers, snapRect(a.bounds, doc.width, doc.height)).key);
+  const mask = `${over.key}|${hidden.map((a) => `${a.method}${a.shape === 'ellipse' ? 'o' : ''}@${a.bounds.x},${a.bounds.y},${a.bounds.width},${a.bounds.height}<${under(a)}>`).join(';')}`;
   return { r, layers: over.list, all: layers, hidden, mask };
 }
 
@@ -350,20 +354,22 @@ export const PicturePatch = memo(function PicturePatch({ region, doc, fetchRef, 
   const r = plan?.r, mask = plan?.mask ?? '';
   const key = doc && r && r.width >= 1 && r.height >= 1 ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}${fi >= 0 ? `:f${fi}` : ''}|${mask}` : '';
   // built while rendering (from cached tiles), not after it: a redaction is in the bubble in the same frame as on the picture
-  const built = useMemo(() => {
+  const { built, waiting } = useMemo((): { built: Patch | null; waiting: boolean } => {
     const f = fetchRef.current;
-    if (!doc || !plan || !key) return null;
+    if (!doc || !plan || !key) return { built: null, waiting: false };
     const cached = patches.get(key);
-    if (cached || !f) return cached ?? null;
+    if (cached || !f) return { built: cached ?? null, waiting: false };
     const res = buildPatch(f, doc, plan, fi >= 0 && player ? player.frame(fi) : null, fi);
-    if (!res) return null;
-    if ('wait' in res) { void res.wait.then(() => setTick((n) => n + 1)); return null; }
+    if (!res) return { built: null, waiting: false };
+    if ('wait' in res) { void res.wait.then(() => setTick((n) => n + 1)); return { built: null, waiting: true }; }
     const patch: Patch = { key, mask, ...res };
     if (patches.size > PATCH_MAX) patches.delete(patches.keys().next().value as string);
     patches.set(key, patch);
-    return patch;
+    return { built: patch, waiting: false };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
+  // while its tiles are still to come, an export of the page's annotation layer waits for this patch (lib/web/canvas.ts)
+  useEffect(() => (waiting ? patchWaiting() : undefined), [waiting]);
   const last = useRef<Patch | null>(null);
   if (built) last.current = built;
   // until the next patch is ready the last one stays where its pixels are, but only one made with the same layers and
