@@ -710,13 +710,14 @@ fn dim_layer(cv: &mut Canvas, annotations: &[Annotation], dim: f64) -> Draw {
 
 /// The pixels a magnifier enlarges, copied before anything of it is drawn (its bubble may lie over its source):
 /// the canvas over the area of the source, one pixel wider on each side for the interpolation, cut to the picture.
-/// Premultiplied alpha. Only that area is copied, whatever the size of the picture.
+/// Premultiplied alpha, 8 bits a channel (4 bytes a pixel, as the canvas itself: a source over a whole large
+/// capture costs one more copy of it, not four). Only that area is copied, whatever the size of the picture.
 struct Patch {
     x0: usize,
     y0: usize,
     w: usize,
     h: usize,
-    px: Vec<[f32; 4]>,
+    px: Vec<[u8; 4]>,
 }
 
 impl Patch {
@@ -736,14 +737,16 @@ impl Patch {
         for y in y0..y1 {
             for x in x0..x1 {
                 let t = top[y * stride + x];
-                let mut p = [t.red(), t.green(), t.blue(), t.alpha()].map(f32::from);
+                let mut p = [t.red(), t.green(), t.blue(), t.alpha()];
                 // on a layer: the picture below shows wherever the layer does not cover it
                 if let Some(b) = below.and_then(|b| b.get((y * stride + x) * 4..)) {
-                    let (through, alpha) = (1.0 - p[3] / 255.0, f32::from(b[3]) / 255.0);
-                    for (v, under) in p.iter_mut().zip(b).take(3) {
+                    let mut over = p.map(f32::from);
+                    let (through, alpha) = (1.0 - over[3] / 255.0, f32::from(b[3]) / 255.0);
+                    for (v, under) in over.iter_mut().zip(b).take(3) {
                         *v += f32::from(*under) * alpha * through;
                     }
-                    p[3] += f32::from(b[3]) * through;
+                    over[3] += f32::from(b[3]) * through;
+                    p = over.map(|v| v.round().clamp(0.0, 255.0) as u8);
                 }
                 px.push(p);
             }
@@ -755,7 +758,7 @@ impl Patch {
     fn at(&self, x: usize, y: usize) -> [f32; 4] {
         let x = x.clamp(self.x0, self.x0 + self.w - 1) - self.x0;
         let y = y.clamp(self.y0, self.y0 + self.h - 1) - self.y0;
-        self.px[y * self.w + x]
+        self.px[y * self.w + x].map(f32::from)
     }
 
     /// The colour at the point `(u, v)` of the picture: of the pixel it is in (`pixelated`), or between the
