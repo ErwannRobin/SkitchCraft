@@ -1,5 +1,5 @@
 // Pure command registry and fuzzy matcher behind the command palette (⌘K).
-import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../annotate/toolState';
+import { TOOL_KEYS, paletteTools, type ArrangeWhere, type ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
 import type { CaptureMode, CaptureShortcuts, RecoverySession, ShortcutKey } from '../lib/types';
 
@@ -26,7 +26,7 @@ export interface Command {
 }
 
 export const TOOL_LABEL: Record<ToolId, string> = {
-  select: 'Select', arrow: 'Arrow', text: 'Text', shape: 'Shape', pen: 'Pen', redact: 'Redact', crop: 'Crop', marker: 'Step marker', stamp: 'Stamp',
+  select: 'Select', arrow: 'Arrow', text: 'Text', shape: 'Shape', pen: 'Pen', redact: 'Redact', crop: 'Crop', measure: 'Measure', marker: 'Step marker', stamp: 'Stamp',
 };
 
 export interface ImageCmdItem { id: ImageCommand; label: string; shortcut?: string; keywords: string[]; reason: string | null }
@@ -62,6 +62,8 @@ export interface CommandHost {
   /** Grid view of the folder (⌘J), inspector panel (⌘I), compare the current image with a picked file. */
   toggleGrid(): void; toggleInspector(): void; compareWith(): void; toggleFullscreen(): void; showShortcuts(): void;
   setWheelMode(m: WheelMode): void;
+  /** Advanced mode is on: its tools have a command too. */
+  advanced?: boolean;
   // ---- P0 completion (docs/p0-completion.md "Command ids")
   /** Capture modes available on this machine ([] = capture unavailable). */
   captureModes: CaptureMode[];
@@ -145,7 +147,7 @@ export function buildCommands(h: CommandHost): Command[] {
   const c = (id: string, title: string, group: CommandGroup, run: () => void, extra: Partial<Command> = {}): Command =>
     ({ id, title, group, keywords: [], run, ...extra });
 
-  const tools = [...PALETTE_TOOLS, 'marker' as const].map((t) =>
+  const tools = [...paletteTools(!!h.advanced), 'marker' as const].map((t) =>
     c(`tool.${t}`, `${tr('Tool')}: ${tr(TOOL_LABEL[t])}`, 'Tools', () => h.setTool(t), { shortcut: TOOL_KEYS[t].toUpperCase(), keywords: ['annotate', 'draw'], disabled: onDoc }));
 
   const wheel = (['auto', 'zoom', 'pan'] as const).map((m) =>

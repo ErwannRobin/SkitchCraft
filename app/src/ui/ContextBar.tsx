@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
+import { SCALE_CHOICES, TOLERANCE, clampTolerance, formatLength } from '../annotate/ruler';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -360,6 +361,38 @@ function ImageOpacity({ annot, image }: { annot: AnnotatorApi; image: Extract<An
   );
 }
 
+/**
+ * The Measure tool: the picture's scale (what a logical px is: automatic, or 1x, 2x, 3x), the tolerance of the edge
+ * search, and what to do with the measurement shown (copy its size, stamp it on the picture as dimension arrows).
+ */
+function MeasureChoices({ annot }: { annot: AnnotatorApi }) {
+  const st = annot.style, tol = clampTolerance(st.measureTolerance);
+  const scaleTip = t('Pixels of the picture per logical pixel (2x for a Retina capture)');
+  const tolTip = t('How much the colour may change before an edge is found');
+  return (
+    <>
+      <div className="ctx-group" role="radiogroup" aria-label={t('Picture scale')} title={scaleTip}>
+        <span className="ctx-cap" aria-hidden="true">{t('Scale:')}</span>
+        {SCALE_CHOICES.map((c) => (
+          <button key={c} type="button" role="radio" aria-checked={st.measureScale === c} className="ctx-chip"
+            aria-label={c ? `${c}x` : t('Automatic ({scale}x)', { scale: formatLength(annot.pictureScale) })}
+            onClick={() => annot.setStyle({ measureScale: c })}>{c ? `${c}x` : t('Auto')}</button>
+        ))}
+      </div>
+      <label className="ctx-group" title={tolTip}>
+        <span className="ctx-cap">{t('Tolerance')}</span>
+        <input type="range" className="ctx-range" min={TOLERANCE.min} max={TOLERANCE.max} step={TOLERANCE.step} value={tol} aria-label={t('Tolerance')}
+          onChange={(e) => annot.setStyle({ measureTolerance: clampTolerance(Number(e.target.value)) })} />
+        <span className="ctx-cap" aria-hidden="true">{tol}</span>
+      </label>
+      <div className="ctx-group">
+        <button type="button" className="ctx-btn" disabled={!annot.ruler} title={keyTip(t('Copy the size'), '↩')} onClick={() => annot.copyRuler()}>{t('Copy the size')}</button>
+        <button type="button" className="ctx-btn" disabled={!annot.ruler} title={keyTip(t('Stamp on the picture'), '⇧↩')} onClick={() => annot.stampRuler()}>{t('Stamp on the picture')}</button>
+      </div>
+    </>
+  );
+}
+
 /** The options of the selected elements. `simple` (simple mode): only what the left tool strip lacks (no colour, size,
  * border or delete); nothing when the selection has no such option. */
 function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items: Annotation[]; simple?: boolean }) {
@@ -502,6 +535,7 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
       {tool === 'marker' && <StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} />}
       {colour && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {tool === 'shape' && <ShapeToolChoices annot={annot} />}
+      {tool === 'measure' && <MeasureChoices annot={annot} />}
       {sizeCtx && <SizeChips ctx={sizeCtx} value={size} onPick={(size) => annot.setStyle({ size })} />}
       {colour && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
       {tool === 'text' && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={annot.textBackground} onPick={(c) => annot.setTextBackground(c)} />}

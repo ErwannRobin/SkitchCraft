@@ -843,5 +843,13 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
 @keyframes px-march { to { stroke-dashoffset: -10; } }
 @media (prefers-reduced-motion: reduce) { .px-ants-dash { animation: none; } }
 .px-bar { position: absolute; z-index: 3; animation: pop-in var(--dur) var(--ease); }
+/* Measure tool: the readout next to the measured point. Fixed colours, the same in both themes: white on near-black
+   (17:1; the second lines 12:1) with a light ring, so it reads on any picture. */
+.ruler-readout { position: absolute; z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 5px 9px; border-radius: 7px;
+  background: #16181d; color: #fff; border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  font-size: 12px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: copy; }
+button.ruler-readout:hover:not(:disabled), button.ruler-readout:active:not(:disabled) { background: #24272e; }
+.ruler-readout .ruler-sub { font-weight: 500; color: #d7dae0; }
+.ruler-readout:focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 5px #16181d; }
 .px-bar .ctxbar { flex-wrap: nowrap; gap: 2px; padding: 4px 6px; }
 .px-bar .px-filters { width: auto; padding: 0 6px; display: inline-flex; align-items: center; gap: 3px; }

@@ -55,6 +55,10 @@ describe('buildCommands', () => {
     expect(c.find((x) => x.id === 'arrange.duplicate')!.disabled).toBe('Nothing selected');
     expect(buildCommands(host({ hasSelection: true })).find((x) => x.id === 'arrange.duplicate')!.disabled).toBeNull();
   });
+  it('has the Measure tool in advanced mode only', () => {
+    expect(buildCommands(host()).some((x) => x.id === 'tool.measure')).toBe(false);
+    expect(buildCommands(host({ advanced: true })).find((x) => x.id === 'tool.measure')!.shortcut).toBe('M');
+  });
   it('lists tools, wheel modes and at most 10 recent files', () => {
     const c = buildCommands(host({ recentFiles: Array.from({ length: 14 }, (_, i) => `/a/${i}.png`) }));
     expect(c.filter((x) => x.group === 'Tools').map((x) => x.id)).toContain('tool.marker');

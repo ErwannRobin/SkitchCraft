@@ -21,15 +21,21 @@ import { clipRectToDoc, keepRedactionsInside } from './keepInside';
 import { isMacPlatform } from '../lib/shortcuts';
 import { t } from '../i18n';
 import { markerCursor, toolCursor, toolGlyph } from '../ui/toolGlyphs';
-import { isAdvanced } from '../ui/advancedMode';
+import { isAdvanced, subscribeAdvanced } from '../ui/advancedMode';
 import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import { movingBox, snapMove, snapResize, snapScale, snapTargets, SNAP_TOLERANCE_PX, type SnapGuide, type SnapTarget } from './snap';
 import { sameColor } from '../ui/color';
 import { convertBoxShape, resizeAnnotation, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { canvasExtent } from './extent';
+import {
+  constrainAxis, formatLength, gridPoint, nudgeMeasurement, primaryValues, scaleInUse, searchBounds, sizeText, stampMeasurement, type Measurement,
+} from './ruler';
+import { probeItem } from './rulerPixels';
+import type { Fetch } from './PixelatePreview';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
-import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
+import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
@@ -38,7 +44,7 @@ const sameBg = (a: Color | null | undefined, b: Color | null | undefined) => (!a
 export const TOOLS: { id: ToolId; label: string; key: string }[] = [
   { id: 'select', label: 'Select', key: 'V' }, { id: 'arrow', label: 'Arrow', key: 'A' }, { id: 'text', label: 'Text', key: 'T' },
   { id: 'shape', label: 'Shape', key: 'R' }, { id: 'pen', label: 'Pen', key: 'P' }, { id: 'redact', label: 'Redact', key: 'B' },
-  { id: 'crop', label: 'Crop', key: 'C' }, { id: 'marker', label: 'Step marker', key: 'N' },
+  { id: 'crop', label: 'Crop', key: 'C' }, { id: 'measure', label: 'Measure', key: 'M' }, { id: 'marker', label: 'Step marker', key: 'N' },
 ];
 
 export { historyDocIds, historyUndoImageEdit, historyPush, historyCommit, historySetCrop, historyUndo, historyRedo, EMPTY_HISTORY };
@@ -56,6 +62,13 @@ export interface TextEditorState {
   /** The characters selected as the editor opens (start, end), instead of a bare caret. */
   select?: [number, number];
 }
+
+/**
+ * What the Measure tool last did, for the readout and assistive technology: something was measured (the values are
+ * read from the measurement), nothing was found at `at`, the size `text` was copied, the measurement was stamped.
+ * `key` changes with every event.
+ */
+export interface RulerNote { key: number; kind: 'measured' | 'none' | 'copied' | 'stamped'; text?: string; at?: Point }
 
 const canResizeEditor = (ed: TextEditorState) => !ed.line || ed.id !== null;
 /** The text being typed as an annotation, for the size functions of restyle.ts. */
@@ -98,13 +111,17 @@ type Drag =
   | { t: 'cropNew'; start: Point; prev: Rect | null }
   | { t: 'cropMove'; last: Point }
   | { t: 'cropResize'; handle: HandleId; base: Rect }
-  | { t: 'textSel'; start: Point; moved: boolean };
+  | { t: 'textSel'; start: Point; moved: boolean }
+  /** Measure tool: a drag measures a distance from `start`, a press released in place searches the item under it. */
+  | { t: 'measure'; start: Point; moved: boolean };
 /** What a drag snaps to (advanced mode), worked out once when it starts moving: the elements that stay and the centre
  * lines of the picture, and the box around the moving elements. */
 interface SnapBasis { targets: SnapTarget[]; box: Rect | null }
 interface Gesture { base: Annotation[]; ids: ReadonlySet<string>; centre: Point; moved: boolean }
 
 const NUDGE_MERGE_MS = 600;
+/** Arrow keys on a measurement: the values are announced once the keys rest this long. */
+const RULER_ANNOUNCE_MS = 500;
 const IS_MAC = isMacPlatform();
 const MOVE_SLOP_PX = 3;
 const isField = (t: EventTarget | null) =>
@@ -157,6 +174,33 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const pixelAllowedR = useRef(true);
   /** Lifts a region into an image layer (set by the app); resolves true once the layer is inserted and selected. */
   const pixelLiftR = useRef<((r: Rect, shape: RegionShape) => Promise<boolean>) | null>(null);
+  /** Measure tool: the measurement shown (document px), or null. An overlay of the tool, not part of the document. */
+  const [ruler, setRulerState] = useState<Measurement | null>(null);
+  const rulerR = useRef<Measurement | null>(null);
+  const setRuler = (m: Measurement | null) => { rulerR.current = m; setRulerState(m); };
+  /** Measure tool: the item under the pointer while ⌥ is held (a preview; a click keeps it). */
+  const [rulerHover, setRulerHoverState] = useState<Measurement | null>(null);
+  const rulerHoverR = useRef<Measurement | null>(null);
+  const setRulerHover = (m: Measurement | null) => {
+    const cur = rulerHoverR.current;
+    // the same item again (the pointer moved inside it): nothing to draw anew
+    if (m?.kind === 'item' && cur?.kind === 'item' && sameRect(m.rect, cur.rect)) return;
+    if (!m && !cur) return;
+    rulerHoverR.current = m; setRulerHoverState(m);
+  };
+  /** Measure tool: a distance is being dragged (the readout must not take the pointer). */
+  const [rulerBusy, setRulerBusy] = useState(false);
+  const [rulerNote, setRulerNote] = useState<RulerNote | null>(null);
+  const rulerNoteKey = useRef(0);
+  const noteRuler = (kind: RulerNote['kind'], extra?: Pick<RulerNote, 'text' | 'at'>) => setRulerNote({ key: ++rulerNoteKey.current, kind, ...extra });
+  const rulerNoteTimer = useRef<number | undefined>(undefined);
+  /** Physical px per logical px the picture's file tells (set by the app; 1 when it tells nothing). */
+  const [pictureScale, setPictureScaleState] = useState(1);
+  const pictureScaleR = useRef(1);
+  /** Reads the picture's tiles (set by the app): what the Measure tool searches edges in. */
+  const tileFetchR = useRef<Fetch | null>(null);
+  /** The newest edge search: an older one that finishes later is dropped. */
+  const probeSeq = useRef(0);
   /** Where the pointer last moved during a drag, so a modifier pressed or released mid-drag updates it at once. */
   const lastMoveR = useRef<{ p: Point; ctx: ToolPointerCtx } | null>(null);
 
@@ -295,6 +339,33 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     return { x: Math.min(Math.max(p.x, 0), d.width), y: Math.min(Math.max(p.y, 0), d.height) };
   };
 
+  // ---- measure tool (annotate/ruler.ts)
+  /** The exported area (the crop, else the picture grown by what is drawn past its edges): measured points stay inside it. */
+  const exportArea = (): Rect | null => {
+    const d = docR.current;
+    return d ? canvasExtent(d.width, d.height, hR.current.list, hR.current.crop, measureText) : null;
+  };
+  const clearRuler = () => {
+    probeSeq.current++; window.clearTimeout(rulerNoteTimer.current);
+    setRuler(null); setRulerHover(null); setRulerBusy(false); setRulerNote(null);
+  };
+  /** Searches the item under `p` in the picture's pixels; `done` gets its box (null: nothing to search there) unless a newer search started. */
+  const probeRuler = (p: Point, done: (rect: Rect | null) => void, tolerance = styleR.current.measureTolerance) => {
+    const d = docR.current, fetch = tileFetchR.current, seq = ++probeSeq.current;
+    if (!d || !fetch || !pixelAllowedR.current || d.format === 'live') { done(null); return; }
+    const r = probeItem(fetch, d, p, tolerance, searchBounds(d.width, d.height, hR.current.crop));
+    if (r instanceof Promise) void r.then((rect) => { if (seq === probeSeq.current && toolR.current === 'measure' && docR.current === d) done(rect); });
+    else done(r);
+  };
+  const pixelOf = (p: Point): Point => ({ x: Math.floor(p.x), y: Math.floor(p.y) });
+  /** The distance of a drag from `start` to `p` (⇧: kept horizontal or vertical), on the pixel grid. */
+  const rulerDistance = (start: Point, p: Point, shift: boolean): Measurement | null => {
+    const area = exportArea(); if (!area) return null;
+    const a = gridPoint(start, area);
+    return { kind: 'distance', a, b: gridPoint(shift ? constrainAxis(a, p) : p, area) };
+  };
+  const rulerScaleNow = () => scaleInUse(styleR.current.measureScale, pictureScaleR.current);
+
   const startHandleDrag = (hd: { kind: HandleKind; at: Point }, ctx: ToolPointerCtx) => {
     const sel = selected();
     const d: HandleDrag = {
@@ -392,6 +463,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       case 'stamp': drag.current = { t: 'stamp', at: p0 }; break;
       case 'text': downText(p0, 6 / ctx.scale); break;
       case 'crop': downCrop(p0, CROP_HANDLE_PX / ctx.scale); break;
+      case 'measure': drag.current = { t: 'measure', start: p0, moved: false }; setRulerHover(null); break;
       default:
         drag.current = { t: 'draw', start: p0 }; pen.current = [p0];
         setDraft(build(p0, p0));
@@ -482,6 +554,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       case 'textSel': {
         if (!dg.moved && Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) * viewScale.current >= MOVE_SLOP_PX) dg.moved = true;
         textLayerR.current?.move(p0);
+        break;
+      }
+      case 'measure': {
+        if (!dg.moved) {
+          if (Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) * viewScale.current < MOVE_SLOP_PX) break;
+          dg.moved = true; setRulerBusy(true);
+        }
+        setRuler(rulerDistance(dg.start, p0, ctx?.shift ?? false));
         break;
       }
       case 'marquee': {
@@ -581,6 +661,17 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       }
       case 'lift': dg.released = true; break;
       case 'textSel': textLayerR.current?.up(p0, !dg.moved); break;
+      case 'measure': {
+        setRulerBusy(false);
+        if (dg.moved) { setRuler(rulerDistance(dg.start, p0, ctx?.shift ?? false)); noteRuler('measured'); break; }
+        // a press released in place: the item under it
+        const at = pixelOf(dg.start);
+        probeRuler(at, (rect) => {
+          setRuler(rect ? { kind: 'item', rect, at } : null);
+          if (rect) noteRuler('measured'); else noteRuler('none', { at });
+        });
+        break;
+      }
       case 'cropNew': {
         const cd = cropDraftR.current;
         // a click (no box drawn) keeps the box there was
@@ -601,6 +692,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       if (dg.moved) { setLive(dg.base); setSel(dg.ids); }
     }
     if (dg?.t === 'cropNew') setCropDraft(dg.prev);
+    if (dg?.t === 'measure') { setRulerBusy(false); if (dg.moved) setRuler(null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -609,6 +701,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (toolR.current === 'crop') {
       const cd = cropDraftR.current, d = docR.current;
       return cd && d && !drag.current ? cropCursor(cropPressAt(cd, p0, d, CROP_HANDLE_PX / ctx.scale)) : null;
+    }
+    // measure: ⌥ shows the item under the pointer before a click keeps it
+    if (toolR.current === 'measure') {
+      if (drag.current) return null;
+      if (ctx.alt) { const at = pixelOf(p0); probeRuler(at, (rect) => setRulerHover(rect ? { kind: 'item', rect, at } : null)); }
+      else setRulerHover(null);
+      return null;
     }
     if (toolR.current !== 'select') {
       if (!GRAB_TOOLS.has(toolR.current) || drag.current) return null;
@@ -847,7 +946,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, [push, setSel, setAnnotationsHidden]);
 
   const setTool = useCallback((t: ToolId) => {
+    if (ADVANCED_TOOLS.includes(t) && !isAdvanced()) return; // simple mode does not have it, whatever asks (key, menu)
     setToolState(t);
+    if (t !== 'measure' || toolR.current !== 'measure') clearRuler(); // a measurement belongs to the tool: it goes with it
     if (t !== 'select') setAnnotationsHidden(false); // drawing shows what is drawn on
     if (t !== 'select') { setSel([]); setPixelSelection(null); }
     if (t !== 'crop') setCropDraft(null);
@@ -857,6 +958,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       setCropDraft(hR.current.crop ?? { x: 0, y: 0, width: d.width, height: d.height });
     }
   }, [setSel, setPixelSelection, setAnnotationsHidden]);
+  // back to simple mode with an advanced tool in hand: it is put down
+  useEffect(() => subscribeAdvanced(() => { if (!isAdvanced() && ADVANCED_TOOLS.includes(toolR.current)) { cancel(); setTool('select'); } }), [cancel, setTool]);
   const armStamp = useCallback((item: PlaceItem) => { setStampItem(item); setTool('stamp'); }, [setTool]);
   /** Adds annotations on top as one undoable step; `select`: switch to the pointer and select them (docs/layers-selection.md). */
   const insertAnnotations = useCallback((list: Annotation[], select = true) => {
@@ -866,8 +969,60 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (select) { setTool('select'); setSel(list.map((a) => a.id)); } // setTool closes a crop draft and drops a pixel selection
   }, [push, setSel, setTool, setAnnotationsHidden]);
 
+  // ---- measure tool: keys, copy, stamp
+  const nudgeRuler = useCallback((dx: number, dy: number, start = false) => {
+    const d = docR.current, area = exportArea();
+    if (!d || !area || drag.current) return;
+    const centre = gridPoint({ x: area.x + area.width / 2, y: area.y + area.height / 2 }, area);
+    // nothing measured yet: a distance starts at the centre of the picture, and the key moves its end
+    const m = rulerR.current ?? { kind: 'distance' as const, a: centre, b: centre };
+    const n = nudgeMeasurement(m, dx, dy, start, m.kind === 'item' ? searchBounds(d.width, d.height, hR.current.crop) : area);
+    setRulerHover(null);
+    const announce = () => { window.clearTimeout(rulerNoteTimer.current); rulerNoteTimer.current = window.setTimeout(() => noteRuler('measured'), RULER_ANNOUNCE_MS); };
+    if (n.kind === 'distance') { setRuler(n); announce(); return; }
+    // an item: its edges are searched again from the moved point (the box stays when nothing is found there)
+    probeRuler(n.at, (rect) => { setRuler({ kind: 'item', rect: rect ?? n.rect, at: n.at }); announce(); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const copyRuler = useCallback((): boolean => {
+    const m = rulerR.current; if (!m) return false;
+    const text = sizeText(primaryValues(m, rulerScaleNow()).values).size;
+    void (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'))).catch(() => {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    });
+    noteRuler('copied', { text });
+    return true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const stampRuler = useCallback((): boolean => {
+    const m = rulerR.current, area = exportArea(); if (!m || !area) return false;
+    const st = styleR.current, w = wOf(st), { values, logical } = primaryValues(m, rulerScaleNow());
+    const label = (v: number) => t(logical ? '{size} pt' : '{size} px', { size: formatLength(Math.round(v * 10) / 10) });
+    const list = stampMeasurement(m, { width: label(values.width), height: label(values.height), distance: label(values.distance ?? 0) },
+      { color: st.color, outline: st.outline, arrowWidth: ARROW_WIDTH * w, textSize: Math.max(10, 4 * w), area, measure: measureText });
+    if (!list.length) return false;
+    insertAnnotations(list, false); // the tool stays, for the next measurement
+    setRuler(null); setRulerHover(null);
+    noteRuler('stamped');
+    return true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [insertAnnotations]);
+  // ⌥ released: the preview of the item under the pointer goes
+  useEffect(() => {
+    const onAlt = (e: KeyboardEvent) => { if (e.key === 'Alt' && rulerHoverR.current) setRulerHover(null); };
+    window.addEventListener('keyup', onAlt);
+    return () => { window.removeEventListener('keyup', onAlt); window.clearTimeout(rulerNoteTimer.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const setStyle = useCallback((patch: Partial<ToolStyle>) => {
     setStyleState((s) => ({ ...s, ...patch }));
+    // another tolerance: the edges of the measured item are searched again with it
+    const item = rulerR.current;
+    if (patch.measureTolerance !== undefined && item?.kind === 'item') {
+      probeRuler(item.at, (rect) => { if (rect) setRuler({ kind: 'item', rect, at: item.at }); }, patch.measureTolerance);
+    }
     // the text being typed takes the size at once
     const newW = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
     const w = newW !== undefined && resizeEditor((a) => resizeAnnotation(a, newW)) ? undefined : newW;
@@ -912,6 +1067,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // Esc leaves the crop tool too (like every other tool), dropping the crop being drawn
     if (cropDraftR.current) { setCropDraft(null); if (toolR.current === 'crop') setTool('select'); return; }
     if (pixelR.current) { setPixelSelection(null); return; }
+    // Esc first drops the measurement, then leaves the tool
+    if (toolR.current === 'measure' && (rulerR.current || rulerHoverR.current)) { clearRuler(); return; }
     if (toolR.current !== 'select') { setTool('select'); return; }
     if (selR.current.length) setSel([]);
   }, [cancel, cancelText, setTool, setSel, setPixelSelection]);
@@ -938,7 +1095,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const onMod = (e: KeyboardEvent) => {
       if (e.key !== 'Shift' && e.key !== 'Meta' && e.key !== 'Control') return;
       const last = lastMoveR.current, dg = drag.current;
-      if (!last || !dg || (dg.t !== 'marquee' && dg.t !== 'draw' && dg.t !== 'handle' && dg.t !== 'move')) return;
+      if (!last || !dg || (dg.t !== 'marquee' && dg.t !== 'draw' && dg.t !== 'handle' && dg.t !== 'move' && dg.t !== 'measure')) return;
       move(last.p, { ...last.ctx, shift: e.shiftKey, mod: IS_MAC ? e.metaKey : e.ctrlKey });
     };
     window.addEventListener('keydown', onMod); window.addEventListener('keyup', onMod);
@@ -949,6 +1106,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setMarqueeShape('rect'); setTransforming(false);
     selR.current = []; setSelectedIds([]); pixelR.current = null; setPixelState(null); pixelShapeR.current = 'rect'; setPixelShapeState('rect');
     lastMoveR.current = null; hiddenR.current = false; setHiddenState(false);
+    clearRuler();
     drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null;
   };
 
@@ -1004,6 +1162,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     return editor && canResizeEditor(editor) ? { ...st, size: styleOfAnnotation(editorText(editor), baseWidth()).size } : st;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [h.list, selectedIds, displayDoc, editor]);
+
+  // a measurement is of one picture: an edit, an undo or another picture drops it
+  const shownDocId = displayDoc?.docId;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rulerR.current || rulerHoverR.current) clearRuler(); }, [shownDocId]);
 
   const canvasBindings = {
     annotating: tool !== 'select',
@@ -1092,6 +1255,12 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     annotationsHidden, setAnnotationsHidden,
     snapGuides,
     pixelSelection, pixelShape, setPixelSelection, clearPixelSelection, setPixelAllowed, setPixelLift,
+    ruler, rulerHover, rulerBusy, rulerNote, rulerScale: scaleInUse(style.measureScale, pictureScale), nudgeRuler, copyRuler, stampRuler,
+    /** Physical px per logical px the picture's file tells (1 when it tells nothing): the Measure tool's automatic scale. */
+    pictureScale,
+    setPictureScale: (v: number) => { const n = v > 0 && Number.isFinite(v) ? v : 1; pictureScaleR.current = n; setPictureScaleState(n); },
+    /** The reader of the picture's tiles, for the Measure tool's edge search (null: none). */
+    setTileFetch: (f: Fetch | null) => { tileFetchR.current = f; },
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring
     displayDoc, canvasBindings,

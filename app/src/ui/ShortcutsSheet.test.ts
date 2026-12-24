@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildCommands } from './commands';
 import { captureShortcutRows, shortcutGroups } from './ShortcutsSheet';
 
-const cmds = () => buildCommands({ hasDoc: true, recentFiles: [], imageCommands: [], captureModes: [], inPdf: true, findCount: 1, hasFolder: true } as never);
+const cmds = () => buildCommands({ hasDoc: true, advanced: true, recentFiles: [], imageCommands: [], captureModes: [], inPdf: true, findCount: 1, hasFolder: true } as never);
 const onPlatform = (ua: string) => vi.stubGlobal('navigator', { userAgent: ua });
 afterEach(() => vi.unstubAllGlobals());
 
-const rows = (mac: boolean) => shortcutGroups(mac).flatMap((g) => g.rows);
+const rows = (mac: boolean) => shortcutGroups(mac, true).flatMap((g) => g.rows);
 
 describe('shortcuts sheet', () => {
   it('shows the bindings the app really has (full screen is ⌃⌘F, Grid moved to ⌘J, ⌘G is Find Next)', () => {
@@ -21,7 +21,7 @@ describe('shortcuts sheet', () => {
     expect(rows(false)).toContainEqual(['⌘↩', 'Enter Full Screen']);
   });
   it('lists no key twice in a group (Esc is the one key that does several things in turn)', () => {
-    for (const g of shortcutGroups(true)) {
+    for (const g of shortcutGroups(true, true)) {
       const keys = g.rows.map(([k]) => k).filter((k) => k !== 'Esc');
       expect(new Set(keys).size, g.title).toBe(keys.length);
     }

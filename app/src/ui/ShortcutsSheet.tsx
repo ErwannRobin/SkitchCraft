@@ -5,6 +5,7 @@ import type { CaptureShortcuts } from '../lib/types';
 import { displayShortcut } from '../lib/shortcuts';
 import { CloseIcon } from './icons';
 import { useModal } from './useModal';
+import { useAdvanced } from './advancedMode';
 
 const DEFAULT_MAC: CaptureShortcuts = {
   region: 'CommandOrControl+Shift+2', window: null, screen: 'CommandOrControl+Shift+1',
@@ -29,11 +30,12 @@ export function captureShortcutRows(saved: CaptureShortcuts | undefined, mac: bo
 
 type Group = { title: string; rows: [string, string][] };
 
-/** The real bindings (menu accelerators in menu.rs and the key handler in App.tsx). Keys are written for macOS and converted by displayShortcut. */
-export function shortcutGroups(mac: boolean): Group[] {
+/** The real bindings (menu accelerators in menu.rs and the key handler in App.tsx). Keys are written for macOS and converted by displayShortcut.
+ *  `advanced`: with the tools only advanced mode has. */
+export function shortcutGroups(mac: boolean, advanced: boolean): Group[] {
   return [
     { title: 'General', rows: [['⌘K', 'Command palette'], ['⌘O', 'Open…'], ['⇧⌘O', 'Open Folder…'], ['⌘C', 'Copy flattened image'], ['⌘V', 'New from clipboard'], ['⌘S', 'Save'], ['⇧⌘S', 'Save As…'], ['⇧⌘E', 'Export…'], ['⌘N', 'New Window'], ['⌘,', 'Settings'], [mac ? '⌃⌘F' : '⌘↩', 'Enter Full Screen'], ['⌥⌘N', 'Notifications'], ['⌘Y', 'Action History'], ['⌘/ or ?', 'Keyboard shortcuts'], ['E', 'Stickers']] },
-    { title: 'Tools', rows: [['V', 'Select'], ['A', 'Arrow'], ['T', 'Text'], ['R', 'Shape'], ['P', 'Pen'], ['B', 'Redact'], ['C', 'Crop'], ['N', 'Step marker'], ['⇧ + wheel', 'Change the size (tool or selection)'], ['Esc', 'Cancel, then Select, then deselect']] },
+    { title: 'Tools', rows: [['V', 'Select'], ['A', 'Arrow'], ['T', 'Text'], ['R', 'Shape'], ['P', 'Pen'], ['B', 'Redact'], ['C', 'Crop'], ...(advanced ? [['M', 'Measure'] as [string, string]] : []), ['N', 'Step marker'], ['⇧ + wheel', 'Change the size (tool or selection)'], ['Esc', 'Cancel, then Select, then deselect']] },
     { title: 'Selection', rows: [['⌘A', 'Select all'], ['⌘D', 'Duplicate'], ['⌫', 'Delete'], ['⌘] / ⌘[', 'Bring forward / send backward'], ['⇧⌘] / ⇧⌘[', 'To front / to back'], ['Arrows', 'Nudge (⇧: 10 px)'], ['⌘C / ⌘X / ⌘V', 'Copy, cut, paste the selected annotations (without the picture)'], ['⇧ + drag', 'Pixel selection: snap to 1:1, 4:3, 3:2, 16:9, 2:1'], ['⌘ + drag', 'Elliptical pixel selection (⇧⌘: snapped)'], ['⌘Z', 'Undo'], ['⇧⌘Z', 'Redo']] },
     { title: 'View and image', rows: [['⌘0', 'Fit'], ['⌘1', 'Actual Size'], ['⌘=', 'Zoom In'], ['⌘−', 'Zoom Out'], ['← / →', 'Previous / next image'], ['⌘J', 'Grid view'], ['⌘I', 'Inspector'], ['⌘L', 'Rotate Left'], ['⌘R', 'Rotate Right'], ['Space + drag', 'Pan']] },
     { title: 'PDF', rows: [['Double-click or ↩', 'Edit text'], ['⌘F', 'Find…'], ['⌘G', 'Find Next'], ['⇧⌘G', 'Find Previous'], ['⌥↓ or PageDown', 'Next Page'], ['⌥↑ or PageUp', 'Previous Page'], ['Esc', 'Close find']] },
@@ -47,7 +49,9 @@ export const fmt = (s: string, mac: boolean) => s.split(' / ').map((part) => par
 /** The groups as a list: used by the sheet and by the Shortcuts pane of Settings. */
 export function ShortcutList({ mac, captureShortcuts }: { mac: boolean; captureShortcuts?: CaptureShortcuts }) {
   const capture = captureShortcutRows(captureShortcuts, mac);
-  const groups = capture.length ? [...shortcutGroups(mac), { title: 'Capture', rows: capture }] : shortcutGroups(mac);
+  const [advanced] = useAdvanced();
+  const base = shortcutGroups(mac, advanced);
+  const groups = capture.length ? [...base, { title: 'Capture', rows: capture }] : base;
   return (
     <div className="sc-groups">
       {groups.map((g) => (
