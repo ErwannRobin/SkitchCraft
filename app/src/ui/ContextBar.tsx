@@ -359,7 +359,8 @@ function StampIcons({ symbol, icon, onSymbol, onIcon }: { symbol: StampSymbol; i
   return (
     <div ref={pop.root} className="ctx-group ctx-pop" role="group" aria-label={t('Icon')}>
       <span className="ctx-cap ctx-cap-ink">{t('Icon:')}</span>
-      <span className="ctx-group" role="radiogroup" aria-label={t('Icon')}>
+      {/* no name of its own: the group around it is "Icon" already, a second one would be read twice */}
+      <span className="ctx-group" role="radiogroup">
         {STAMP_SYMBOLS.map((s) => (
           <button key={s} type="button" role="radio" aria-checked={!icon && symbol === s} className="ctx-icon ctx-sign" title={t(SYMBOL_LABEL[s])} aria-label={t(SYMBOL_LABEL[s])}
             onClick={() => { pop.setOpen(false); onSymbol(s); }}>

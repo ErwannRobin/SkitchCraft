@@ -2,7 +2,7 @@
 // (lib/stampIcons.ts: Fluent UI System Icons, Filled) as a grid of buttons. Picking one closes the popover. Only the
 // rows in view are in the page: thousands of icons, about a hundred buttons. Names and keywords are upstream's, in
 // English: the search matches English words whatever the interface language.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
 import { loadStampIcons, searchStampIcons, stampIconsState, useStampIcons, type StampIcon } from '../lib/stampIcons';
 import { isStringList, loadJson, pushRecent, saveJson } from './storage';
@@ -60,6 +60,7 @@ function IconShape({ icon }: { icon: StampIcon }) {
 
 export function IconPicker({ current, onPick }: { current: string | null; onPick(id: string): void }) {
   const { state, icons } = useStampIcons(true);
+  const recentId = useId(), allId = useId(); // the headings that name the two lists
   // opening the picker again after a failed load tries once more
   useEffect(() => { if (stampIconsState() === 'failed') void loadStampIcons(); }, []);
   const [query, setQuery] = useState('');
@@ -138,13 +139,13 @@ export function IconPicker({ current, onPick }: { current: string | null; onPick
         <div ref={scroller} className="icon-scroll" style={{ height: ROWS * CELL }} onScroll={(e) => setTop(e.currentTarget.scrollTop)} onKeyDown={onKey}>
           {shown.length > 0 && (
             <>
-              <div className="icon-head" id="icon-recent">{t('Recent')}</div>
-              <div className="icon-recent" role="group" aria-labelledby="icon-recent">{shown.map((icon, i) => cell(icon, 0, i, false))}</div>
+              <div className="icon-head" id={recentId}>{t('Recent')}</div>
+              <div className="icon-recent" role="group" aria-labelledby={recentId}>{shown.map((icon, i) => cell(icon, 0, i, false))}</div>
             </>
           )}
-          <div className="icon-head" id="icon-all" role="status">{searching ? t('Results: {n}', { n: found.length }) : t('All icons: {n}', { n: found.length })}</div>
+          <div className="icon-head" id={allId} role="status">{searching ? t('Results: {n}', { n: found.length }) : t('All icons: {n}', { n: found.length })}</div>
           {found.length === 0 && <p className="icon-note">{t('No icon matches “{query}”. Icon names are in English.', { query: query.trim() })}</p>}
-          <div ref={grid} className="icon-grid" role="group" aria-labelledby="icon-all" style={{ height: rows * CELL }}>
+          <div ref={grid} className="icon-grid" role="group" aria-labelledby={allId} style={{ height: rows * CELL }}>
             {cells.map((i) => cell(found[i], 1, i, true))}
           </div>
         </div>
