@@ -27,6 +27,7 @@ Layer attributes we write: `src`, `name`, `x`, `y`, `opacity` (0–1), `visibili
 | Base image | Raster layer | ✅ Raster layer | ✅ |
 | Raster layers | One PNG layer each | ✅ | ✅ |
 | Layer order, name, visibility, opacity, offset | `stack.xml` attributes | ✅ Preserved | ✅ |
+| Backdrop (padding, colour or gradient, shadow, rounded corners; D25) | **Rasterized**: one layer named `Backdrop` at the bottom, the canvas grown by the padding, the other layers moved by it and cut to the rounded corners | ⚠️ Pixels only: reopened as a layer, no longer a setting | ✅ As pixels |
 | Blend: normal / multiply / screen | `svg:src-over` / `svg:multiply` / `svg:screen` | ✅ Preserved | ✅ where supported |
 | Arrows, shapes, markers, highlights, pen | **Rasterized** into one transparent layer named `Annotations` | ⚠️ Pixels only, objects no longer editable | ✅ As pixels |
 | Text annotations and text layers | **Rasterized** | ⚠️ Pixels only | ✅ As pixels |
