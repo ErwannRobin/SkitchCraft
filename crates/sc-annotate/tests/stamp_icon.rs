@@ -207,3 +207,45 @@ fn the_icon_field_is_optional_in_json() {
     let newer = old.replace("\"radius\"", "\"iconSet\":\"sf-symbols\",\"radius\"");
     assert!(serde_json::from_str::<Annotation>(&newer).is_ok());
 }
+
+#[test]
+fn an_icon_that_is_not_a_name_is_no_icon() {
+    // a file edited by hand: the interface reads anything but a string as "no icon"; so does this side, instead
+    // of refusing the whole annotation list at save or export
+    let plain = r##"{"kind":"stamp","id":"s","position":{"x":1,"y":2},"symbol":"check","color":{"r":1,"g":2,"b":3,"a":255},"radius":10}"##;
+    for bad in [
+        "7",
+        "1.5",
+        "true",
+        "null",
+        "[]",
+        r#"["rocket"]"#,
+        "{}",
+        r#"{"name":"rocket"}"#,
+    ] {
+        let json = plain.replace("\"radius\"", &format!("\"icon\":{bad},\"radius\""));
+        let list: Vec<Annotation> = serde_json::from_str(&format!("[{json},{plain}]"))
+            .unwrap_or_else(|e| panic!("icon {bad}: {e}"));
+        assert_eq!(list.len(), 2);
+        assert!(
+            matches!(
+                &list[0],
+                Annotation::Stamp {
+                    icon: None,
+                    symbol: StampSymbol::Check,
+                    ..
+                }
+            ),
+            "icon {bad}"
+        );
+        // it is written back as a stamp without an icon
+        assert!(!serde_json::to_string(&list[0]).unwrap().contains("icon"));
+    }
+    // a name is still a name, and the other fields are still checked
+    let named = plain.replace("\"radius\"", "\"icon\":\"rocket\",\"radius\"");
+    assert!(
+        matches!(serde_json::from_str::<Annotation>(&named).unwrap(), Annotation::Stamp { icon: Some(i), .. } if i == "rocket")
+    );
+    let broken = plain.replace("\"radius\":10", "\"icon\":7,\"radius\":\"wide\"");
+    assert!(serde_json::from_str::<Annotation>(&broken).is_err());
+}
