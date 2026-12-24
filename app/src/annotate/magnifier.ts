@@ -192,15 +192,22 @@ export function placeBubble(source: Rect, zoom: number, picture: { width: number
 }
 
 /**
- * The range and step of the zoom slider for a magnifier at `zoom`: 1.5× to 6× in steps of 0.5, widened to `zoom` and
- * with a finer step when a corner drag (or a file) gave another value, so the slider shows the real one.
+ * The range and step of the zoom slider for a magnifier at `zoom` (and the `others` selected with it): 1.5× to 6× in
+ * steps of 0.5, widened to every zoom and with a finer step when a corner drag (or a file) gave another value, so the
+ * slider shows the real ones.
  */
-export function zoomSlider(zoom: number): { min: number; max: number; step: number } {
-  const { min, max, step } = MAGNIFIER_ZOOM, onStep = Math.abs(zoom / step - Math.round(zoom / step)) < 1e-9;
-  return { min: Math.min(min, zoom), max: Math.max(max, zoom), step: onStep ? step : 0.05 };
+export function zoomSlider(zoom: number, ...others: number[]): { min: number; max: number; step: number } {
+  const { min, max, step } = MAGNIFIER_ZOOM, all = [zoom, ...others], onStep = all.every((z) => Math.abs(z / step - Math.round(z / step)) < 1e-9);
+  return { min: Math.min(min, ...all), max: Math.max(max, ...all), step: onStep ? step : 0.05 };
 }
 /** A zoom as the interface shows it: "2×", "2.5×", "3.25×". */
 export const zoomLabel = (zoom: number): string => `${Math.round(zoom * 100) / 100}×`;
+/** The zooms of a selection as the interface shows them: the one they share, or from the smallest to the largest
+ * ("2× – 4×") when they differ. */
+export function zoomsLabel(zooms: number[]): string {
+  const lo = Math.min(...zooms), hi = Math.max(...zooms);
+  return lo === hi ? zoomLabel(lo) : `${zoomLabel(lo)} – ${zoomLabel(hi)}`;
+}
 
 /** `list` with `patch` on the magnifiers of `ids`. The same list when nothing changes. */
 export function restyleMagnifiers(list: Annotation[], ids: ReadonlySet<string>, patch: { shape?: MagnifierShape; zoom?: number; connector?: boolean; pixelated?: boolean }): Annotation[] {

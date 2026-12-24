@@ -12,7 +12,7 @@ import { EMPTY_HISTORY, historyPush, historyRedo, historyUndo } from './history'
 import { describeStep } from './historyLog';
 import {
   bubbleRect, clampZoom, connectorLine, cornerRadius, detailWidth, drawableLens, isMagnifier, lensOf, MAGNIFIER_ZOOM, magnifierBounds,
-  magnifierPartAt, MIN_SOURCE, moveMagnifierPart, placeBubble, resizeSource, restyleMagnifiers, sourcePoint, zoomLabel, zoomSlider, zoomToPoint,
+  magnifierPartAt, MIN_SOURCE, moveMagnifierPart, placeBubble, resizeSource, restyleMagnifiers, sourcePoint, zoomLabel, zoomSlider, zoomsLabel, zoomToPoint,
   type Lens, type Magnifier,
 } from './magnifier';
 import { MagnifierItem } from './MagnifierItem';
@@ -160,11 +160,17 @@ describe('the zoom', () => {
     expect(zoomSlider(1.2)).toEqual({ min: 1.2, max: 6, step: 0.05 });
     expect(zoomSlider(9)).toEqual({ min: 1.5, max: 9, step: 0.5 });
     expect(zoomSlider(3.25)).toEqual({ min: 1.5, max: 6, step: 0.05 });
+    // several magnifiers selected: the range holds every zoom, and the step is fine as soon as one is off the steps
+    expect(zoomSlider(2, 9, 1.2)).toEqual({ min: 1.2, max: 9, step: 0.05 });
+    expect(zoomSlider(2, 4)).toEqual({ min: 1.5, max: 6, step: 0.5 });
   });
   it('is written as a factor', () => {
     expect(zoomLabel(2)).toBe('2×');
     expect(zoomLabel(2.5)).toBe('2.5×');
     expect(zoomLabel(3.2499999)).toBe('3.25×');
+    // a selection: the zoom its magnifiers share, or from the smallest to the largest when they differ
+    expect(zoomsLabel([2, 2])).toBe('2×');
+    expect(zoomsLabel([3, 2, 4.5])).toBe('2× – 4.5×');
   });
   it('follows a corner of the bubble: the bubble keeps its centre, the source does not change', () => {
     const m = mag('m');

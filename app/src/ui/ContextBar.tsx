@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type SpotlightVariant, type StampId } from '../annotate/toolState';
 import { dimLayer, dimSlider } from '../annotate/spotlight';
-import { clampZoom, zoomLabel, zoomSlider, type Magnifier } from '../annotate/magnifier';
+import { clampZoom, zoomSlider, zoomsLabel, type Magnifier } from '../annotate/magnifier';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -398,7 +398,9 @@ function MagnifierChoices({ annot, items }: { annot: AnnotatorApi; items: Magnif
   // one value when every selected magnifier has it, else none
   const one = <T,>(of: (m: Magnifier) => T, tool: T): T | null => (!items ? tool : items.every((m) => of(m) === of(items[0])) ? of(items[0]) : null);
   const shape = one((m) => m.shape, st.magnifier), connector = one((m) => m.connector !== false, st.magnifierConnector), pixelated = one((m) => !!m.pixelated, st.magnifierPixelated);
-  const zoom = clampZoom(items ? items[0].zoom : st.magnifierZoom), range = zoomSlider(zoom); // the real value, also after a corner drag
+  // the real values, also after a corner drag; magnifiers of different zooms show their range (the handle is on the first one's)
+  const zooms = items ? items.map((m) => clampZoom(m.zoom)) : [clampZoom(st.magnifierZoom)];
+  const zoom = zooms[0], range = zoomSlider(zoom, ...zooms.slice(1)), shownZoom = zoomsLabel(zooms);
   const toggle = (label: string, on: boolean | null, set: (v: boolean) => void) => (
     <button type="button" role="switch" aria-checked={on === true} className={`ctx-switch${on ? ' on' : ''}`} title={t(label)} onClick={() => set(!on)}>
       <span className="adv-knob" aria-hidden="true" />{t(label)}
@@ -414,9 +416,9 @@ function MagnifierChoices({ annot, items }: { annot: AnnotatorApi; items: Magnif
       </div>
       <label className="ctx-group" title={t('Zoom')}>
         <span className="ctx-cap">{t('Zoom')}</span>
-        <input type="range" className="ctx-range" min={range.min} max={range.max} step={range.step} value={zoom} aria-label={t('Zoom')} aria-valuetext={zoomLabel(zoom)}
+        <input type="range" className="ctx-range" min={range.min} max={range.max} step={range.step} value={zoom} aria-label={t('Zoom')} aria-valuetext={shownZoom}
           onChange={(e) => annot.setStyle({ magnifierZoom: Number(e.target.value) })} />
-        <span className="ctx-cap" aria-hidden="true">{zoomLabel(zoom)}</span>
+        <span className="ctx-cap" aria-hidden="true">{shownZoom}</span>
       </label>
       {toggle('Connecting line', connector, (v) => annot.setStyle({ magnifierConnector: v }))}
       {toggle('Sharp pixels', pixelated, (v) => annot.setStyle({ magnifierPixelated: v }))}
