@@ -263,7 +263,10 @@ fn buffer<T: Clone + Default>(len: usize, w: u32, h: u32) -> Result<Vec<T>, Anno
 }
 
 /// Most cells of one of the two blur buffers of the shadow (2 bytes a cell: 8 MiB each). The shadow is blurred in
-/// strips of rows, and at a reduced resolution when its blur is wide, so its memory does not grow with the picture.
+/// strips of rows, without the columns between the two ends of the box (the mask is the same in all of them), and at
+/// a reduced resolution when its blur is wide, so its memory does not grow with the picture. A buffer is then at most
+/// about (shorter side + 6 reaches) x (`SHADOW_STRIP` + 2 reaches) cells, with a reach under 100 cells: within the
+/// budget for every picture whose shorter side is at most 16384 px, so for every picture the app opens (2^28 px).
 const SHADOW_BUDGET: usize = 4 << 20;
 /// Fewest rows of a strip (it wins over the budget: a strip of one row would blur its whole margin again for every
 /// row). A strip has as many rows as the budget allows: a small picture is blurred in one go.
@@ -283,7 +286,12 @@ struct Shadow {
     /// Cell of the first column and row of the mask, and its size: the box and the reach of the blur around it.
     x: i64,
     y: i64,
+    /// Columns the buffer holds. Between the two ends of the box (further from its corners than twice the blur's
+    /// reach) every column of the mask is the same: the buffer keeps the `left` first columns, leaves out the `gap`
+    /// next ones (they are the column `left - 1`), and keeps the rest. A very wide picture costs no more than a narrow one.
     cols: usize,
+    left: usize,
+    gap: usize,
     rows: usize,
     /// Rows a strip answers for.
     strip: usize,
@@ -311,8 +319,21 @@ impl Shadow {
             rect[0].floor() as i64 - reach as i64,
             rect[1].floor() as i64 - reach as i64,
         );
-        let cols = (rect[2].ceil() as i64 + reach as i64 - x) as usize;
+        let wide = (rect[2].ceil() as i64 + reach as i64 - x) as usize;
         let rows = (rect[3].ceil() as i64 + reach as i64 - y) as usize;
+        // `coverage` does not depend on the column where its centre is at least one cell inside the straight part of
+        // the box's top and bottom edges. A blur moves that limit by its radius, so 2 x reach of those columns on
+        // each side keep every column held exact, whatever lies across the gap.
+        let corner = rect[4].min((rect[2] - rect[0]) / 2.0).max(0.0);
+        let first = (rect[0] + corner + 0.5 - x as f64).ceil() as i64;
+        let last = (rect[2] - corner - 1.5 - x as f64).floor() as i64;
+        let (left, until) = (first + 2 * reach as i64 + 1, last - 2 * reach as i64);
+        let (left, gap) = if first >= 0 && until > left {
+            (left as usize, (until - left) as usize)
+        } else {
+            (wide, 0)
+        };
+        let cols = wide - gap;
         let strip = (SHADOW_BUDGET / cols.max(1))
             .saturating_sub(2 * reach)
             .max(SHADOW_STRIP);
@@ -324,6 +345,8 @@ impl Shadow {
             x,
             y,
             cols,
+            left,
+            gap,
             rows,
             strip,
             held: (0, 0),
@@ -372,7 +395,8 @@ impl Shadow {
         for j in 0..h {
             let py = (self.y + (lo + j) as i64) as f64 + 0.5;
             for i in 0..w {
-                let px = (self.x + i as i64) as f64 + 0.5;
+                let col = if i < self.left { i } else { i + self.gap };
+                let px = (self.x + col as i64) as f64 + 0.5;
                 self.mask[j * w + i] =
                     (coverage(px, py, x0, y0, x1, y1, r) * 65535.0).round() as u16;
             }
@@ -389,10 +413,16 @@ impl Shadow {
 
     /// The mask at the cell `(i, j)`, 0..=1; zero outside the mask. `j` must be in the strip held.
     fn cell(&self, i: i64, j: i64) -> f64 {
-        if i < 0 || j < 0 || i as usize >= self.cols || j as usize >= self.rows {
+        if i < 0 || j < 0 || i as usize >= self.cols + self.gap || j as usize >= self.rows {
             return 0.0;
         }
-        f64::from(self.mask[(j as usize - self.held.0) * self.cols + i as usize]) / 65535.0
+        // the column of the buffer: those left out are all the last one before the gap
+        let i = match i as usize {
+            i if i < self.left => i,
+            i if i < self.left + self.gap => self.left - 1,
+            i => i - self.gap,
+        };
+        f64::from(self.mask[(j as usize - self.held.0) * self.cols + i]) / 65535.0
     }
 
     /// Makes the rows `from..=to` of the mask exact in the buffer (those inside the mask).
@@ -408,7 +438,7 @@ impl Shadow {
     fn at(&mut self, x: u32, y: u32) -> f64 {
         if self.k == 1 {
             let (i, j) = (i64::from(x) - self.x, i64::from(y) - self.y);
-            if i < 0 || j < 0 || i as usize >= self.cols || j as usize >= self.rows {
+            if i < 0 || j < 0 || i as usize >= self.cols + self.gap || j as usize >= self.rows {
                 return 0.0;
             }
             self.hold(j, j);
@@ -419,7 +449,7 @@ impl Shadow {
         let u = (f64::from(x) + 0.5) / f - self.x as f64 - 0.5;
         let v = (f64::from(y) + 0.5) / f - self.y as f64 - 0.5;
         let (i, j) = (u.floor() as i64, v.floor() as i64);
-        if i < -1 || j < -1 || i >= self.cols as i64 || j >= self.rows as i64 {
+        if i < -1 || j < -1 || i >= (self.cols + self.gap) as i64 || j >= self.rows as i64 {
             return 0.0;
         }
         self.hold(j, j + 1);
@@ -774,17 +804,27 @@ mod tests {
     #[test]
     fn the_shadow_of_a_large_picture_stays_within_its_budget() {
         // the two buffers of the whole picture and the blur's reach were about 330 MB for 8000 x 6000
+        // and a very wide one went over the budget while only the rows were bounded: 25000 x 517 at full strength
+        // took 5.09 M cells a buffer, 65000 x 530 about 27 MiB
         for (w, h) in [
             (8000u32, 6000u32),
             (6000, 8000),
             (16000, 9000),
             (30000, 2000),
+            (25000, 517),
+            (65000, 530),
+            (530, 65000),
+            (500_000, 530),
+            (530, 500_000),
+            (16384, 16384),
         ] {
             for (radius, strength) in [
                 (2.0, 100.0),
                 (2.0, 50.0),
+                (2.0, 25.0),
                 (50.0, 100.0),
                 (50.0, 1.0),
+                (0.0, 100.0),
                 (0.0, 0.5),
             ] {
                 let s = shadow_of(&look(radius, strength), w, h);
@@ -826,9 +866,20 @@ mod tests {
         let mut whole = make(1, |s| s.rows);
         let mut strips = make(1, |_| 16);
         let mut coarse = make(2, |s| s.strip);
+        // every column held, as before the columns between the two ends of the box were left out
+        let mut columns = Shadow::plan(sigma, g.radius, rect, 1);
+        (columns.cols, columns.left, columns.gap) =
+            (columns.cols + columns.gap, columns.cols + columns.gap, 0);
+        columns.strip = columns.rows;
+        columns.mask = vec![0; columns.cells()];
+        columns.other = vec![0; columns.cells()];
+        assert!(whole.gap > 0 && coarse.gap > 0 && whole.cols + whole.gap == columns.cols);
         assert!(sigma / 2.0 >= SHADOW_MIN_SIGMA, "sigma {sigma}");
         let mut worst = 0.0f64;
         for y in 0..lay.height {
+            for x in 0..lay.width {
+                assert_eq!(whole.at(x, y), columns.at(x, y), "columns at {x},{y}");
+            }
             for x in (0..lay.width).step_by(3) {
                 let v = whole.at(x, y);
                 assert_eq!(strips.at(x, y), v, "strips at {x},{y}");
