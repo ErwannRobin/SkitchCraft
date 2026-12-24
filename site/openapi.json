@@ -894,7 +894,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "kind": { "type": "string", "enum": ["arrow", "rect", "ellipse", "text", "marker", "stamp", "emoji", "highlight", "redaction", "pen", "highlighter", "image", "spotlight"], "x-fallback": "read as {kind: \"generic\", original_kind} with its place, colour and text" }
+                "kind": { "type": "string", "enum": ["arrow", "rect", "ellipse", "text", "marker", "stamp", "emoji", "highlight", "redaction", "pen", "highlighter", "image", "spotlight", "magnifier"], "x-fallback": "read as {kind: \"generic\", original_kind} with its place, colour and text" }
               }
             }
           }

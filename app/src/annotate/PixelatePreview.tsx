@@ -35,13 +35,13 @@ function tile(fetch: Fetch, docId: number, level: number, col: number, row: numb
   return p;
 }
 
-interface Job { doc: ImageSummary; region: Rect; mode: RedactMode; block: number; layers: ImageLayer[]; round: boolean }
+interface Job { doc: ImageSummary; region: Rect; mode: RedactMode; block: number; layers: ImageLayer[]; round: boolean; /** Most tiles read (default 12). */ maxTiles?: number }
 type Gathered = { ready: true; s: number; lvW: number; lvH: number; lx0: number; ly0: number; rw: number; rh: number; px: Uint8ClampedArray };
 /** Level pixels of `region` grown by `pad`, or the tile requests still missing. */
-function gather(fetch: Fetch, { doc, region, mode, block }: Job): Gathered | { ready: false; wait: Promise<unknown> } {
+function gather(fetch: Fetch, { doc, region, mode, block, maxTiles }: Job): Gathered | { ready: false; wait: Promise<unknown> } {
   // "remove" is smooth: a level about 128 px across the area is plenty
   const want = mode === 'erase' ? Math.max(1, Math.max(region.width, region.height) / 128) : block;
-  const L = pickLevel(doc.levels, doc.width, doc.tileSize, region, want);
+  const L = pickLevel(doc.levels, doc.width, doc.tileSize, region, want, maxTiles);
   const lv = doc.levels[L], T = doc.tileSize, s = lv.width / doc.width, pad = mode === 'erase' ? 1 : 0;
   const lx0 = Math.max(0, Math.floor(region.x * s) - pad), ly0 = Math.max(0, Math.floor(region.y * s) - pad);
   const lx1 = Math.min(lv.width, Math.max(lx0 + 1, Math.ceil((region.x + region.width) * s) + pad));
@@ -225,4 +225,68 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
       <rect x={r.x} y={r.y} width={r.width} height={r.height} fill="none" pointerEvents="all" />
     </g>
   );
+});
+
+// ---- the picture itself, for a magnifier's bubble
+
+/** Side of the grid the patch is cut on (document px): a source that moves a little keeps its patch. */
+const PATCH_GRID = 64;
+/** Tiles read for one patch at most; a larger source is read from a coarser level. */
+const PATCH_TILES = 24;
+const patches = new Map<string, Preview>();
+const PATCH_MAX = 48;
+
+/**
+ * The pixels of the picture around `region`, as an image in document px: what a magnifier's bubble enlarges
+ * (annotate/MagnifierItem.tsx). Read from the picture's tiles at full size (from a coarser level when the area is
+ * large), on a coarse grid so a small move does not read it again. Outside the picture there is nothing to show.
+ */
+export const PicturePatch = memo(function PicturePatch({ region, doc, fetchRef, pixelated = false, player }: {
+  region: Rect; doc: ImageSummary | null; fetchRef: FetchRef;
+  /** Sharp blocks when enlarged, instead of smoothed pixels. */
+  pixelated?: boolean;
+  player?: AnimationPlayer | null;
+}) {
+  const [fi, setFi] = useState(() => (player?.info() ? player.index() : -1));
+  useEffect(() => {
+    if (!player) { setFi(-1); return; }
+    const on = () => setFi(player.info() ? player.index() : -1);
+    on();
+    return player.subscribe(on);
+  }, [player]);
+  // a pixel more on each side (smoothing reads the neighbours), then out to the grid, then cut to the picture
+  const g = PATCH_GRID, x0 = Math.floor((region.x - 1) / g) * g, y0 = Math.floor((region.y - 1) / g) * g;
+  const grown = { x: x0, y: y0, width: Math.ceil((region.x + region.width + 1) / g) * g - x0, height: Math.ceil((region.y + region.height + 1) / g) * g - y0 };
+  const r = doc ? snapRect(grown, doc.width, doc.height) : grown;
+  const key = doc && r.width >= 1 && r.height >= 1 ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}${fi >= 0 ? `:f${fi}` : ''}` : '';
+  const [pv, setPv] = useState<Preview | null>(() => patches.get(key) ?? null);
+  const latest = useRef({ doc, r, key, frame: null as FrameData | null });
+  latest.current = { doc, r, key, frame: fi >= 0 && player ? player.frame(fi) : null };
+  const timer = useRef(0);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const run = () => {
+      timer.current = 0;
+      const { doc: d, r: rr, key: k, frame: fr } = latest.current;
+      const f = fetchRef.current;
+      if (!d || !f || !k) return;
+      const cached = patches.get(k);
+      if (cached) { setPv(cached); return; }
+      const job: Job = { doc: d, region: rr, mode: 'pixelate', block: 1, layers: [], round: false, maxTiles: PATCH_TILES };
+      const got = fr ? gatherFrame(fr, job) : gather(f, job);
+      if (!got.ready) { void got.wait.then(() => setTick((n) => n + 1)); return; }
+      const url = toUrl(got.px, got.rw, got.rh);
+      if (!url) return;
+      const res: Preview = { key: k, url, x: got.lx0 / got.s, y: got.ly0 / got.s, w: got.rw / got.s, h: got.rh / got.s, smooth: !pixelated };
+      if (patches.size > PATCH_MAX) patches.delete(patches.keys().next().value as string);
+      patches.set(k, res);
+      setPv(res);
+    };
+    if (!timer.current) timer.current = window.setTimeout(run, 0);
+    return () => { if (timer.current) window.clearTimeout(timer.current); timer.current = 0; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tick]);
+  // the last patch stays where its pixels are until the next one is ready: it still shows the right place
+  if (!pv || !key) return null;
+  return <image href={pv.url} x={pv.x} y={pv.y} width={pv.w} height={pv.h} preserveAspectRatio="none" style={{ imageRendering: pixelated ? 'pixelated' : 'auto' }} />;
 });

@@ -314,7 +314,7 @@ describe('serialization', () => {
     expect(documentVersion(list)).toBe(2);
     expect(documentVersion([box('r', 0, 0)])).toBe(1);
     expect(documentVersion([])).toBe(1);
-    expect(DOCUMENT_VERSION).toBe(2);
+    expect(DOCUMENT_VERSION).toBeGreaterThanOrEqual(2); // this app reads them (later kinds raise it: magnifier.test.ts)
   });
   it('is described in the sidecar of a share: its place, shape and strength', () => {
     const s = buildSidecar([spot('a', 10, 10, { shape: 'ellipse', dim: 0.6 })], { x: 5, y: 5, width: 100, height: 60 }, 100, 60);

@@ -1,6 +1,7 @@
 import type { Annotation, Color, Point, Rect, StampSymbol } from '../lib/types';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { lineWidth } from './lineFont';
+import { magnifierBounds, magnifierPartAt } from './magnifier';
 
 export const FONT_STACK = '"Arial Rounded MT Bold", "Helvetica Neue", "Segoe UI", Arial, "DejaVu Sans", sans-serif';
 /** Arrow stroke width as a multiple of the base width w. */
@@ -270,7 +271,7 @@ export function rotatePoint(p: Point, c: Point, deg: number): Point {
 }
 
 export type Rotatable = Extract<Annotation, { rotation?: number }>;
-export const isRotatable = (a: Annotation): a is Rotatable => a.kind !== 'arrow' && a.kind !== 'pen' && a.kind !== 'redaction';
+export const isRotatable = (a: Annotation): a is Rotatable => a.kind !== 'arrow' && a.kind !== 'pen' && a.kind !== 'redaction' && a.kind !== 'magnifier';
 export const rotationOf = (a: Annotation): number => (isRotatable(a) ? a.rotation ?? 0 : 0);
 
 /** Rotation pivot from model data only (null for kinds that cannot rotate). */
@@ -291,6 +292,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
       return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.stroke.width) ?? (a.via ? [a.start, a.via, a.end] : [a.start, a.end]));
     case 'rect': case 'ellipse': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
     case 'highlight': case 'redaction': case 'image': case 'spotlight': return a.bounds;
+    case 'magnifier': return magnifierBounds(a);
     case 'text': {
       const l = textLayout(a.position, a.content, a.size, false, () => 0);
       const line = a.line;
@@ -372,6 +374,8 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
       if (a.shape !== 'ellipse' || rx < 1e-6 || ry < 1e-6) return distToRectOutline(p, a.bounds) <= tol;
       return Math.abs(Math.hypot((p.x - a.bounds.x - rx) / rx, (p.y - a.bounds.y - ry) / ry) - 1) * Math.min(rx, ry) <= tol;
     }
+    // the bubble, the mark around the source (not what is inside it) and the line between them
+    case 'magnifier': return magnifierPartAt(a, p, tol) !== null;
     case 'text': case 'marker': case 'emoji': return inRect(p, bodyBox(a, measure), tol);
     case 'stamp': {
       if (Math.hypot(p.x - a.position.x, p.y - a.position.y) <= a.radius + tol) return true;
@@ -420,6 +424,7 @@ export function translateAnnotation(a: Annotation, dx: number, dy: number): Anno
   switch (a.kind) {
     case 'arrow': return { ...a, start: mv(a.start), end: mv(a.end), via: a.via ? mv(a.via) : a.via };
     case 'rect': case 'ellipse': case 'highlight': case 'redaction': case 'image': case 'spotlight': return { ...a, bounds: mr(a.bounds) };
+    case 'magnifier': return { ...a, source: mr(a.source), center: mv(a.center) };
     case 'text': case 'marker': case 'stamp': return { ...a, position: mv(a.position) };
     case 'emoji': return { ...a, center: mv(a.center) };
     case 'pen': return { ...a, points: a.points.map(mv) };

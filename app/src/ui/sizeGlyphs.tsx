@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { keepTyping } from './Popover';
 import type { PenVariant, ShapeVariant, SizeId, ToolId } from '../annotate/toolState';
 import type { Annotation } from '../lib/types';
-import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, SPOTLIGHT_GLYPH, type Glyph } from './toolGlyphs';
+import { GLYPH, MAGNIFIER_GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, SPOTLIGHT_GLYPH, type Glyph } from './toolGlyphs';
 
 export const SIZE_IDS: SizeId[] = ['s', 'm', 'l', 'xl', 'xxl'];
 /** Full names (tooltips, menu items); the short chip letters stay in the context bar. */
@@ -48,6 +48,7 @@ export function sizeContext(tool: ToolId, variant?: ShapeVariant | 'pen' | 'high
     case 'marker': case 'stamp': return CTX.marker;
     case 'pen': return variant === 'highlighter' ? CTX.highlighter : CTX.stroke;
     case 'shape': return variant === 'highlightBox' ? null : variant === 'line' ? CTX.line : CTX.border;
+    case 'magnifier': return CTX.border;
     default: return null;
   }
 }
@@ -58,7 +59,7 @@ function bySubject(k: SizeSubject): SizeContext | null {
     case 'line': return CTX.line;
     case 'pen': return CTX.stroke;
     case 'highlighter': return CTX.highlighter;
-    case 'rect': case 'ellipse': return CTX.border;
+    case 'rect': case 'ellipse': case 'magnifier': return CTX.border;
     case 'text': return CTX.text;
     case 'marker': case 'stamp': return CTX.marker;
     case 'emoji': return CTX.emoji;
@@ -94,6 +95,7 @@ export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant
       case 'highlight': return SHAPE_GLYPH.highlightBox;
       case 'redaction': return REDACT_GLYPH.pixelate;
       case 'spotlight': return SPOTLIGHT_GLYPH[sel.kind === 'spotlight' ? sel.shape : 'rect'];
+      case 'magnifier': return MAGNIFIER_GLYPH[sel.kind === 'magnifier' && sel.shape === 'rect' ? 'rect' : 'ellipse'];
       case 'image': return GLYPH.select;
     }
   }
@@ -102,6 +104,7 @@ export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant
     case 'pen': return PEN_GLYPH[pen];
     case 'redact': return REDACT_GLYPH.pixelate;
     case 'spotlight': return SPOTLIGHT_GLYPH.rect;
+    case 'magnifier': return MAGNIFIER_GLYPH.ellipse;
     case 'stamp': return GLYPH.marker;
     default: return GLYPH[tool];
   }

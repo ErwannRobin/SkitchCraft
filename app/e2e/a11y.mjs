@@ -23,6 +23,22 @@ const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'erro
 /** Known problems: an axe rule and a pattern of the failing element's selector. Fix them, then delete the entry. */
 const KNOWN = [];
 
+/** Picks the magnifier tool with its key and waits for its options. */
+async function magnifierTool(p) {
+  await p.keyboard.press('g');
+  await p.waitForSelector('input[type="range"][aria-label="Zoom"]');
+}
+/** Draws a magnifier with a drag in the middle of the picture (the pointer of the headless page) and waits for its bubble. */
+async function drawMagnifier(p) {
+  const box = await p.locator('.gl-canvas').boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await p.mouse.move(x - 40, y - 40);
+  await p.mouse.down();
+  await p.mouse.move(x, y, { steps: 4 });
+  await p.mouse.up();
+  await p.waitForSelector('g.magnifier');
+}
+
 /** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it. */
 const SCENES = [
   { name: 'empty window, light', url: '', ready: '.empty-brand' },
@@ -30,6 +46,11 @@ const SCENES = [
   { name: 'empty window, Arabic', url: '', ready: '.empty-brand', context: { locale: 'ar' } },
   { name: 'picture open', url: IMAGE, ready: '.gl-canvas' },
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
+  // The magnifier: its tool options (shape, zoom, line, pixels), then one drawn and selected (its bubble and its handles).
+  ...['light', 'dark'].flatMap((colorScheme) => [
+    { name: `magnifier tool, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme }, act: magnifierTool },
+    { name: `magnifier selected, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme }, act: async (p) => { await magnifierTool(p); await drawMagnifier(p); } },
+  ]),
   { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   ...[['Save As', 's', '.fmt-card'], ['Export', 'e', '.send-tile']].flatMap(([name, key, ready]) => ['light', 'dark'].map((colorScheme) => ({
     name: `${name} sheet, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme },

@@ -3,6 +3,7 @@ import { ARROW_WIDTH, roundedCornerRadius } from './geometry';
 import { SIZE_FACTORS, STAMPS, stepSizeId, type SizeId, type ToolStyle } from './toolState';
 import { t } from '../i18n';
 import { clampDim } from './spotlight';
+import { clampZoom } from './magnifier';
 
 const sameRgb = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b;
 
@@ -22,6 +23,7 @@ export function recolourAnnotation(a: Annotation, color: Color): Annotation {
       return { ...a, color, symbol: kind.symbol, label: defaultText && a.label != null ? t(kind.label) : a.label };
     }
     case 'highlight': return { ...a, color: { ...color, a: a.color.a } };
+    case 'magnifier': return { ...a, stroke: { ...a.stroke, color } };
     case 'pen': return { ...a, stroke: { ...a.stroke, color: a.highlighter ? { ...color, a: a.stroke.color.a } : color } };
     case 'redaction': case 'emoji': case 'image': case 'spotlight': return a;
   }
@@ -55,6 +57,7 @@ export function resizeAnnotation(a: Annotation, w: number): Annotation {
     case 'arrow': return { ...a, stroke: { ...a.stroke, width: (a.head === false ? 1 : ARROW_WIDTH) * w } };
     case 'rect': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w }, cornerRadius: a.cornerRadius > 0 ? roundedCornerRadius(a.bounds.width, a.bounds.height, w) : 0 } : a;
     case 'ellipse': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w } } : a;
+    case 'magnifier': return { ...a, stroke: { ...a.stroke, width: w } };
     case 'pen': return { ...a, stroke: { ...a.stroke, width: a.highlighter ? 6 * w : w } };
     case 'text': return { ...a, size: 8 * w };
     case 'marker': case 'stamp': return { ...a, radius: 5 * w };
@@ -86,6 +89,7 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
     case 'marker': case 'stamp': out.color = a.color; w = a.radius / 5; break;
     case 'emoji': w = a.size / 14; break;
     case 'highlight': out.color = { ...a.color, a: 255 }; break;
+    case 'magnifier': out.color = { ...a.stroke.color, a: 255 }; w = a.stroke.width; break;
     case 'redaction': case 'image': case 'spotlight': break;
   }
   if (a.kind !== 'image' && 'outline' in a && a.outline) out.outline = a.outline;
@@ -122,6 +126,9 @@ export function toolStyleFromAnnotation(a: Annotation, base: number): Partial<To
       if (a.method !== 'solid') out.redact = a.method === 'erase' ? (a.shape === 'ellipse' ? 'eraseRound' : 'erase') : (a.shape === 'ellipse' ? 'round' : 'pixelate');
       break;
     case 'spotlight': out.spotlight = a.shape; out.spotlightDim = clampDim(a.dim); break;
+    case 'magnifier':
+      out.magnifier = a.shape; out.magnifierZoom = clampZoom(a.zoom); out.magnifierConnector = a.connector !== false; out.magnifierPixelated = !!a.pixelated;
+      break;
     default: break;
   }
   return out;

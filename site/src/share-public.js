@@ -395,7 +395,7 @@ export function waitText(seconds, lang) {
 const KIND_WORDS = {
   arrow: "arrow", rect: "rectangle", ellipse: "ellipse", marker: "numbered marker", stamp: "stamp", emoji: "emoji",
   highlight: "highlight", highlighter: "highlight", redaction: "hidden area", pen: "drawing", image: "inserted picture",
-  spotlight: "spotlight",
+  spotlight: "spotlight", magnifier: "magnifier",
 };
 const MAX_NOTES = 6;
 const MAX_NOTE = 100;

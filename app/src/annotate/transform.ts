@@ -90,6 +90,11 @@ export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
       return withRotation({ ...a, bounds: m.bounds }, m.rotation);
     }
     case 'redaction': return { ...a, bounds: boundsOfPoints(rectCorners(a.bounds).map(map)) };
+    case 'magnifier': {
+      // the source stays an upright box around the same place (a quarter turn swaps its sides); the bubble follows its centre
+      const m = mapBox(a.source, 0, map);
+      return { ...a, source: m.bounds, center: map(a.center), stroke: { ...a.stroke, width: a.stroke.width * m.k } };
+    }
     case 'image': {
       // the picture is not symmetric: no quarter-turn folding into a width/height swap, the rotation carries it
       const c = rectCentre(a.bounds), c2 = map(c), j = jacobian(map, c), r = (rotationOf(a) * Math.PI) / 180;
@@ -184,7 +189,7 @@ export const mapRectBounds = (r: Rect, map: PointMap): Rect => boundsOfPoints(re
 
 // ---------- selection transforms ----------
 
-/** Rotates by `d` degrees (clockwise) around `about`. Arrows and pens move their points; redactions never move. */
+/** Rotates by `d` degrees (clockwise) around `about`. Arrows and pens move their points; redactions and magnifiers never move. */
 export function rotateAnnotation(a: Annotation, d: number, about: Point): Annotation {
   const rp = (p: Point) => rotatePoint(p, about, d);
   const recentre = (b: Rect): Rect => { const c = rp(rectCentre(b)); return { ...b, x: c.x - b.width / 2, y: c.y - b.height / 2 }; };
@@ -192,13 +197,14 @@ export function rotateAnnotation(a: Annotation, d: number, about: Point): Annota
     case 'arrow': return { ...a, start: rp(a.start), end: rp(a.end), via: a.via ? rp(a.via) : a.via };
     case 'pen': return { ...a, points: a.points.map(rp) };
     case 'redaction': return a; // must stay on the pixels it hides
+    case 'magnifier': return a; // its source stays on the pixels it shows, upright
     case 'rect': case 'ellipse': case 'highlight': case 'image': case 'spotlight': return withRotation({ ...a, bounds: recentre(a.bounds) }, normDeg(rotationOf(a) + d));
     case 'text': case 'marker': case 'stamp': return withRotation({ ...a, position: rp(a.position) }, normDeg(rotationOf(a) + d));
     case 'emoji': return withRotation({ ...a, center: rp(a.center) }, normDeg(rotationOf(a) + d));
   }
 }
 
-/** Scales positions and sizes by k around `about`. Stroke widths are kept; redactions never change. */
+/** Scales positions and sizes by k around `about`. Stroke widths are kept; redactions and magnifiers never change. */
 export function scaleAnnotation(a: Annotation, k: number, about: Point): Annotation {
   const sp = (p: Point): Point => ({ x: about.x + (p.x - about.x) * k, y: about.y + (p.y - about.y) * k });
   const sb = (b: Rect): Rect => { const c = sp(rectCentre(b)), w = b.width * k, h = b.height * k; return { x: c.x - w / 2, y: c.y - h / 2, width: w, height: h }; };
@@ -207,7 +213,7 @@ export function scaleAnnotation(a: Annotation, k: number, about: Point): Annotat
     case 'pen': return { ...a, points: a.points.map(sp) };
     case 'rect': return { ...a, bounds: sb(a.bounds), cornerRadius: a.cornerRadius * k };
     case 'ellipse': case 'highlight': case 'image': case 'spotlight': return { ...a, bounds: sb(a.bounds) };
-    case 'redaction': return a;
+    case 'redaction': case 'magnifier': return a;
     case 'text': return { ...a, position: sp(a.position), size: a.size * k };
     case 'marker': case 'stamp': return { ...a, position: sp(a.position), radius: a.radius * k };
     case 'emoji': return { ...a, center: sp(a.center), size: a.size * k };

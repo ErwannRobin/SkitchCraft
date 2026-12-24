@@ -445,8 +445,16 @@ fn ora_layers(
         None
     } else {
         let mut pixels = vec![0u8; width as usize * height as usize * 4];
-        let report = sc_annotate::render(width, height, &mut pixels, &others, state.fonts())
-            .map_err(|e| CmdError::invalid(e.to_string()))?;
+        // over the background: a magnifier shows it (with the redactions burned in), enlarged, in this layer
+        let report = sc_annotate::render_over(
+            width,
+            height,
+            &base.pixels,
+            &mut pixels,
+            &others,
+            state.fonts(),
+        )
+        .map_err(|e| CmdError::invalid(e.to_string()))?;
         warnings.extend(report.warnings);
         Some(Raster {
             width,
@@ -498,19 +506,32 @@ fn ora_layers(
 const DOC_JSON: &str = "skitchcraft/document.json";
 /// The newest `.skitchcraft` version this app reads. A document is written with the lowest version that can read
 /// it ([`document_version`]), so an older app still opens every document it understands.
-pub(crate) const DOC_VERSION: u32 = 2;
+pub(crate) const DOC_VERSION: u32 = 3;
 
-/// The `.skitchcraft` version of a document holding `annotations`: 2 with a spotlight (an app that only reads
-/// version 1 does not know that kind and refuses the file with "saved by a newer SkitchCraft"), else 1.
+/// The `.skitchcraft` version of a document holding `annotations`: the highest version one of its kinds needs.
+/// 3 with a magnifier, 2 with a spotlight, else 1. An app that only reads an older version does not know the
+/// kind (it could neither draw nor save it) and refuses the file with "saved by a newer SkitchCraft"
+/// ([`check_document_version`]).
 pub(crate) fn document_version(annotations: &[Annotation]) -> u32 {
-    if annotations
+    annotations
         .iter()
-        .any(|a| matches!(a, Annotation::Spotlight { .. }))
-    {
-        2
-    } else {
-        1
+        .map(|a| match a {
+            Annotation::Magnifier { .. } => 3,
+            Annotation::Spotlight { .. } => 2,
+            _ => 1,
+        })
+        .max()
+        .unwrap_or(1)
+}
+
+/// Refuses a document whose `version` is above `newest`, the newest one the reading app knows.
+fn check_document_version(version: &serde_json::Value, newest: u32) -> Result<(), CmdError> {
+    if version.as_u64().is_some_and(|n| n > u64::from(newest)) {
+        return Err(CmdError::invalid(
+            "this document was saved by a newer SkitchCraft; update to open it",
+        ));
     }
+    Ok(())
 }
 const MAX_DOC_JSON: u64 = 256 << 20;
 const MAX_DOC_SOURCE: u64 = 4 << 30;
@@ -680,14 +701,7 @@ pub(crate) fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError
     if v["format"] != "skitchcraft" {
         return Err(not_ours());
     }
-    if v["version"]
-        .as_u64()
-        .is_some_and(|n| n > u64::from(DOC_VERSION))
-    {
-        return Err(CmdError::invalid(
-            "this document was saved by a newer SkitchCraft; update to open it",
-        ));
-    }
+    check_document_version(&v["version"], DOC_VERSION)?;
     let entry = v["source"]["entry"].as_str().unwrap_or_default();
     // only the entry this app writes (no other path inside the file is read)
     if entry != format!("skitchcraft/source.{}", source_ext(entry)) {
@@ -1566,6 +1580,138 @@ mod tests {
         assert_eq!(plain.get_pixel(32, 14).0, [0, 0, 0, 255], "the redaction");
     }
 
+    fn magnifier_json(id: &str, source: [u32; 4], center: [u32; 2]) -> serde_json::Value {
+        serde_json::json!({"kind": "magnifier", "id": id,
+            "source": {"x": source[0], "y": source[1], "width": source[2], "height": source[3]},
+            "center": {"x": center[0], "y": center[1]}, "zoom": 2, "shape": "rect", "pixelated": true,
+            "stroke": {"color": {"r": 0, "g": 0, "b": 255, "a": 255}, "width": 0}})
+    }
+
+    #[test]
+    fn documents_with_a_magnifier_are_version_3_and_each_kind_takes_the_lowest_version() {
+        let ann =
+            |v: &serde_json::Value| -> Annotation { serde_json::from_value(v.clone()).unwrap() };
+        let magnifier = magnifier_json("m", [2, 2, 6, 6], [26, 10]);
+        let spotlight = spotlight_json("s", 4, 4);
+        let plain = serde_json::json!({"kind": "rect", "id": "r", "bounds": {"x": 2, "y": 2, "width": 6, "height": 4},
+            "stroke": null, "fill": {"r": 255, "g": 0, "b": 0, "a": 255}, "cornerRadius": 0});
+        assert_eq!(document_version(&[]), 1);
+        assert_eq!(document_version(&[ann(&plain)]), 1);
+        assert_eq!(document_version(&[ann(&plain), ann(&spotlight)]), 2);
+        assert_eq!(document_version(&[ann(&magnifier)]), 3);
+        assert_eq!(
+            document_version(&[ann(&spotlight), ann(&magnifier), ann(&plain)]),
+            3
+        );
+        assert_eq!(DOC_VERSION, 3);
+
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 200, 200, 255]))
+            .save(&src)
+            .unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let out = dir.path().join("Loupe.skitchcraft");
+        for (objects, version) in [
+            (serde_json::json!([magnifier]), 3),
+            (serde_json::json!([spotlight, magnifier]), 3),
+            (serde_json::json!([spotlight]), 2),
+            (serde_json::json!([plain]), 1),
+            (serde_json::json!([]), 1),
+        ] {
+            save_document_impl(&state, opened.id, Some(&src), &objects, None, &out).unwrap();
+            assert_eq!(saved_version(&out), version, "{objects}");
+            let back = open_document_impl(&out).unwrap();
+            assert_eq!(back.annotations, objects, "every object comes back");
+        }
+        // an app that reads version 2 at most (spotlights, no magnifier) refuses a version 3 file cleanly; it still
+        // opens versions 1 and 2, and a file without a version
+        let refused = check_document_version(&serde_json::json!(3), 2).unwrap_err();
+        assert_eq!(refused.code, "invalid");
+        assert!(refused.message.contains("newer SkitchCraft"), "{refused:?}");
+        assert!(check_document_version(&serde_json::json!(2), 1).is_err());
+        for readable in [
+            serde_json::json!(1),
+            serde_json::json!(2),
+            serde_json::Value::Null,
+        ] {
+            assert!(check_document_version(&readable, 2).is_ok());
+        }
+        assert!(check_document_version(&serde_json::json!(3), DOC_VERSION).is_ok());
+        assert!(check_document_version(&serde_json::json!(4), DOC_VERSION).is_err());
+    }
+
+    #[test]
+    fn cloud_documents_never_show_in_a_magnifier_what_a_redaction_hides() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        let grey = image::Rgba([200, 200, 200, 255]);
+        let secret = image::Rgba([255, 0, 255, 255]);
+        let mut shot = image::RgbaImage::from_pixel(60, 30, grey);
+        for y in 4..10 {
+            for x in 4..10 {
+                shot.put_pixel(x, y, secret);
+            }
+        }
+        shot.save(&src).unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let redaction = serde_json::json!({"kind": "redaction", "id": "x",
+            "bounds": {"x": 4, "y": 4, "width": 6, "height": 6}, "method": "solid"});
+        // the source (2, 2) 10 x 10 covers the redaction; the bubble is (30, 5) 20 x 20
+        let magnifier = magnifier_json("m", [2, 2, 10, 10], [40, 15]);
+        let out = dir.path().join("Cloud.skitchcraft");
+        let picture = |bytes: &[u8]| {
+            std::fs::write(&out, bytes).unwrap();
+            let back = open_document_impl(&out).unwrap();
+            let picture = image::open(&back.source_path).unwrap().to_rgba8();
+            (back.annotations, picture)
+        };
+        let no_secret = |p: &image::RgbaImage| p.pixels().all(|c| *c != secret);
+        let black = image::Rgba([0, 0, 0, 255]);
+        // under the redaction in the list: burned into the picture with it, showing the redaction
+        let objects = serde_json::json!([magnifier, redaction]);
+        let (bytes, version) = cloud_document_bytes(&state, opened.id, &objects, None).unwrap();
+        let (annotations, burned) = picture(&bytes);
+        assert_eq!(
+            annotations,
+            serde_json::json!([]),
+            "nothing stays an object"
+        );
+        assert_eq!(version, 1);
+        assert!(no_secret(&burned));
+        assert_eq!(*burned.get_pixel(6, 6), black, "the redaction");
+        assert_eq!(*burned.get_pixel(40, 15), black, "the redaction, enlarged");
+        assert_eq!(*burned.get_pixel(32, 7), grey, "around it, enlarged");
+        // above the redaction: it stays an object (version 3), and the picture it will enlarge has the redaction
+        let objects = serde_json::json!([redaction, magnifier]);
+        let (bytes, version) = cloud_document_bytes(&state, opened.id, &objects, None).unwrap();
+        let (annotations, plain) = picture(&bytes);
+        assert_eq!(annotations, serde_json::json!([magnifier]));
+        assert_eq!(version, 3);
+        assert!(no_secret(&plain));
+        assert_eq!(*plain.get_pixel(6, 6), black);
+        assert_eq!(*plain.get_pixel(40, 15), grey, "not drawn into the picture");
+        // the layers other apps read hold the bubble, with the redaction in it
+        let read = sc_ora::read(&out, &sc_ora::Limits::default()).unwrap();
+        assert!(read.document.layers.iter().all(|l| no_secret(&l.image)));
+        let merged = sc_ora::composite(&read.document);
+        assert_eq!(*merged.get_pixel(40, 15), black);
+        assert!(no_secret(&merged));
+    }
+
+    #[test]
+    fn a_magnifier_needs_the_pixels_of_every_frame() {
+        let ann = |v: serde_json::Value| -> Annotation { serde_json::from_value(v).unwrap() };
+        assert!(samples_pixels(&ann(magnifier_json(
+            "m",
+            [2, 2, 6, 6],
+            [26, 10]
+        ))));
+        assert!(!samples_pixels(&ann(spotlight_json("s", 4, 4))));
+    }
+
     #[test]
     fn animations_rotate_by_any_angle_and_stay_animated() {
         use image::AnimationDecoder;
@@ -2391,6 +2537,77 @@ mod tests {
         let ov = &read.document.layers[1].image;
         assert_eq!(ov.get_pixel(90, 75).0, [0, 0, 0, 153]);
         assert_eq!(ov.get_pixel(65, 52).0, [0, 0, 0, 0]);
+        let worst = |pixels: &[u8]| {
+            pixels
+                .iter()
+                .zip(&expected.pixels)
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap()
+        };
+        let merged = sc_ora::composite(&read.document);
+        let diff = worst(merged.as_raw());
+        assert!(diff <= 2, "composite differs from flat export by {diff}");
+        let (reopened, _, _) = sc_engine::decode_file(&ora, &Default::default()).unwrap();
+        let diff = worst(&reopened.pixels);
+        assert!(diff <= 2, "mergedimage differs from flat export by {diff}");
+    }
+
+    #[test]
+    fn ora_composite_matches_flat_export_with_a_magnifier() {
+        use sc_annotate::{Color, Point, Stroke};
+        let (dir, state, id) = gradient_state();
+        // over the arrow and the redaction (both enlarged in the bubble), under the highlight
+        let mut anns = mixed_annotations();
+        anns.insert(
+            1,
+            Annotation::Magnifier {
+                id: "m".into(),
+                source: rc(4.0, 4.0, 20.0, 16.0),
+                center: Point { x: 60.0, y: 56.0 },
+                zoom: 2.0,
+                shape: sc_annotate::MagnifierShape::Rect,
+                stroke: Stroke {
+                    color: Color {
+                        r: 0,
+                        g: 0,
+                        b: 255,
+                        a: 255,
+                    },
+                    width: 3.0,
+                },
+                connector: true,
+                pixelated: false,
+                outline: Color::WHITE,
+            },
+        );
+        let ora = dir.path().join("o.ora");
+        let flat = dir.path().join("f.png");
+        let rep = export_impl(
+            &state,
+            id,
+            &anns,
+            ora.to_str().unwrap(),
+            None,
+            Some(&ora_options()),
+            None,
+        )
+        .unwrap();
+        assert!(rep.redactions_verified);
+        export_impl(&state, id, &anns, flat.to_str().unwrap(), None, None, None).unwrap();
+        let (expected, _, _) = sc_engine::decode_file(&flat, &Default::default()).unwrap();
+        let at = |x: usize, y: usize| &expected.pixels[(y * 96 + x) * 4..][..4];
+        assert_eq!(at(10, 10), [0, 0, 0, 255], "the redaction");
+        // the bubble is (40, 40) 40 x 32: the redaction (8, 8) 20 x 16 shows in it from (48, 48)
+        assert_eq!(at(52, 50), [0, 0, 0, 255], "the redaction, enlarged");
+
+        let read = sc_ora::read(&ora, &sc_ora::Limits::default()).unwrap();
+        // the bubble is in the annotations layer, with the pixels of the background (redaction burned in) enlarged
+        let bg = &read.document.layers[0].image;
+        assert_eq!(bg.get_pixel(52, 50).0, [104, 150, 90, 255]);
+        let ov = &read.document.layers[1].image;
+        assert_eq!(ov.get_pixel(52, 50).0, [0, 0, 0, 255]);
+        assert_eq!(ov.get_pixel(90, 75).0, [0, 0, 0, 0]);
         let worst = |pixels: &[u8]| {
             pixels
                 .iter()
@@ -3251,10 +3468,12 @@ fn export_animated_impl(
     Ok(())
 }
 
-/// True when an annotation reads the pixels under it (pixelate / erase): those need a full render per frame. Every
-/// other kind only paints, so it can be rendered once and blended over each frame.
+/// True when an annotation reads the pixels under it (pixelate / erase, and a magnifier, which shows them
+/// enlarged): those need a full render per frame. Every other kind only paints, so it can be rendered once and
+/// blended over each frame.
 fn samples_pixels(a: &Annotation) -> bool {
-    matches!(a, Annotation::Redaction { method, .. } if !matches!(method, sc_annotate::RedactionMethod::Solid))
+    matches!(a, Annotation::Magnifier { .. })
+        || matches!(a, Annotation::Redaction { method, .. } if !matches!(method, sc_annotate::RedactionMethod::Solid))
 }
 
 /// Draws `annotations` on every frame of the MP4 / M4V / MOV `source` (then crops), keeping the audio. Annotations
@@ -3867,7 +4086,7 @@ fn export_pdf_impl(
         {
             continue; // untouched: the page stays as it is
         }
-        let (rendered, _, _) =
+        let (mut rendered, _, _) =
             sc_engine::decode_file(Path::new(&p.path), &sc_engine::DecodeOptions::default())?;
         let render_width = rendered.width;
         // obscured areas must not leave the hidden content in the file; an edited picture no longer matches the page
@@ -3922,8 +4141,25 @@ fn export_pdf_impl(
         } else {
             let (w, h) = (rendered.width, rendered.height);
             let mut pixels = vec![0u8; w as usize * h as usize * 4];
-            sc_annotate::render(w, h, &mut pixels, &p.annotations, state.fonts())
-                .map_err(|e| CmdError::invalid(e.to_string()))?;
+            // a magnifier shows the page under the layer, with its edited lines as they will be written
+            let magnifies = p
+                .annotations
+                .iter()
+                .any(|a| matches!(a, Annotation::Magnifier { .. }));
+            if magnifies && !p.edits.is_empty() {
+                let lines = crate::pdf_text::with_baked_edits(&[], &p.edits);
+                sc_annotate::render(w, h, &mut rendered.pixels, &lines, state.fonts())
+                    .map_err(|e| CmdError::invalid(e.to_string()))?;
+            }
+            sc_annotate::render_over(
+                w,
+                h,
+                &rendered.pixels,
+                &mut pixels,
+                &p.annotations,
+                state.fonts(),
+            )
+            .map_err(|e| CmdError::invalid(e.to_string()))?;
             let overlay = sc_edit::RgbaImage::from_raw(w, h, pixels)
                 .ok_or_else(|| CmdError::new("io", "bad overlay size"))?;
             edits.push(sc_pdf::PageEdit {

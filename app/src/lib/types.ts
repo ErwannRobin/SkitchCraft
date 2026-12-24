@@ -57,6 +57,7 @@ export interface LinkNote {
  * - arrow `via`: point the centreline passes through at t = 0.5 (absent/null = straight).
  * - arrow `head`: absent/true = a tapered arrow; false = a plain line of constant width (the Line shape), same handles and bend.
  * - `spotlight` (a `.skitchcraft` file holding one is version 2): see the kind below.
+ * - `magnifier` (a `.skitchcraft` file holding one is version 3): see the kind below.
  */
 export type Annotation =
   | { kind: 'arrow'; id: string; start: Point; end: Point; stroke: Stroke; via?: Point | null; head?: boolean; outline?: Color }
@@ -77,6 +78,13 @@ export type Annotation =
    * The spotlights of a picture share ONE dim layer with a hole each (annotate/spotlight.ts): it sits where the first of
    * them is in the list and takes its `dim`. Pivot: centre of `bounds`. */
   | { kind: 'spotlight'; id: string; bounds: Rect; shape: 'rect' | 'ellipse'; dim: number; rotation?: number }
+  /** A loupe: a bubble that shows the `source` area `zoom` times larger. The bubble is centred on `center` and is
+   * `zoom` × the size of `source`: a rounded rectangle, or the ellipse inscribed in it (`shape`). It shows the picture as
+   * it is under the magnifier in the list: redactions applied, and the annotations before it, never those after it
+   * (annotate/magnifier.ts). `stroke`: the border of the bubble; the mark around the source and the line to it
+   * (`connector`, absent = true) are half as wide. `pixelated` (absent = false): sharp blocks instead of smoothed pixels. */
+  | { kind: 'magnifier'; id: string; source: Rect; center: Point; zoom: number; shape: 'rect' | 'ellipse'; stroke: Stroke;
+      connector?: boolean; pixelated?: boolean; outline?: Color }
   /** A pasted or lifted picture drawn over the base image, stretched to `bounds`. `src` is a `data:image/png;base64,` URL.
    * `opacity` 0..1 (absent = 1). Pivot: centre of `bounds`. See docs/layers-selection.md. */
   | { kind: 'image'; id: string; bounds: Rect; src: string; rotation?: number; opacity?: number; outline?: Color };

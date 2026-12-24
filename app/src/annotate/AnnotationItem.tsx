@@ -21,7 +21,7 @@ const OUTLINE_DEFAULT: Color = { r: 255, g: 255, b: 255, a: 255 };
  * Shadow filter on an outer, unrotated group (the shadow keeps falling straight down), rotation on an inner group.
  * `bounds` is the axis-aligned bounds of the rotated body; the halo is covered by `pad`.
  */
-function Finish({ id, a, bounds, shadow, pad, filters, alpha, children }: {
+export function Finish({ id, a, bounds, shadow, pad, filters, alpha, children }: {
   id: string; a: Annotation; bounds: Rect; shadow: number; pad: number; filters: boolean; alpha: number; children: ReactNode;
 }) {
   const region = padRect(bounds, pad + 3 * shadow);
@@ -193,6 +193,8 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
     }
     // the spotlights share one dim layer, drawn by the annotation layer (SpotlightLayer)
     case 'spotlight': return null;
+    // a magnifier needs what lies under it: drawn by the annotation layer (MagnifierItem)
+    case 'magnifier': return null;
     case 'redaction': {
       const b = a.bounds;
       if (a.method === 'solid') {

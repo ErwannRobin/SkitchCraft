@@ -5,13 +5,15 @@ import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSy
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
 /** `stamp`: places the emoji or stamp armed from the right panel (`armStamp`) at each click. */
-export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'spotlight' | 'crop' | 'marker' | 'stamp';
+export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'spotlight' | 'magnifier' | 'crop' | 'marker' | 'stamp';
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox' | 'line';
 export type PenVariant = 'pen' | 'highlighter';
 /** Obscure tool: pixelate or remove (blend of the surrounding colours), each as a rectangle or an ellipse. */
 export type RedactVariant = 'pixelate' | 'round' | 'erase' | 'eraseRound';
 /** Spotlight tool: the area that stays bright is a rectangle or an ellipse. */
 export type SpotlightVariant = 'rect' | 'ellipse';
+/** Magnifier tool: the bubble is a rounded rectangle or an ellipse (a circle over a square area). */
+export type MagnifierVariant = 'rect' | 'ellipse';
 export type SizeId = 's' | 'm' | 'l' | 'xl' | 'xxl';
 
 export interface ToolStyle {
@@ -27,6 +29,13 @@ export interface ToolStyle {
   spotlight: SpotlightVariant;
   /** Dim strength of the spotlights, 0..1 (the opacity of the black layer around them). */
   spotlightDim: number;
+  magnifier: MagnifierVariant;
+  /** Zoom of the next magnifier (the bubble is that many times the size of the area it shows). */
+  magnifierZoom: number;
+  /** A line joins the bubble and the area it shows. */
+  magnifierConnector: boolean;
+  /** The bubble shows sharp pixels (blocks) instead of smoothed ones. */
+  magnifierPixelated: boolean;
 }
 
 /** Dim strength of a new spotlight, and the range the slider offers. */
@@ -86,16 +95,20 @@ export const DEFAULT_STYLE: ToolStyle = {
   redact: 'pixelate',
   spotlight: 'rect',
   spotlightDim: SPOTLIGHT_DIM.default,
+  magnifier: 'ellipse',
+  magnifierZoom: 2,
+  magnifierConnector: true,
+  magnifierPixelated: false,
 };
 
 /** Single-key tool shortcuts (no modifier). `marker` = N. */
 export const TOOL_KEYS: Record<ToolId, string> = {
-  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', spotlight: 'l', crop: 'c', marker: 'n', stamp: '',
+  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', spotlight: 'l', magnifier: 'g', crop: 'c', marker: 'n', stamp: '',
 };
 /** Tools shown in the left palette, in order. */
-export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'spotlight', 'crop'];
+export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'spotlight', 'magnifier', 'crop'];
 /** Tools whose palette button opens a variant popover (crop: aspect ratio list). */
-export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'spotlight', 'crop'];
+export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'spotlight', 'magnifier', 'crop'];
 
 /** Something the right panel places on the canvas. */
 export type PlaceItem =
