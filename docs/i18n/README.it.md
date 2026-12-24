@@ -75,6 +75,7 @@ Il più delle volte non serve un editor di foto. Serve **mostrare qualcosa a qua
 - **Testo** con un alone automatico, così resta leggibile anche su immagini piene di dettagli.
 - **Forme**: rettangoli (arrotondati o no) ed ellissi, con solo contorno o riempiti.
 - **Penna ed evidenziatore**, **passaggi numerati** (1, 2, 3…) per i tutorial.
+- **Misura** (modalità avanzata): misura una distanza in pixel trascinando, oppure la larghezza e l'altezza di un elemento con un clic (i bordi vengono trovati automaticamente); anche in pixel logici per le catture Retina. Una misura può essere impressa sull'immagine come freccia di quota.
 - **Timbri**: Approvato, Rifiutato, Attenzione, Info, Nota, Adoro, Riservato, In attesa, con etichette modificabili.
 - **Adesivi emoji** da un pannello con ricerca.
 - Sposta, ridimensiona, ruota, ricolora, duplica e riordina qualsiasi oggetto; lo stile segue la tua selezione.
@@ -178,7 +179,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Salva documento modificabile | ⌥⌘S | Ctrl+Alt+S |
 | Vista a griglia / Ispettore | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Trova in un PDF | ⌘F | Ctrl+F |
-| Strumenti: seleziona, freccia, testo, forma, penna, oscura, ritaglia, passaggio | V A T R P B C N | V A T R P B C N |
+| Strumenti: seleziona, freccia, testo, forma, penna, oscura, ritaglia, misura, passaggio | V A T R P B C M N | V A T R P B C M N |
 | Tutte le scorciatoie | ⌘/ | Ctrl+/ |
 
 <details>
