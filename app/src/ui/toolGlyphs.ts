@@ -1,6 +1,6 @@
 // Tool glyphs drawn for this project (24x24 grid). One source for the left tool strip (React) and the
 // floating tool badge on the canvas cursor (an SVG data URL), so both always look the same.
-import type { PenVariant, RedactVariant, ShapeVariant, SpotlightVariant, ToolId } from '../annotate/toolState';
+import type { MagnifierVariant, PenVariant, RedactVariant, ShapeVariant, SpotlightVariant, ToolId } from '../annotate/toolState';
 import type { StampSymbol } from '../lib/types';
 
 /** One shape of a glyph: filled (default) or stroked with `stroke` width. */
@@ -67,6 +67,13 @@ export const SPOTLIGHT_GLYPH: Record<SpotlightVariant, Glyph> = {
   ellipse: [{ d: DIMMED + HOLE.ellipse, opacity: 0.5 }, { d: HOLE.ellipse, stroke: 1.8 }],
 };
 
+// Magnifier: a lens (round, or a rounded square) with its handle, and a spark of what it enlarges.
+const LENS_HANDLE = 'M15.6 15.6l4.9 4.9';
+export const MAGNIFIER_GLYPH: Record<MagnifierVariant, Glyph> = {
+  ellipse: [{ d: circle(10.4, 10.4, 6.6), stroke: 2.4 }, { d: LENS_HANDLE, stroke: 2.9 }, { d: circle(10.4, 10.4, 2.2), opacity: 0.55 }],
+  rect: [{ d: rrect(3.8, 3.8, 13.2, 13.2, 3), stroke: 2.4 }, { d: 'M16.6 16.6l3.9 3.9', stroke: 2.9 }, { d: rrect(8.2, 8.2, 4.4, 4.4, 0.8), opacity: 0.55 }],
+};
+
 // fill options look like a paint bucket (empty / pouring), not like one more shape
 const BUCKET = 'M3.6 11.2l7-7c.4-.4 1-.4 1.4 0l6.4 6.4c.4.4.4 1 0 1.4l-7 7c-.4.4-1 .4-1.4 0l-6.4-6.4c-.4-.4-.4-1 0-1.4z';
 const HANDLE = 'M7.2 7.6C5.6 5 6.6 2.6 8.8 2.9c1.6.2 3.2 1.8 4.4 3.6';
@@ -76,12 +83,13 @@ export const FILL_GLYPH: Record<'outline' | 'filled', Glyph> = {
   filled: [{ d: BUCKET }, { d: HANDLE, stroke: 1.8 }, { d: DROP }],
 };
 
-export function toolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, redact: RedactVariant, spotlight: SpotlightVariant = 'rect'): Glyph {
+export function toolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, redact: RedactVariant, spotlight: SpotlightVariant = 'rect', magnifier: MagnifierVariant = 'ellipse'): Glyph {
   switch (tool) {
     case 'shape': return SHAPE_GLYPH[shape];
     case 'pen': return PEN_GLYPH[pen];
     case 'redact': return REDACT_GLYPH[redact];
     case 'spotlight': return SPOTLIGHT_GLYPH[spotlight];
+    case 'magnifier': return MAGNIFIER_GLYPH[magnifier];
     case 'stamp': return GLYPH.marker;
     default: return GLYPH[tool];
   }

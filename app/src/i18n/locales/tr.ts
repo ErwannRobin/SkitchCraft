@@ -217,6 +217,9 @@ const strings: Record<string, string> = {
   "Obscured area": "Gizlenen alan",
   "Spotlight": "Spot ışığı",
   "Dimming": "Karartma",
+  "Magnifier": "Büyüteç",
+  "Connecting line": "Bağlantı çizgisi",
+  "Sharp pixels": "Keskin pikseller",
   "Select": "Seç",
   "Redact": "Gizle",
   "Step marker": "Adım numarası",
@@ -1336,5 +1339,6 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Görselleriniz ve bağlantılarınız hesabınızda kalır. Yeniden oturum açana kadar bu cihaz onları göstermez.",
   "{n} pictures from this device are now in your account.": "Bu cihazdaki {n} görsel artık hesabınızda.",
   "{n} pictures from this device joined the {total} already in your account.": "Bu cihazdaki {n} görsel, hesabınızdaki {total} görsele eklendi.",
+  "A magnifier is still loading its picture. Try again in a moment.": "Bir büyüteç hâlâ resmini yüklüyor. Birazdan tekrar deneyin.",
 };
 export default strings;

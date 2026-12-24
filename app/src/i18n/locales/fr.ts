@@ -217,6 +217,9 @@ const strings: Record<string, string> = {
   "Obscured area": "Zone masquée",
   "Spotlight": "Projecteur",
   "Dimming": "Assombrissement",
+  "Magnifier": "Loupe",
+  "Connecting line": "Trait de liaison",
+  "Sharp pixels": "Pixels nets",
   "Select": "Sélection",
   "Redact": "Masquer",
   "Step marker": "Numéro d’étape",
@@ -1336,5 +1339,6 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Vos images et vos liens restent dans votre compte. Cet appareil cesse de les afficher jusqu’à votre prochaine connexion.",
   "{n} pictures from this device are now in your account.": "{n} images de cet appareil sont maintenant dans votre compte.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} images de cet appareil ont rejoint les {total} déjà dans votre compte.",
+  "A magnifier is still loading its picture. Try again in a moment.": "Une loupe charge encore son image. Réessayez dans un instant.",
 };
 export default strings;

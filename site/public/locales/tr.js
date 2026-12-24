@@ -705,6 +705,7 @@ export default {
   "drawing": "çizim",
   "inserted picture": "eklenmiş resim",
   "spotlight": "spot ışığı",
+  "magnifier": "büyüteç",
   "annotation": "işaretleme",
   "What is wrong with it?": "Sorun ne?",
   "It shows private information about me": "Benimle ilgili özel bilgiler gösteriyor",

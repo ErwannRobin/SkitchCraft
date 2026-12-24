@@ -22,7 +22,7 @@ export function toolKeyRows(tool: ToolId, shape: ShapeVariant, selected: boolean
     case 'arrow': return [['⇧ + drag', SNAP_ANGLE], ['Esc', ESC_TOOL]];
     case 'shape': return [['⇧ + drag', shape === 'line' ? SNAP_ANGLE : SNAP_RATIO], ['Esc', ESC_TOOL]];
     case 'pen': return pen === 'highlighter' ? [['⇧ + drag', STRAIGHT_LINE], ['Esc', ESC_TOOL]] : [['Esc', ESC_TOOL]];
-    case 'redact': case 'spotlight': return [['⇧ + drag', SNAP_RATIO], ['Esc', ESC_TOOL]];
+    case 'redact': case 'spotlight': case 'magnifier': return [['⇧ + drag', SNAP_RATIO], ['Esc', ESC_TOOL]];
     case 'crop': return [['⇧ + drag', SNAP_RATIO], ['↩', 'Apply the crop'], ['Esc', 'Cancel']];
     default: return [['Esc', ESC_TOOL]];
   }

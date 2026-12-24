@@ -705,6 +705,7 @@ export default {
   "drawing": "gambar tangan",
   "inserted picture": "gambar sisipan",
   "spotlight": "sorotan",
+  "magnifier": "kaca pembesar",
   "annotation": "anotasi",
   "What is wrong with it?": "Apa masalahnya?",
   "It shows private information about me": "Gambar ini menampilkan informasi pribadi tentang saya",

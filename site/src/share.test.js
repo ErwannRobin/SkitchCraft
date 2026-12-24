@@ -369,6 +369,15 @@ test("the sidecar keeps a spotlight: its place, its shape and its dimming", () =
   assert.deepEqual(sidecar.annotations[0], { order: 0, kind: "spotlight", color: "#fff", shape: "ellipse", x: 4, y: 5, width: 20, height: 10, rotation: 30, opacity: 0.55 });
 });
 
+test("the sidecar keeps a magnifier: its bubble, its shape and its colour", () => {
+  const sidecar = cleanSidecar({
+    schema_version: 1,
+    annotations: [{ kind: "magnifier", x: 75, y: 10, width: 40, height: 20, shape: "ellipse", color: "#ff0000" }],
+  }, { width: 200, height: 100 });
+  assert.ok(SIDECAR_KINDS.has("magnifier"));
+  assert.deepEqual(sidecar.annotations[0], { order: 0, kind: "magnifier", color: "#ff0000", shape: "ellipse", x: 75, y: 10, width: 40, height: 20 });
+});
+
 test("the sidecar is stored with the picture", async () => {
   const env = makeShareEnv();
   await publish(env, makePng(), { meta: { title: "x", sidecar: { schema_version: 1, annotations: [{ kind: "text", x: 1, y: 1, text: "hi" }] } } });

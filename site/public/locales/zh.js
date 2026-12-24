@@ -705,6 +705,7 @@ export default {
   "drawing": "手绘",
   "inserted picture": "插入的图片",
   "spotlight": "聚光灯",
+  "magnifier": "放大镜",
   "annotation": "标注",
   "What is wrong with it?": "这张图片有什么问题？",
   "It shows private information about me": "它显示了关于我的隐私信息",

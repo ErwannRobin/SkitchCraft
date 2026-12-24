@@ -6,6 +6,7 @@ import { currentLang, t } from '../i18n';
 import { isStringList, loadJson, saveJson } from '../ui/storage';
 import { formatBytes } from '../session/fileSize';
 import type { Annotation, Color, OpenedDocument, Padding, Rect } from './types';
+import { drawableLens } from '../annotate/magnifier';
 
 export interface Publication {
   id: string; title: string; status: string;
@@ -681,7 +682,7 @@ export const isLive = (p: Pick<Publication, 'status'>) => p.status === 'active';
  */
 export const SIDECAR_SCHEMA_VERSION = 1;
 /** The kinds this app writes. A reader shows any other kind as `generic` (docs/cloud-compatibility.md, section 4). */
-export const SIDECAR_KINDS: readonly string[] = ['arrow', 'rect', 'ellipse', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'redaction', 'pen', 'highlighter', 'image', 'spotlight'];
+export const SIDECAR_KINDS: readonly string[] = ['arrow', 'rect', 'ellipse', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'redaction', 'pen', 'highlighter', 'image', 'spotlight', 'magnifier'];
 
 export interface SidecarAnnotation {
   kind: string; x?: number; y?: number; width?: number; height?: number; rotation?: number;
@@ -821,6 +822,12 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
       case 'image':
         out.push({ kind: 'image', ...box(a.bounds), rotation: a.rotation, opacity: a.opacity });
         break;
+      // the bubble (the place of the annotation), with its shape and its border colour; the area it shows is not sent
+      case 'magnifier': {
+        const l = drawableLens(a);
+        if (l) out.push({ kind: 'magnifier', ...box(l.bubble), shape: a.shape, color: hex(a.stroke.color) });
+        break;
+      }
       // the area left bright; `opacity` is the strength of the dim layer around it
       case 'spotlight':
         out.push({ kind: 'spotlight', ...box(a.bounds), shape: a.shape, opacity: a.dim, rotation: a.rotation });

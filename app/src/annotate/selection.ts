@@ -6,6 +6,7 @@ import {
 } from './geometry';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { rotateAnnotation, scaleAnnotation } from './transform';
+import { bubbleRect, drawableLens, isMagnifier, resizeSource, zoomToPoint } from './magnifier';
 
 /** A rectangle drawn in its own frame: `box` rotated by `rotation` degrees around `pivot`. */
 export interface Frame { box: Rect; pivot: Point; rotation: number }
@@ -15,7 +16,11 @@ export type HandleKind =
   | { k: 'scale'; h: 'nw' | 'ne' | 'se' | 'sw' }
   | { k: 'rotate' }
   | { k: 'end'; which: 'start' | 'end' }
-  | { k: 'bend' };
+  | { k: 'bend' }
+  /** A corner of a magnifier's bubble: dragging it changes the zoom (the bubble keeps its centre). */
+  | { k: 'zoom'; h: 'nw' | 'ne' | 'se' | 'sw' }
+  /** A handle of the area a magnifier shows: dragging it resizes that area (the bubble follows, at the same zoom). */
+  | { k: 'source'; h: HandleId };
 export interface HandleDef { kind: HandleKind; at: Point; cursor: string; round: boolean }
 
 /** Distance of the rotate handle above the top edge, in screen px. */
@@ -29,12 +34,13 @@ export const ROUND_HANDLE = 10;
 export const framePoint = (f: Frame, local: Point): Point => rotatePoint(local, f.pivot, f.rotation);
 export const frameCentre = (f: Frame): Point => framePoint(f, rectCentre(f.box));
 
-/** The frame handles attach to; null for no selection and for a single arrow (which has point handles instead). */
+/** The frame handles attach to; null for no selection and for a single arrow (which has point handles instead). A single magnifier: its bubble. */
 export function selectionFrame(sel: Annotation[], measure: Measure): Frame | null {
   if (sel.length === 0) return null;
   if (sel.length === 1) {
     const a = sel[0];
     if (a.kind === 'arrow') return null;
+    if (isMagnifier(a)) { const box = bubbleRect(a); return { box, pivot: rectCentre(box), rotation: 0 }; }
     if (hasRectBounds(a)) return { box: a.bounds, pivot: rectCentre(a.bounds), rotation: rotationOf(a) };
     const box = bodyBox(a, measure);
     return { box, pivot: isRotatable(a) ? pivotOf(a) ?? rectCentre(box) : rectCentre(box), rotation: rotationOf(a) };
@@ -68,6 +74,15 @@ export function selectionHandles(sel: Annotation[], scale: number, measure: Meas
       { kind: { k: 'end', which: 'start' }, at: a.start, cursor: 'move', round: true },
       { kind: { k: 'end', which: 'end' }, at: a.end, cursor: 'move', round: true },
       { kind: { k: 'bend' }, at: a.via ?? arrowPoint(a.start, a.end, null, 0.5), cursor: 'grab', round: true },
+    ];
+  }
+  if (sel.length === 1 && isMagnifier(sel[0])) {
+    // square corners on the bubble (zoom), round handles around the area shown (resize); nothing to turn
+    const l = drawableLens(sel[0]);
+    if (!l) return [];
+    return [
+      ...(['nw', 'ne', 'se', 'sw'] as const).map((h): HandleDef => ({ kind: { k: 'zoom', h }, at: handlePoint(l.bubble, h), cursor: resizeCursor(h, 0), round: false })),
+      ...(Object.keys(DIRS) as HandleId[]).map((h): HandleDef => ({ kind: { k: 'source', h }, at: handlePoint(l.source, h), cursor: resizeCursor(h, 0), round: true })),
     ];
   }
   const f = selectionFrame(sel, measure);
@@ -210,5 +225,7 @@ export function applyHandleDrag(kind: HandleKind, d: HandleDrag, p: Point): Anno
     }
     case 'end': return sel((a) => (a.kind === 'arrow' ? moveArrowEnd(a, kind.which, d.shift ? snapLineAngle(kind.which === 'start' ? a.end : a.start, p) : p) : a));
     case 'bend': return sel((a) => (a.kind === 'arrow' ? { ...a, via: p } : a));
+    case 'zoom': return sel((a) => (isMagnifier(a) ? { ...a, zoom: zoomToPoint(a, p) } : a));
+    case 'source': return sel((a) => (isMagnifier(a) ? resizeSource(a, kind.h, p) : a));
   }
 }

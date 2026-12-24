@@ -80,6 +80,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Shapes**: rectangles (rounded or not) and ellipses, outlined or filled.
 - **Pen and highlighter**, **step numbers** (1, 2, 3…) for tutorials.
 - **Spotlight**: dim everything except one or more areas (rectangle or ellipse), with adjustable strength.
+- **Magnifier**: show an area of the picture enlarged in a round or rectangular bubble (1.5× to 6×), with an optional line to that area.
 - **Stamps**: Approved, Rejected, Warning, Info, Notice, Love, Confidential, On hold, with editable labels.
 - **Emoji stickers** from a searchable panel.
 - Move, resize, rotate, recolour, duplicate and arrange any object; the style follows your selection.
@@ -184,7 +185,7 @@ The app updates itself (the Flatpak excepted). To build it from source, see the 
 | Save editable document | ⌥⌘S | Ctrl+Alt+S |
 | Grid view / Inspector | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Find in a PDF | ⌘F | Ctrl+F |
-| Tools: select, arrow, text, shape, pen, redact, spotlight, crop, step | V A T R P B L C N | V A T R P B L C N |
+| Tools: select, arrow, text, shape, pen, redact, spotlight, magnifier, crop, step | V A T R P B L G C N | V A T R P B L G C N |
 | All shortcuts | ⌘/ | Ctrl+/ |
 
 

@@ -52,7 +52,7 @@ The annotation workspace mirrors the layout and interaction model of the classic
   - Right: *Copy* (flattened image to the clipboard), *Export…*, *Clear annotations* (undoable), and the emoji panel toggle.
   - Empty top-bar space drags the window (`data-tauri-drag-region`).
 - **Tool palette** (left, 56 px, vertically centred).
-  - Tools: select, arrow, text, shape◢, pen◢, redact◢, spotlight◢, crop. The stamp tool is gone: stickers live in the right panel.
+  - Tools: select, arrow, text, shape◢, pen◢, redact◢, spotlight◢, magnifier◢, crop. The stamp tool is gone: stickers live in the right panel.
   - A divider, then colour◢, border◢ and size◢.
   - ◢ marks a button with a popover. Clicking the active tool, or its corner, opens it.
 - **Right panel** ("Stickers", 264 px, collapsible with its toggle or `E`; the state persists per viewer).
@@ -82,6 +82,7 @@ The annotation workspace mirrors the layout and interaction model of the classic
 ## Selection and transform handles
 
 - **Single element with a box** (rect, ellipse, highlight, spotlight, redaction): 8 resize handles in the element's own (rotated) frame, plus a rotate handle (redactions: no rotate handle).
+- **Single magnifier**: 4 square corner handles on the bubble (drag: change the zoom, the bubble keeps its centre) and 8 round handles around the area shown (drag: resize that area; the bubble follows at the same zoom). No rotate handle. Pressing the bubble moves the bubble only, pressing the mark around the area moves the area only, pressing the line between them (or the arrow keys, or a multiple selection) moves both.
 - **Text, marker, stamp, emoji:** 4 corner handles that scale uniformly, keeping the opposite corner in place (⌥: around the centre), plus a rotate handle.
 - **Arrow:** handles on both ends and a **bend handle** at the curve's midpoint (`via`). Dragging the bend handle curves the arrow; double-clicking it straightens the arrow. Dragging an end keeps the bend's relative position.
 - **Pen:** box with 4 corner handles (uniform scale) and a rotate handle.
@@ -145,6 +146,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 | Pen | P | pen (default), highlighter | `pen` (`highlighter` flag) |
 | Redact | B | pixelate "obscure — not secure" (default), solid "redact — secure" | `redaction`. The live preview while dragging shows the real pixelation. Redactions affect the image only, never other annotations |
 | Spotlight | L | rectangle (default), ellipse | `spotlight`. Everything outside the area is darkened by one dim layer shared by every spotlight (no double darkening). Dimming 10–90 % (default 55 %), one value for the whole picture. Picked by the edge of its area; ⇧ keeps the ratio while drawing |
+| Magnifier | G | round (default), rectangle | `magnifier`. Drag the area to show; the bubble appears beside it (right, else left, below, above), `zoom` times its size. Zoom 1.5–6× in steps of 0.5 (default 2×; a corner drag gives any value from 1× to 16×), changed around the centre of the bubble. Options: shape, zoom, connecting line (on by default), sharp pixels (off by default: smoothed). The border takes the tool colour and size. The bubble shows the picture with its redactions and the annotations under the magnifier in the list, never those above it; ⇧ keeps the ratio while drawing |
 | Crop | C | — | Session crop rect: Enter applies, Esc cancels; used by export and copy |
 | Step marker | N (or right panel) | — | `marker`, numbered in placement order |
 

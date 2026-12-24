@@ -76,6 +76,7 @@ Phần lớn thời gian bạn không cần một trình chỉnh sửa ảnh. B�
 - **Hình**: hình chữ nhật (bo góc hoặc không) và hình elip, chỉ viền hoặc tô đầy.
 - **Bút và bút dạ quang**, **đánh số bước** (1, 2, 3…) cho các bài hướng dẫn.
 - **Tiêu điểm**: làm tối mọi thứ trừ một hoặc nhiều vùng (hình chữ nhật hoặc elip), với độ tối điều chỉnh được.
+- **Kính lúp**: hiển thị một vùng của ảnh được phóng to trong bong bóng tròn hoặc chữ nhật (1,5× đến 6×), kèm đường nối tùy chọn tới vùng đó.
 - **Con dấu**: Đã duyệt, Bị từ chối, Cảnh báo, Thông tin, Lưu ý, Yêu thích, Bảo mật, Tạm hoãn, với nhãn có thể sửa.
 - **Nhãn dán emoji** từ một bảng có thể tìm kiếm.
 - Di chuyển, đổi kích thước, xoay, đổi màu, nhân bản và sắp xếp mọi đối tượng; kiểu dáng đi theo vùng bạn chọn.
@@ -179,7 +180,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Lưu tài liệu chỉnh sửa được | ⌥⌘S | Ctrl+Alt+S |
 | Dạng lưới / Bảng thông tin | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Tìm trong PDF | ⌘F | Ctrl+F |
-| Công cụ: chọn, mũi tên, văn bản, hình, bút, che, tiêu điểm, cắt, bước | V A T R P B L C N | V A T R P B L C N |
+| Công cụ: chọn, mũi tên, văn bản, hình, bút, che, tiêu điểm, kính lúp, cắt, bước | V A T R P B L G C N | V A T R P B L G C N |
 | Tất cả phím tắt | ⌘/ | Ctrl+/ |
 
 <details>

@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { t } from '../i18n';
 import {
   OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
-  type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeVariant, type SizeId, type SpotlightVariant, type ToolId,
+  type AnnotatorApi, type MagnifierVariant, type PenVariant, type RedactVariant, type ShapeVariant, type SizeId, type SpotlightVariant, type ToolId,
 } from '../annotate/toolState';
 import type { Color } from '../lib/types';
 import { TOOL_LABEL } from './commands';
-import { GlyphIcon, PenIcon, RedactIcon, ShapeIcon, SpotlightIcon, ToolIcon } from './icons';
+import { GlyphIcon, MagnifierIcon, PenIcon, RedactIcon, ShapeIcon, SpotlightIcon, ToolIcon } from './icons';
 import { FILL_GLYPH, type Glyph } from './toolGlyphs';
 import { PopList, keepTyping, usePopover } from './Popover';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
@@ -24,6 +24,7 @@ const REDACTS: { id: RedactVariant; label: string }[] = [
   { id: 'erase', label: 'Remove: rectangle (blend of the colours around)' }, { id: 'eraseRound', label: 'Remove: round (blend of the colours around)' },
 ];
 const SPOTLIGHTS: { id: SpotlightVariant; label: string }[] = [{ id: 'rect', label: 'Rectangle' }, { id: 'ellipse', label: 'Ellipse' }];
+const MAGNIFIERS: { id: MagnifierVariant; label: string }[] = [{ id: 'ellipse', label: 'Ellipse' }, { id: 'rect', label: 'Rectangle' }];
 
 const DISABLED_STYLE = { opacity: 0.38, cursor: 'default' } as const;
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
@@ -94,6 +95,7 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
     : tool === 'pen' ? PENS.map((v) => ({ ...v, icon: <PenIcon v={v.id} />, checked: st.pen === v.id, patch: { pen: v.id } }))
     : tool === 'redact' ? REDACTS.map((v) => ({ ...v, icon: <RedactIcon v={v.id} />, checked: st.redact === v.id, patch: { redact: v.id } }))
     : tool === 'spotlight' ? SPOTLIGHTS.map((v) => ({ ...v, icon: <SpotlightIcon v={v.id} />, checked: st.spotlight === v.id, patch: { spotlight: v.id } }))
+    : tool === 'magnifier' ? MAGNIFIERS.map((v) => ({ ...v, icon: <MagnifierIcon v={v.id} />, checked: st.magnifier === v.id, patch: { magnifier: v.id } }))
     : [];
   return (
     <div className="tool-wrap" ref={root}>
@@ -102,7 +104,7 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
         onPointerDown={onPointerDown} onPointerUp={endHold} onPointerLeave={endHold}
         onContextMenu={(e) => { if (!variants || disabled) return; e.preventDefault(); openFlyout(); }}
         onKeyDown={(e) => { if (variants && !disabled && e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setOpen(true); } }}>
-        <ToolIcon tool={tool} shape={st.shape} pen={st.pen} redact={st.redact} spotlight={st.spotlight} />
+        <ToolIcon tool={tool} shape={st.shape} pen={st.pen} redact={st.redact} spotlight={st.spotlight} magnifier={st.magnifier} />
       </button>
       {open && variants && !disabled && (
         <Flyout>

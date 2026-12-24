@@ -13,7 +13,7 @@ import { isMacPlatform } from './shortcuts';
 import { moveInside } from '../record/region';
 import { t } from '../i18n';
 import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regionCanvas, sizeOf, skitchcraftDocument, toBlob, type Picture } from './web/canvas';
-import { DOCUMENT_VERSION } from './documentVersion';
+import { readsDocumentVersion } from './documentVersion';
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
@@ -957,7 +957,9 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 
 class MockBackend implements Backend {
   readonly isMock = true;
-  /** Each open picture; `picture` holds its real pixels (the online demo, dropped files, edits of them). */
+  /** Each open picture; `picture` holds its real pixels (the online demo, dropped files, edits of them). A picture that
+   * is opened gets an id of its own, as from the engine: what is kept by id (tiles, previews) is of that picture only.
+   * The entry 1 is the picture shown for an id that is not known. */
   private docs = new Map<number, { width: number; height: number; levels: LevelInfo[]; fileName: string; picture?: Picture }>([[1, { width: MOCK_W, height: MOCK_H, levels: mockLevels(MOCK_W, MOCK_H), fileName: 'mock.jpg' }]]);
   private nextDocId = 2;
   private running: { timer: ReturnType<typeof setInterval>; reject(e: unknown): void } | null = null;
@@ -973,12 +975,13 @@ class MockBackend implements Backend {
     const show = this.showcase = await loadShowcase();
     const own = droppedFiles.get(path);
     const picture = own?.picture ?? show?.pictures.get(name);
+    const docId = this.nextDocId++;
     if (picture) {
-      const d = this.docs.get(1)!;
-      Object.assign(d, { fileName: name, picture, width: picture.naturalWidth, height: picture.naturalHeight, levels: mockLevels(picture.naturalWidth, picture.naturalHeight) });
+      const d = { fileName: name, picture, width: picture.naturalWidth, height: picture.naturalHeight, levels: mockLevels(picture.naturalWidth, picture.naturalHeight) };
+      this.docs.set(docId, d);
       const format = (own?.file.type.startsWith('image/') ? own.file.type.slice(6).replace('svg+xml', 'svg') : name.split('.').pop()?.toLowerCase()) || 'png';
       return {
-        docId: 1, path, fileName: name, format: format === 'jpg' ? 'jpeg' : format, fileSize: own?.file.size ?? await this.showcaseSize(name), width: d.width, height: d.height,
+        docId, path, fileName: name, format: format === 'jpg' ? 'jpeg' : format, fileSize: own?.file.size ?? await this.showcaseSize(name), width: d.width, height: d.height,
         tileSize: T, levels: d.levels, exifOrientation: 1, iccProfile: 'sRGB IEC61966-2.1', colorConverted: false,
         sourceBitDepth: 8, hasAlpha: /png|webp|gif|svg|avif/.test(format), timings: { decodeMs: 0, orientMs: 0, colorMs: 0, pyramidMs: 0, totalMs: 0 },
         memoryBytes: d.width * d.height * 4, fromCache: false,
@@ -987,12 +990,10 @@ class MockBackend implements Backend {
     // a page of the mock PDF (see writePdfPage) is the size its pdf.js picture has (612 x 792 points at 2400 px / 792 pt)
     const isVideo = /\.(mp4|m4v|mov)$/i.test(name);
     const [w, h] = isVideo ? [MOCK_VIDEO_W, MOCK_VIDEO_H] : /p\d{4}\.png$/.test(name) ? [1854, 2400] : [MOCK_W, MOCK_H];
-    const d = this.docs.get(1)!;
-    d.fileName = name;
-    d.picture = undefined;
-    if (d.width !== w) { d.width = w; d.height = h; d.levels = mockLevels(w, h); }
+    const d = { width: w, height: h, levels: mockLevels(w, h), fileName: name };
+    this.docs.set(docId, d);
     return {
-      docId: 1, path, fileName: name, format: isVideo ? name.split('.').pop()!.toLowerCase() : 'jpeg', fileSize: isVideo ? 180_000 : 48_000_000, width: w, height: h,
+      docId, path, fileName: name, format: isVideo ? name.split('.').pop()!.toLowerCase() : 'jpeg', fileSize: isVideo ? 180_000 : 48_000_000, width: w, height: h,
       tileSize: T, levels: d.levels, exifOrientation: 1, iccProfile: 'Display P3', colorConverted: true,
       sourceBitDepth: 8, hasAlpha: false,
       timings: { decodeMs: 412.3, orientMs: 0, colorMs: 88.1, pyramidMs: 231.7, totalMs: 740.2 },
@@ -1418,7 +1419,7 @@ class MockBackend implements Backend {
     if (!json) throw notOurs;
     const v = JSON.parse(new TextDecoder().decode(json)) as { format?: string; version?: number; source?: { entry?: string; name?: string }; annotations?: Annotation[]; crop?: Rect | null };
     if (v.format !== 'skitchcraft') throw notOurs;
-    if ((v.version ?? 1) > DOCUMENT_VERSION) throw { code: 'invalid', message: 'this document was saved by a newer SkitchCraft; update to open it' };
+    if (!readsDocumentVersion(v.version)) throw { code: 'invalid', message: 'this document was saved by a newer SkitchCraft; update to open it' };
     const entry = v.source?.entry ?? '';
     const ext = /^skitchcraft\/source\.([a-z0-9]{1,8})$/i.exec(entry)?.[1];
     const bytes = ext ? await zip.read(entry) : null;

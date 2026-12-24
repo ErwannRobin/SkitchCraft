@@ -76,6 +76,7 @@ Sering kali Anda tidak butuh editor foto. Anda butuh **menunjukkan sesuatu kepad
 - **Bentuk**: persegi panjang (sudut membulat atau tidak) dan elips, hanya garis tepi atau terisi.
 - **Pena dan stabilo**, **nomor langkah** (1, 2, 3…) untuk tutorial.
 - **Sorotan**: meredupkan semuanya kecuali satu atau beberapa area (persegi panjang atau elips), dengan kekuatan yang bisa diatur.
+- **Kaca pembesar**: menampilkan satu area gambar yang diperbesar dalam gelembung bulat atau persegi panjang (1,5× hingga 6×), dengan garis opsional ke area itu.
 - **Cap**: Disetujui, Ditolak, Peringatan, Info, Catatan, Suka, Rahasia, Ditunda, dengan label yang bisa diedit.
 - **Stiker emoji** dari panel yang bisa dicari.
 - Pindahkan, ubah ukuran, putar, ganti warna, duplikasi, dan susun objek apa pun; gayanya mengikuti pilihan Anda.
@@ -179,7 +180,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Simpan dokumen yang bisa diedit | ⌥⌘S | Ctrl+Alt+S |
 | Tampilan kisi / Inspektur | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Cari di PDF | ⌘F | Ctrl+F |
-| Alat: pilih, panah, teks, bentuk, pena, samarkan, sorotan, potong, langkah | V A T R P B L C N | V A T R P B L C N |
+| Alat: pilih, panah, teks, bentuk, pena, samarkan, sorotan, kaca pembesar, potong, langkah | V A T R P B L G C N | V A T R P B L G C N |
 | Semua pintasan | ⌘/ | Ctrl+/ |
 
 <details>

@@ -27,6 +27,7 @@ import { movingBox, snapMove, snapResize, snapScale, snapTargets, SNAP_TOLERANCE
 import { sameColor } from '../ui/color';
 import { convertBoxShape, resizeAnnotation, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import { dimForNew, joinDimLayer, restyleSpotlights, withLayerMates } from './spotlight';
+import { clampZoom, isMagnifier, magnifierPartAt, moveMagnifierPart, placeBubble, restyleMagnifiers, type MagnifierPart } from './magnifier';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
@@ -39,7 +40,7 @@ const sameBg = (a: Color | null | undefined, b: Color | null | undefined) => (!a
 export const TOOLS: { id: ToolId; label: string; key: string }[] = [
   { id: 'select', label: 'Select', key: 'V' }, { id: 'arrow', label: 'Arrow', key: 'A' }, { id: 'text', label: 'Text', key: 'T' },
   { id: 'shape', label: 'Shape', key: 'R' }, { id: 'pen', label: 'Pen', key: 'P' }, { id: 'redact', label: 'Redact', key: 'B' },
-  { id: 'spotlight', label: 'Spotlight', key: 'L' },
+  { id: 'spotlight', label: 'Spotlight', key: 'L' }, { id: 'magnifier', label: 'Magnifier', key: 'G' },
   { id: 'crop', label: 'Crop', key: 'C' }, { id: 'marker', label: 'Step marker', key: 'N' },
 ];
 
@@ -92,7 +93,9 @@ type Drag =
   | { t: 'text'; at: Point; id: string | null }
   | { t: 'marker'; at: Point }
   | { t: 'stamp'; at: Point }
-  | { t: 'move'; start: Point; base: Annotation[]; ids: string[]; dup: boolean; copies: Annotation[] | null; moved: boolean; snap?: SnapBasis }
+  | { t: 'move'; start: Point; base: Annotation[]; ids: string[]; dup: boolean; copies: Annotation[] | null; moved: boolean; snap?: SnapBasis;
+      /** A lone magnifier pressed on its bubble or on the mark around its source: only that part moves. */
+      part?: 'bubble' | 'source' }
   | { t: 'handle'; kind: HandleKind; d: HandleDrag; ids: string[]; base: Annotation[]; moved: boolean; snap?: SnapBasis }
   | { t: 'marquee'; start: Point; additive: boolean; baseSel: string[]; /** ⌥ held at the start: always a pixel selection */ pixel: boolean }
   /** A press inside the pixel selection: a drag past the slop lifts those pixels into an image layer and moves it. */
@@ -114,7 +117,13 @@ const isField = (t: EventTarget | null) =>
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** Drawing tools whose press on an existing element moves it instead of drawing (text edits, crop and step markers keep their own clicks). */
-const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact', 'spotlight', 'marker', 'stamp']);
+const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact', 'spotlight', 'magnifier', 'marker', 'stamp']);
+/** The part of a magnifier a press on `hit` moves alone (its bubble or its source), when it is the only element moved. */
+const partPressed = (hit: Annotation, ids: string[], p: Point, tol: number): 'bubble' | 'source' | undefined => {
+  if (!isMagnifier(hit) || ids.length !== 1 || ids[0] !== hit.id) return undefined;
+  const part: MagnifierPart | null = magnifierPartAt(hit, p, tol);
+  return part === 'bubble' || part === 'source' ? part : undefined;
+};
 /** Reach of the crop box's handles, in screen px (presses and the hover pointer use the same). */
 const CROP_HANDLE_PX = 8;
 
@@ -180,6 +189,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const nudgeAt = useRef<{ t: number; list: Annotation[] } | null>(null);
   const sizeStepAt = useRef<{ t: number; list: Annotation[] } | null>(null);
   const dimStepAt = useRef<{ t: number; list: Annotation[] } | null>(null);
+  const zoomStepAt = useRef<{ t: number; list: Annotation[] } | null>(null);
 
   /** Applies a history change at once (refs stay current within one event) and schedules the render. */
   /** Asked before a change that would drop the steps after this one (the user went back in the history). */
@@ -246,7 +256,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       const d = docR.current, a2 = d ? fitEndInDoc(a, a, d, false) : a, e = snapBoxRatio(a2, b);
       return d ? fitEndInDoc(a2, e, d, true) : e;
     }
-    if (toolR.current === 'spotlight') return snapBoxRatio(a, b);
+    if (toolR.current === 'spotlight' || toolR.current === 'magnifier') return snapBoxRatio(a, b);
     if (toolR.current !== 'shape') return b;
     return styleR.current.shape === 'line' ? snapLineAngle(a, b) : snapBoxRatio(a, b);
   };
@@ -274,6 +284,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       }
       // one dim layer for the picture: a new spotlight takes the strength of the ones already there
       case 'spotlight': return { kind: 'spotlight', id, bounds: normRect(a, b), shape: s.spotlight, dim: dimForNew(hR.current.list, s.spotlightDim) };
+      // the drag draws the area to show; the bubble comes beside it, where it fits in the picture
+      case 'magnifier': {
+        const source = normRect(a, b), zoom = clampZoom(s.magnifierZoom), d = docR.current;
+        return {
+          kind: 'magnifier', id, source, center: placeBubble(source, zoom, d && { width: d.width, height: d.height }, 4 * baseWidth()), zoom, shape: s.magnifier,
+          stroke: { color: s.color, width: w }, outline, ...(s.magnifierConnector ? {} : { connector: false }), ...(s.magnifierPixelated ? { pixelated: true } : {}),
+        };
+      }
       default: return null;
     }
   };
@@ -328,7 +346,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (selR.current.includes(hit.id)) { setSel(selR.current.filter((id) => id !== hit.id)); return; }
         setSel([...selR.current, hit.id]);
       } else if (!selR.current.includes(hit.id)) setSel([hit.id]);
-      drag.current = { t: 'move', start: p0, base: list, ids: [...selR.current], dup: ctx.alt, copies: null, moved: false };
+      drag.current = { t: 'move', start: p0, base: list, ids: [...selR.current], dup: ctx.alt, copies: null, moved: false, part: partPressed(hit, selR.current, p0, 6 / scale) };
       return;
     }
     // a press inside the pixel selection lifts those pixels when it drags (⌥ starts a new selection instead)
@@ -388,7 +406,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       const hit = hitTopmost(hR.current.list, p0, 4 / ctx.scale, measureText);
       if (hit) {
         if (!selR.current.includes(hit.id) || ctx.shift) setSel([hit.id]);
-        drag.current = { t: 'move', start: p0, base: hR.current.list, ids: selR.current.includes(hit.id) && !ctx.shift ? [...selR.current] : [hit.id], dup: ctx.alt, copies: null, moved: false };
+        const ids = selR.current.includes(hit.id) && !ctx.shift ? [...selR.current] : [hit.id];
+        drag.current = { t: 'move', start: p0, base: hR.current.list, ids, dup: ctx.alt, copies: null, moved: false, part: partPressed(hit, ids, p0, 4 / ctx.scale) };
         return;
       }
     }
@@ -427,6 +446,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     }
     const moving = new Set(dg.copies ? dg.copies.map((c) => c.id) : dg.ids);
     const list = dg.copies ? [...dg.base, ...dg.copies] : dg.base;
+    // a magnifier's bubble or source alone: the other part stays (a copy made with ⌥ moves whole)
+    const part = dg.copies ? undefined : dg.part;
+    if (part) {
+      setSnapGuides([]);
+      setLive(list.map((a) => (moving.has(a.id) && isMagnifier(a) ? moveMagnifierPart(a, part, dx, dy) : a)));
+      return;
+    }
     if (snapping(ctx)) {
       const sb = dg.snap ??= snapBasis(list, moving);
       if (sb.box) { const r = snapMove(sb.box, dx, dy, sb.targets, SNAP_TOLERANCE_PX / viewScale.current); dx = r.dx; dy = r.dy; setSnapGuides(r.guides); }
@@ -553,8 +579,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (!a) return;
         const tiny = a.kind === 'arrow' ? Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) < 1
           : 'bounds' in a ? a.bounds.width < 1 || a.bounds.height < 1
+          : a.kind === 'magnifier' ? a.source.width < 1 || a.source.height < 1
           : a.kind === 'pen' ? a.points.length < 2 : false;
         if (!tiny) push((l) => [...l, a]);
+        // a new magnifier is selected: its bubble is there to drag, its zoom and shape in the options bar
+        if (!tiny && a.kind === 'magnifier') setSel([a.id]);
         break;
       }
       case 'marker': placeMarker(dg.at); break;
@@ -894,6 +923,18 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         dimStepAt.current = { t: now, list: next };
       }
     }
+    // a magnifier's shape, zoom, line and pixels go to the selected magnifiers
+    if (ids.size && (patch.magnifier !== undefined || patch.magnifierZoom !== undefined || patch.magnifierConnector !== undefined || patch.magnifierPixelated !== undefined)) {
+      const s = hR.current, now = performance.now();
+      const next = restyleMagnifiers(s.list, ids, { shape: patch.magnifier, zoom: patch.magnifierZoom, connector: patch.magnifierConnector, pixelated: patch.magnifierPixelated });
+      if (next !== s.list) {
+        // a slider drag sends many values: those close together are one undo step (like nudges)
+        const last = zoomStepAt.current, onlyZoom = patch.magnifier === undefined && patch.magnifierConnector === undefined && patch.magnifierPixelated === undefined;
+        const merge = onlyZoom && last && now - last.t < NUDGE_MERGE_MS && last.list === s.list && s.past.length > 0;
+        commit(() => (merge ? { ...s, list: next } : historyPush(s, next)));
+        zoomStepAt.current = { t: now, list: next };
+      }
+    }
     if (!ids.size || (patch.color === undefined && patch.outline === undefined && w === undefined && patch.shapeFill === undefined && !shape)) return;
     const list = hR.current.list, lineW = wOf(styleR.current);
     const next = list.map((a) => {
@@ -968,7 +1009,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setMarqueeShape('rect'); setTransforming(false);
     selR.current = []; setSelectedIds([]); pixelR.current = null; setPixelState(null); pixelShapeR.current = 'rect'; setPixelShapeState('rect');
     lastMoveR.current = null; hiddenR.current = false; setHiddenState(false);
-    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null; dimStepAt.current = null;
+    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null; dimStepAt.current = null; zoomStepAt.current = null;
   };
 
   /** Undo/redo; a crop draft belongs to one image, so it goes when the step shows another. */
@@ -1028,7 +1069,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     annotating: tool !== 'select',
     selecting: tool === 'select',
     // the stamp tool's crosshair has no glyph: the item itself shows above it (ui/StampPreview.tsx)
-    cursor: tool === 'select' ? undefined : tool === 'marker' ? markerCursor(nextStepNumber(h.list, stepStart), `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`) : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact, style.spotlight),
+    cursor: tool === 'select' ? undefined : tool === 'marker' ? markerCursor(nextStepNumber(h.list, stepStart), `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`) : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact, style.spotlight, style.magnifier),
       `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`, tool === 'text' ? 'beam' : 'cross'),
     hasSelection: selectedIds.length > 0,
     // Shift + wheel steps the size where the size control applies (the tool's, or a selected element's)

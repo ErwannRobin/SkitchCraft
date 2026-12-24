@@ -76,6 +76,7 @@ La mayoría de las veces no necesitas un editor de fotos. Necesitas **enseñarle
 - **Formas**: rectángulos (redondeados o no) y elipses, con contorno o rellenas.
 - **Lápiz y rotulador**, **pasos numerados** (1, 2, 3…) para tutoriales.
 - **Foco**: oscurece todo salvo una o varias zonas (rectángulo o elipse), con intensidad ajustable.
+- **Lupa**: muestra una zona de la imagen ampliada en una burbuja redonda o rectangular (de 1,5× a 6×), con una línea opcional hasta esa zona.
 - **Sellos**: Aprobado, Rechazado, Aviso, Info, Nota, Me encanta, Confidencial, En espera, con etiquetas editables.
 - **Pegatinas de emoji** desde un panel con buscador.
 - Mueve, redimensiona, gira, cambia el color, duplica y ordena cualquier objeto; el estilo sigue a tu selección.
@@ -179,7 +180,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Guardar documento editable | ⌥⌘S | Ctrl+Alt+S |
 | Vista de cuadrícula / Inspector | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Buscar en un PDF | ⌘F | Ctrl+F |
-| Herramientas: seleccionar, flecha, texto, forma, lápiz, ocultar, foco, recortar, paso | V A T R P B L C N | V A T R P B L C N |
+| Herramientas: seleccionar, flecha, texto, forma, lápiz, ocultar, foco, lupa, recortar, paso | V A T R P B L G C N | V A T R P B L G C N |
 | Todos los atajos | ⌘/ | Ctrl+/ |
 
 <details>

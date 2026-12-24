@@ -1,18 +1,34 @@
-import { Fragment, useMemo, useRef } from 'react';
-import type { Rect } from '../lib/types';
+import { useMemo, useRef, type ReactNode } from 'react';
+import type { Annotation, Rect } from '../lib/types';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { AnnotationItem } from './AnnotationItem';
-import type { ImageLayer } from './PixelatePreview';
+import type { ImageLayer, Redaction } from './PixelatePreview';
 import { paintOrder } from './geometry';
 import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay, SnapGuidesOverlay } from './SelectionOverlay';
 import { TextEditor } from './TextEditor';
 import { SpotlightLayer } from './SpotlightLayer';
-import { dimLayer, pageTextUnderDim } from './spotlight';
+import { dimLayer, pageTextFirst } from './spotlight';
+import { MagnifierItem } from './MagnifierItem';
+import { drawableLens, isMagnifier } from './magnifier';
+import { measureText } from './measure';
+import { bubbleContents, insideBubble, paintStack, type StackEntry } from './paintStack';
 import type { Annotator } from './useAnnotator';
 import type { AnimationPlayer } from './animationPlayer';
 import { t } from '../i18n';
 import type { LayerPreview } from '../edit/useImageEdits';
+
+/** The copies of an annotation drawn inside bubbles: the same data under another id, so the ids of its filters and
+ * clip paths stay unique in the page. Kept, so a copy is the same object from one render to the next. */
+const copies = new WeakMap<Annotation, Map<string, Annotation>>();
+function copyFor(a: Annotation, suffix: string): Annotation {
+  if (!suffix) return a;
+  let byScope = copies.get(a);
+  if (!byScope) copies.set(a, byScope = new Map());
+  let c = byScope.get(suffix);
+  if (!c) byScope.set(suffix, c = { ...a, id: `${a.id}${suffix}` });
+  return c;
+}
 
 interface Props {
   view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx; player?: AnimationPlayer | null;
@@ -42,11 +58,16 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const draftRedaction = draft?.kind === 'redaction' ? draft : null;
   // the spotlights (the one being drawn too) share one dim layer, drawn where the first of them is in the list
   const dim = useMemo(() => (hidden ? null : dimLayer(annotations, draft)), [annotations, draft, hidden]);
-  // edited lines of a PDF page's text are the page's content: always under the dim layer (as in the saved PDF)
-  const ordered = useMemo(() => (hidden ? [] : pageTextUnderDim(paintOrder(annotations), dim?.at)), [annotations, hidden, dim?.at]);
+  // edited lines of a PDF page's text are the page's content: under everything drawn on the page (as in the saved PDF)
+  const ordered = useMemo(() => (hidden ? [] : pageTextFirst(paintOrder(annotations))), [annotations, hidden]);
   const dimArea = useMemo(() => canvas ?? { x: 0, y: 0, width: ctx.doc.width, height: ctx.doc.height }, [canvas, ctx.doc.width, ctx.doc.height]);
   // the image layers are part of the picture: obscured areas hide them too (as the exporter does)
   const layers = useMemo(() => annotations.filter((a): a is ImageLayer => a.kind === 'image'), [annotations]);
+  // every redaction, the one being drawn too: a bubble shows the picture with all of them, wherever they are in the list
+  const redactions = useMemo(() => {
+    const list = annotations.filter((a): a is Redaction => a.kind === 'redaction');
+    return draftRedaction ? [...list, draftRedaction] : list;
+  }, [annotations, draftRedaction]);
   // where the draft goes in paint order: after the last image layer and the last pixelate (pixelate draft) or the last
   // redaction (solid draft)
   const solidDraft = draftRedaction?.method === 'solid';
@@ -55,6 +76,27 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
     ordered.forEach((a, i) => { if (a.kind === 'image' || (a.kind === 'redaction' && (solidDraft || a.method === 'pixelate'))) at = i; });
     return at;
   }, [ordered, solidDraft]);
+  // everything drawn, from the bottom up; a magnifier draws what is under it a second time, enlarged, in its bubble
+  const stack = useMemo(() => paintStack(ordered, { dimAt: dim?.at, draft, draftAfter: lastRedaction, hidden: editor?.id }),
+    [ordered, dim?.at, draft, lastRedaction, editor?.id]);
+  // what each bubble shows, worked out once for the stack
+  const contents = useMemo(() => bubbleContents(stack, measureText), [stack]);
+  const draw = (e: StackEntry, i: number, depth: number, scope: string): ReactNode => {
+    if (e.t === 'dim') return dim && <SpotlightLayer key={`dim${scope}`} layer={dim} area={dimArea} />;
+    const a = copyFor(e.a, scope), shown = !e.live && filters;
+    if (isMagnifier(a)) {
+      if (!drawableLens(a)) return null;
+      // past the nesting limit a bubble stays empty: no picture in it, and nothing of what is under it
+      const under = insideBubble(contents, i, depth);
+      return (
+        <MagnifierItem key={a.id} a={a} filters={shown} doc={ctx.doc} fetchRef={fetchRef} player={player} redactions={redactions} layers={layers} empty={!under}>
+          {under?.map((j) => draw(stack[j], j, depth + 1, `${scope}~${i}`))}
+        </MagnifierItem>
+      );
+    }
+    const redaction = a.kind === 'redaction';
+    return <AnnotationItem key={a.id} a={a} scale={s} filters={shown} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={redaction ? layers : undefined} live={e.live} />;
+  };
   const selected = useMemo(() => {
     const ids = new Set(an.selectedIds);
     return annotations.filter((a) => ids.has(a.id) && a.id !== editor?.id);
@@ -70,17 +112,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
         </defs>
         <g transform={`matrix(${s} 0 0 ${s} ${tx} ${ty})`}>
           <g transform={tilt ? `rotate(${tilt} ${ctx.doc.width / 2} ${ctx.doc.height / 2})` : undefined}>
-          {draftRedaction && lastRedaction < 0 && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
-          {ordered.map((a, i) => (
-            <Fragment key={a.id}>
-              {dim && a.id === dim.at && <SpotlightLayer layer={dim} area={dimArea} />}
-              {a.id === editor?.id ? null : <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} />}
-              {/* a redaction draft sits with the redactions, below every other annotation but the image layers (as once committed) */}
-              {draftRedaction && i === lastRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
-            </Fragment>
-          ))}
-          {dim && draft && dim.at === draft.id && <SpotlightLayer layer={dim} area={dimArea} />}
-          {draft && !draftRedaction && <AnnotationItem a={draft} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
+          {stack.map((e, i) => draw(e, i, 0, ''))}
           </g>
           {editor?.line && <rect x={editor.line.box.x} y={editor.line.box.y} width={editor.line.box.width} height={editor.line.box.height}
             fill={`rgb(${editor.line.paper.r}, ${editor.line.paper.g}, ${editor.line.paper.b})`} />}

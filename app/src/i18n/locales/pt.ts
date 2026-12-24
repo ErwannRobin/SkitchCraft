@@ -217,6 +217,9 @@ const strings: Record<string, string> = {
   "Obscured area": "Área oculta",
   "Spotlight": "Holofote",
   "Dimming": "Escurecimento",
+  "Magnifier": "Lupa",
+  "Connecting line": "Linha de ligação",
+  "Sharp pixels": "Pixels nítidos",
   "Select": "Selecionar",
   "Redact": "Ocultar",
   "Step marker": "Número do passo",
@@ -1336,5 +1339,6 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Suas imagens e links continuam na sua conta. Este dispositivo deixa de mostrá-los até você entrar de novo.",
   "{n} pictures from this device are now in your account.": "{n} imagens deste dispositivo agora estão na sua conta.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} imagens deste dispositivo se juntaram às {total} que já estavam na sua conta.",
+  "A magnifier is still loading its picture. Try again in a moment.": "Uma lupa ainda está a carregar a sua imagem. Tente novamente dentro de momentos.",
 };
 export default strings;

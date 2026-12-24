@@ -76,6 +76,7 @@ Il più delle volte non serve un editor di foto. Serve **mostrare qualcosa a qua
 - **Forme**: rettangoli (arrotondati o no) ed ellissi, con solo contorno o riempiti.
 - **Penna ed evidenziatore**, **passaggi numerati** (1, 2, 3…) per i tutorial.
 - **Riflettore**: scurisce tutto tranne una o più aree (rettangolo o ellisse), con intensità regolabile.
+- **Lente d'ingrandimento**: mostra un'area dell'immagine ingrandita in una bolla rotonda o rettangolare (da 1,5× a 6×), con una linea facoltativa fino a quell'area.
 - **Timbri**: Approvato, Rifiutato, Attenzione, Info, Nota, Adoro, Riservato, In attesa, con etichette modificabili.
 - **Adesivi emoji** da un pannello con ricerca.
 - Sposta, ridimensiona, ruota, ricolora, duplica e riordina qualsiasi oggetto; lo stile segue la tua selezione.
@@ -179,7 +180,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Salva documento modificabile | ⌥⌘S | Ctrl+Alt+S |
 | Vista a griglia / Ispettore | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Trova in un PDF | ⌘F | Ctrl+F |
-| Strumenti: seleziona, freccia, testo, forma, penna, oscura, riflettore, ritaglia, passaggio | V A T R P B L C N | V A T R P B L C N |
+| Strumenti: seleziona, freccia, testo, forma, penna, oscura, riflettore, lente, ritaglia, passaggio | V A T R P B L G C N | V A T R P B L G C N |
 | Tutte le scorciatoie | ⌘/ | Ctrl+/ |
 
 <details>

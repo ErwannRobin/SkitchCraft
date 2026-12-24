@@ -217,6 +217,9 @@ const strings: Record<string, string> = {
   "Obscured area": "遮挡区域",
   "Spotlight": "聚光灯",
   "Dimming": "变暗程度",
+  "Magnifier": "放大镜",
+  "Connecting line": "连接线",
+  "Sharp pixels": "锐利像素",
   "Select": "选择",
   "Redact": "遮挡",
   "Step marker": "步骤编号",
@@ -1336,5 +1339,6 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "你的图片和链接会保留在账户中。在你重新登录之前，此设备不再显示它们。",
   "{n} pictures from this device are now in your account.": "此设备上的 {n} 张图片现已在你的账户中。",
   "{n} pictures from this device joined the {total} already in your account.": "此设备上的 {n} 张图片已加入你账户中原有的 {total} 张图片。",
+  "A magnifier is still loading its picture. Try again in a moment.": "有一个放大镜仍在加载图片，请稍后重试。",
 };
 export default strings;

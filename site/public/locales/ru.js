@@ -705,6 +705,7 @@ export default {
   "drawing": "рисунок",
   "inserted picture": "вставленная картинка",
   "spotlight": "прожектор",
+  "magnifier": "лупа",
   "annotation": "пометка",
   "What is wrong with it?": "Что с ней не так?",
   "It shows private information about me": "На ней мои личные данные",

@@ -705,6 +705,7 @@ export default {
   "drawing": "ภาพวาด",
   "inserted picture": "ภาพที่แทรก",
   "spotlight": "สปอตไลต์",
+  "magnifier": "แว่นขยาย",
   "annotation": "คำอธิบายประกอบ",
   "What is wrong with it?": "ภาพนี้มีปัญหาอะไร",
   "It shows private information about me": "ภาพนี้แสดงข้อมูลส่วนตัวของฉัน",

@@ -217,6 +217,9 @@ const strings: Record<string, string> = {
   "Obscured area": "Verborgen gebied",
   "Spotlight": "Spotlight",
   "Dimming": "Dimmen",
+  "Magnifier": "Vergrootglas",
+  "Connecting line": "Verbindingslijn",
+  "Sharp pixels": "Scherpe pixels",
   "Select": "Selecteer",
   "Redact": "Verbergen",
   "Step marker": "Stapnummer",
@@ -1336,5 +1339,6 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Je afbeeldingen en links blijven in je account. Dit apparaat toont ze niet meer tot je je weer aanmeldt.",
   "{n} pictures from this device are now in your account.": "{n} afbeeldingen van dit apparaat staan nu in je account.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} afbeeldingen van dit apparaat zijn toegevoegd aan de {total} die al in je account stonden.",
+  "A magnifier is still loading its picture. Try again in a moment.": "Een vergrootglas laadt zijn afbeelding nog. Probeer het zo meteen opnieuw.",
 };
 export default strings;
