@@ -1339,5 +1339,6 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "画像とリンクはアカウントに残ります。もう一度サインインするまで、このデバイスには表示されません。",
   "{n} pictures from this device are now in your account.": "このデバイスの画像 {n} 枚がアカウントに入りました。",
   "{n} pictures from this device joined the {total} already in your account.": "このデバイスの画像 {n} 枚が、アカウントにあった {total} 枚に加わりました。",
+  "A magnifier is still loading its picture. Try again in a moment.": "拡大鏡が画像をまだ読み込んでいます。少ししてからもう一度お試しください。",
 };
 export default strings;

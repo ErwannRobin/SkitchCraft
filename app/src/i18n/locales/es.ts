@@ -1339,5 +1339,6 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Tus imágenes y enlaces siguen en tu cuenta. Este dispositivo deja de mostrarlos hasta que vuelvas a iniciar sesión.",
   "{n} pictures from this device are now in your account.": "{n} imágenes de este dispositivo ya están en tu cuenta.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} imágenes de este dispositivo se han unido a las {total} que ya había en tu cuenta.",
+  "A magnifier is still loading its picture. Try again in a moment.": "Una lupa aún está cargando su imagen. Inténtalo de nuevo en un momento.",
 };
 export default strings;
