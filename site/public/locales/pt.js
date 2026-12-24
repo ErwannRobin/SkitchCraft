@@ -705,6 +705,7 @@ export default {
   "drawing": "desenho",
   "inserted picture": "imagem inserida",
   "spotlight": "holofote",
+  "magnifier": "lupa",
   "annotation": "anotação",
   "What is wrong with it?": "Qual é o problema?",
   "It shows private information about me": "Mostra informações privadas sobre mim",

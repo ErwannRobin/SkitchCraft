@@ -705,6 +705,7 @@ export default {
   "drawing": "rysunek",
   "inserted picture": "wstawiony obraz",
   "spotlight": "reflektor",
+  "magnifier": "lupa",
   "annotation": "adnotacja",
   "What is wrong with it?": "Co jest z nim nie tak?",
   "It shows private information about me": "Pokazuje prywatne informacje o mnie",

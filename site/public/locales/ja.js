@@ -705,6 +705,7 @@ export default {
   "drawing": "手描き",
   "inserted picture": "挿入した画像",
   "spotlight": "スポットライト",
+  "magnifier": "拡大鏡",
   "annotation": "注釈",
   "What is wrong with it?": "どのような問題がありますか？",
   "It shows private information about me": "私に関する個人情報が写っている",
