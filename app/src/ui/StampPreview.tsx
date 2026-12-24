@@ -4,8 +4,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { t } from '../i18n';
 import { STAMPS, type PlaceItem } from '../annotate/toolState';
 import { emojiImage } from '../lib/nativeEmoji';
-import { GlyphIcon } from './icons';
-import { STAMP_GLYPH } from './toolGlyphs';
+import { StampGlyph } from './StampGlyph';
 
 /** The item drawn small, as in the right panel. */
 export function PlaceItemIcon({ item }: { item: PlaceItem }) {
@@ -16,7 +15,7 @@ export function PlaceItemIcon({ item }: { item: PlaceItem }) {
   const st = STAMPS[item.stamp];
   return (
     <span className="place-stamp" style={{ '--stamp': `rgb(${st.color.r}, ${st.color.g}, ${st.color.b})` } as CSSProperties}>
-      <span className="stamp-disc"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={12} /></span>{t(st.label)}
+      <span className="stamp-disc"><StampGlyph symbol={item.symbol ?? st.symbol} icon={item.icon} size={12} /></span>{t(st.label)}
     </span>
   );
 }

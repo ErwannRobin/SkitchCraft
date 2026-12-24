@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, raster, removeFlatBackground, warpPerspective, type Raster } from './pixels';
 import { parseExif } from './exif';
 import { crc32, readZip, writeZip } from './zip';
+import { stampIconsDrawn } from './canvas';
+import { loadStampIcons, stampIconsState } from '../stampIcons';
 
 const fill = (r: Raster, rgba: number[], x0 = 0, y0 = 0, x1 = r.width, y1 = r.height) => {
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) r.data.set(rgba, (y * r.width + x) * 4);
@@ -143,5 +145,100 @@ describe('exif', () => {
   it('has nothing for a file without EXIF', () => {
     expect(parseExif(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44])).cameraMake).toBeNull();
     expect(parseExif(new Uint8Array(10)).entries).toEqual([]);
+  });
+});
+
+// The web export copies the page's annotation layer: `stampIconsDrawn` runs first, so that a stamp with an icon is not
+// exported as an empty disc or with its built-in symbol without a word. The layer here is a list of the marks the
+// stamps' discs carry (`data-stamp-icon`), changed by the test as the page would change them.
+describe('stamp icons before a web export', () => {
+  const WARNING = 'The stamp icons could not be loaded: stamps are drawn without their icon.';
+  const page = (...marks: string[]) => {
+    const p = {
+      marks,
+      querySelectorAll: () => p.marks.map((m) => ({ getAttribute: () => m })) as unknown as NodeListOf<Element>,
+    };
+    return p;
+  };
+  /** A pause that lets the page draw: the stamps take `mark` after `after` pauses. */
+  const redraw = (p: { marks: string[] }, mark: string, after = 1) => {
+    let n = 0;
+    return async () => { if (++n === after) p.marks = p.marks.map(() => mark); };
+  };
+
+  it('does not load the icons for a layer without an icon stamp, or with every icon drawn', async () => {
+    let loads = 0;
+    const load = async () => { loads++; return {}; };
+    const warnings: string[] = [];
+    await stampIconsDrawn(page(), warnings, load);
+    await stampIconsDrawn(page('loaded', 'loaded'), warnings, load);
+    expect(loads).toBe(0);
+    expect(warnings).toEqual([]);
+  });
+
+  it('idle (a stamp just added, nothing asked for yet): loads the icons, then waits for the page', async () => {
+    expect(stampIconsState()).toBe('idle');
+    const p = page('wait'), warnings: string[] = [];
+    let pauses = 0;
+    const draw = redraw(p, 'loaded', 2);
+    await stampIconsDrawn(p, warnings, loadStampIcons, async () => { pauses++; await draw(); });
+    expect(stampIconsState()).toBe('ready'); // the real load ran
+    expect(pauses).toBe(2);
+    expect(p.marks).toEqual(['loaded']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('loading: waits for the running load, then for the page', async () => {
+    const p = page('wait', 'loaded'), warnings: string[] = [];
+    let done!: (set: unknown) => void;
+    const running = new Promise<unknown>((r) => { done = r; });
+    let finished = false;
+    const wait = stampIconsDrawn(p, warnings, () => running, redraw(p, 'loaded')).then(() => { finished = true; });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(finished).toBe(false); // nothing is copied while the icons load
+    done({});
+    await wait;
+    expect(p.marks).toEqual(['loaded', 'loaded']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('failed: tries again; the export says so when the icons still cannot be loaded', async () => {
+    // an earlier load failed, the stamp shows its built-in symbol
+    const p = page('failed'), warnings: string[] = [];
+    let loads = 0;
+    await stampIconsDrawn(p, warnings, async () => { loads++; return null; }, async () => { throw new Error('nothing to wait for'); });
+    expect(loads).toBe(1);
+    expect(warnings).toEqual([WARNING]);
+  });
+
+  it('failed, and the second try works: waits for the icons to replace the symbols, no warning', async () => {
+    const p = page('failed', 'failed'), warnings: string[] = [];
+    await stampIconsDrawn(p, warnings, async () => ({}), redraw(p, 'loaded'));
+    expect(p.marks).toEqual(['loaded', 'loaded']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('a first load that fails: waits for the symbols to replace the empty discs, and warns', async () => {
+    const p = page('wait'), warnings: string[] = [];
+    await stampIconsDrawn(p, warnings, async () => null, redraw(p, 'failed'));
+    expect(p.marks).toEqual(['failed']);
+    expect(warnings).toEqual([WARNING]);
+  });
+
+  it('gives up with a warning when the page does not draw the stamps again (no endless wait)', async () => {
+    const p = page('wait'), warnings: string[] = [];
+    let pauses = 0;
+    await stampIconsDrawn(p, warnings, async () => ({}), async () => { pauses++; });
+    expect(pauses).toBe(40);
+    expect(warnings).toEqual([WARNING]);
+  });
+
+  it('waits with timers, which a hidden tab still gets, never with an animation frame', async () => {
+    // this test runs without a DOM: `requestAnimationFrame` does not exist, the default pause would throw if it used it
+    expect(typeof requestAnimationFrame).toBe('undefined');
+    const p = page('wait'), warnings: string[] = [];
+    setTimeout(() => { p.marks = ['loaded']; }, 30);
+    await stampIconsDrawn(p, warnings, async () => ({}));
+    expect(warnings).toEqual([]);
   });
 });

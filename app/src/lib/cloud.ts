@@ -6,6 +6,7 @@ import { currentLang, t } from '../i18n';
 import { isStringList, loadJson, saveJson } from '../ui/storage';
 import { formatBytes } from '../session/fileSize';
 import type { Annotation, Color, OpenedDocument, Padding, Rect } from './types';
+import { iconLabel } from './stampIcons';
 
 export interface Publication {
   id: string; title: string; status: string;
@@ -803,7 +804,7 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
         out.push({ kind: 'marker', ...at(a.position.x, a.position.y), number: a.number, color: hex(a.color), width: r2(a.radius * 2), height: r2(a.radius * 2) });
         break;
       case 'stamp':
-        out.push({ kind: 'stamp', ...at(a.position.x, a.position.y), label: a.label ?? a.symbol, color: hex(a.color), width: r2(a.radius * 2), height: r2(a.radius * 2), rotation: a.rotation });
+        out.push({ kind: 'stamp', ...at(a.position.x, a.position.y), label: a.label ?? (typeof a.icon === 'string' && a.icon ? iconLabel(a.icon) : a.symbol), color: hex(a.color), width: r2(a.radius * 2), height: r2(a.radius * 2), rotation: a.rotation });
         break;
       case 'emoji':
         out.push({ kind: 'emoji', ...at(a.center.x, a.center.y), text: a.glyph, width: a.size, height: a.size, rotation: a.rotation });
