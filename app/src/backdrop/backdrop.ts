@@ -89,6 +89,18 @@ export function cornerClipPath(box: Rect, radius: number, within?: Rect | null):
     + `M${x1},${y1}H${x1 - r}${a}${x1},${y1 - r}Z` + `M${x},${y1}V${y1 - r}${a}${x + r},${y1}Z`;
 }
 
+/**
+ * What a backdrop leaves on screen of the committed annotations (an even-odd SVG path, document px), so the screen cuts
+ * them where the export does. The export draws them on a raster: the picture (a crop is the picture), or `canvas`, the
+ * canvas grown by annotations. Nothing shows past that raster (a redaction or a drop shadow that passes the picture does
+ * not grow it), and the picture's rounded corners cut them.
+ */
+export function annotationClipPath(picture: Rect, radius: number, canvas?: Rect | null): string {
+  const raster = canvas ?? picture;
+  return cornerClipPath(picture, radius, canvas)
+    ?? `M${raster.x},${raster.y}H${raster.x + raster.width}V${raster.y + raster.height}H${raster.x}Z`;
+}
+
 export const cssColor = (c: Color): string => (c.a >= 255 ? `rgb(${c.r}, ${c.g}, ${c.b})` : `rgba(${c.r}, ${c.g}, ${c.b}, ${+(c.a / 255).toFixed(4)})`);
 
 /** The CSS `background` of a fill. */
@@ -120,6 +132,32 @@ export function overFill(pixel: Color, under: Color): Color | null {
   if (out <= 0) return null;
   const ch = (p: number, u: number) => Math.min(255, Math.round((p + u * rest) / out));
   return { r: ch(pixel.r, under.r), g: ch(pixel.g, under.g), b: ch(pixel.b, under.b), a: 255 };
+}
+
+/**
+ * True when the document point `(x, y)` shows the backdrop's fill and not the picture: inside the frame and outside the
+ * picture's rounded box, so on the padding, on the margin of a canvas grown by annotations, or in a cut corner (the
+ * picture's own pixel is hidden there).
+ */
+export function showsFill(layout: BackdropLayout, x: number, y: number): boolean {
+  const { frame: f, picture: p } = layout;
+  if (!(x >= f.x && y >= f.y && x < f.x + f.width && y < f.y + f.height)) return false;
+  if (!(x >= p.x && y >= p.y && x < p.x + p.width && y < p.y + p.height)) return true;
+  const r = Math.max(0, Math.min(layout.geometry.radius, p.width / 2, p.height / 2));
+  // in a corner square: outside the quarter circle
+  const dx = Math.max(p.x + r - x, x - (p.x + p.width - r), 0), dy = Math.max(p.y + r - y, y - (p.y + p.height - r), 0);
+  return dx > 0 && dy > 0 && dx * dx + dy * dy > r * r;
+}
+
+/**
+ * The colour on screen at the document point `(x, y)` of a backdrop: its fill there where the fill shows (`showsFill`),
+ * else `pixel`, what the viewer drew of the picture (its colour multiplied by its alpha; null outside the picture),
+ * over the fill. Opaque; null when nothing shows. What the pipette picks on a backdrop.
+ */
+export function colourOnBackdrop(layout: BackdropLayout, fill: BackdropFill, x: number, y: number, pixel: Color | null): Color | null {
+  const f = layout.frame, under = fillAt(fill, f.width, f.height, x - f.x, y - f.y);
+  if (showsFill(layout, x, y)) return overFill({ r: 0, g: 0, b: 0, a: 0 }, under);
+  return pixel && pixel.a < 255 ? overFill(pixel, under) : pixel;
 }
 
 /** The CSS `box-shadow` of the picture at `scale` screen px per picture px, or undefined without a shadow. */

@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useRef } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { AnnotationItem } from './AnnotationItem';
@@ -54,6 +54,16 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
     const ids = new Set(an.selectedIds);
     return annotations.filter((a) => ids.has(a.id) && a.id !== editor?.id);
   }, [an.selectedIds, annotations, editor?.id]);
+  // The committed annotations go in two runs, cut where a redaction draft is drawn (the only thing that paints between
+  // them): one group per run, so a backdrop clips two groups, not one per annotation, on every pan and zoom frame.
+  const split = lastRedaction + 1;
+  const run = (items: typeof ordered) => items.length > 0 && (
+    <g clipPath={cut} data-backdrop-cut={cut ? '' : undefined}>
+      {items.map((a) => (a.id === editor?.id ? null : (
+        <AnnotationItem key={a.id} a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} />
+      )))}
+    </g>
+  );
   return (
     <>
       <svg className="annot-layer" width={vp.width} height={vp.height} aria-label={t('Annotations')} role="img" style={{ pointerEvents: 'none' }}>
@@ -66,18 +76,10 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
         </defs>
         <g transform={`matrix(${s} 0 0 ${s} ${tx} ${ty})`}>
           <g transform={tilt ? `rotate(${tilt} ${ctx.doc.width / 2} ${ctx.doc.height / 2})` : undefined}>
-          {draftRedaction && lastRedaction < 0 && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
-          {ordered.map((a, i) => (
-            <Fragment key={a.id}>
-              {a.id === editor?.id ? null : (
-                <g clipPath={cut} data-backdrop-cut={cut ? '' : undefined}>
-                  <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} />
-                </g>
-              )}
-              {/* a redaction draft sits with the redactions, below every other annotation but the image layers (as once committed) */}
-              {draftRedaction && i === lastRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
-            </Fragment>
-          ))}
+          {run(ordered.slice(0, split))}
+          {/* a redaction draft sits with the redactions, below every other annotation but the image layers (as once committed) */}
+          {draftRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
+          {run(ordered.slice(split))}
           {draft && !draftRedaction && <AnnotationItem a={draft} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
           </g>
           {editor?.line && <rect x={editor.line.box.x} y={editor.line.box.y} width={editor.line.box.width} height={editor.line.box.height}

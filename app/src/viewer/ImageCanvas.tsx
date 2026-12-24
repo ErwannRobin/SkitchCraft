@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { flushSync } from 'react-dom';
 import type { Backend } from '../lib/backend';
 import type { Backdrop, ImageSummary, Point, Adjustments, Color, Rect } from '../lib/types';
-import { backdropLayout, fillAt, overFill, type BackdropLayout } from '../backdrop/backdrop';
+import { backdropLayout, colourOnBackdrop, showsFill, type BackdropLayout } from '../backdrop/backdrop';
 import { BackdropUnderlay } from '../backdrop/BackdropUnderlay';
 import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type RenderStats, type SampleResult } from './renderer';
@@ -247,13 +247,13 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const samplePoint = useCallback((x: number, y: number): Color | null => {
     const d = docR.current, r = rend.current; if (!d) return null;
     if (r && !cb.current.hideImage) {
-      const c = r.samplePixel(viewR.current, vpR.current, dprR.current, x, y);
-      // On a backdrop a see-through pixel shows the backdrop's fill behind it: the colour picked is the one on screen
-      // (the pixel over the fill at that place), not the pixel's own colour darkened by its alpha.
       const f = framedR.current, fill = cb.current.backdrop?.fill;
-      if (!c || c.a >= 255 || !f || !fill) return c;
+      if (!f || !fill) return r.samplePixel(viewR.current, vpR.current, dprR.current, x, y);
+      // On a backdrop the colour picked is the one on screen: the fill on the padding, on a grown canvas' margin and in
+      // the cut corners (the canvas has no pixel there, or a hidden one), and a see-through pixel over the fill behind
+      // it, not the pixel's own colour darkened by its alpha.
       const at = screenToImage(viewR.current, vpR.current, { x, y });
-      return overFill(c, fillAt(fill, f.frame.width, f.frame.height, at.x - f.frame.x, at.y - f.frame.y));
+      return colourOnBackdrop(f, fill, at.x, at.y, showsFill(f, at.x, at.y) ? null : r.samplePixel(viewR.current, vpR.current, dprR.current, x, y));
     }
     const px = imagePixelAt(viewR.current, vpR.current, d, { x, y });
     return px ? sampleUnderlay(wrap.current?.querySelector<HTMLElement>('.anim-underlay') ?? null, px, d) : null;

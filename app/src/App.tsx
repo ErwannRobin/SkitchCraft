@@ -81,7 +81,7 @@ import { measureText } from './annotate/measure';
 import { contentCrop } from './annotate/contentCrop';
 import { canvasExtent, isGrown } from './annotate/extent';
 import { BackdropBar } from './backdrop/BackdropBar';
-import { backdropLayout, cornerClipPath, documentBackdrop, lastBackdrop, normalizeBackdrop, rememberBackdrop } from './backdrop/backdrop';
+import { annotationClipPath, backdropLayout, documentBackdrop, lastBackdrop, normalizeBackdrop, rememberBackdrop } from './backdrop/backdrop';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
 import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
@@ -213,8 +213,6 @@ interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null
 /** Where a PDF opens: a page, with the annotations it had (a restart). */
 interface PdfStart { page: number; annotations: Annotation[]; crop: Rect | null }
 const LAST_IMAGE_KEY = 'sc.lastImage';
-/** The whole plane, in document px (for `cornerClipPath`: annotations are cut nowhere but in the picture's corners). */
-const EVERYWHERE: Rect = { x: -1e7, y: -1e7, width: 2e7, height: 2e7 };
 function loadLastImage(): LastImage | null {
   try {
     const v = JSON.parse(localStorage.getItem(LAST_IMAGE_KEY) ?? 'null') as LastImage | null;
@@ -2890,9 +2888,11 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- the backdrop: a property of a picture (PDF pages, animations and videos export their page / frames as they are).
   // The screen shows the document's, or the one being set in the Backdrop panel; not while the crop tool or an image
   // edit shows the whole picture with its own overlay.
-  // The same test as `exportSnap`: a PDF page's picture opened without its PDF is not a plain picture either.
-  const backdropAllowed = !!displayDoc && plainPicture(displayDoc.path) && !media && !covered;
-  const pdfPicture = !!displayDoc && !anim && !plainPicture(displayDoc.path);
+  // The same test as `exportSnap` (a PDF page's picture opened without its PDF is not a plain picture either), and never
+  // on a page of an open PDF: after an image edit the page shows a derived picture whose path is a plain one, but the
+  // page is still saved into its PDF (`pdfSpecs`), which has no backdrop, and `canvasGrown` keeps the page's size.
+  const backdropAllowed = !!displayDoc && !pdfPage && plainPicture(displayDoc.path) && !media && !covered;
+  const pdfPicture = !!displayDoc && !anim && (!!pdfPage || !plainPicture(displayDoc.path));
   openBackdropRef.current = () => {
     if (!backdropAllowed || busy || edits.busy) return;
     edits.cancel();
@@ -2908,12 +2908,13 @@ export default function App({ backend }: { backend: Backend }) {
     () => (shownBackdrop && displayDoc ? backdropLayout(shownBackdrop, shownCrop ?? { x: 0, y: 0, width: displayDoc.width, height: displayDoc.height }, shownCrop ? null : canvasGrown) : null),
     [shownBackdrop, displayDoc, shownCrop, canvasGrown],
   );
-  // What the corners cut of the annotations, as the export does: all of them outside a crop (the crop is the picture),
-  // else only the four corners of the picture (annotations that pass its edge lie on the backdrop). Only what is
-  // committed is cut: the drawing in progress, the selection frame and handles and the text box stay whole.
+  // What the backdrop cuts of the annotations, as the export does: all of them outside the raster they are drawn on (the
+  // crop, else the canvas grown by annotations, else the picture: a redaction or a drop shadow that passes it does not
+  // grow it), and the four corners of the picture. Only what is committed is cut: the drawing in progress, the
+  // selection frame and handles and the text box stay whole.
   const paintClip = useMemo(
-    () => (backdropBox ? cornerClipPath(backdropBox.picture, backdropBox.geometry.radius, shownCrop ? null : EVERYWHERE) : null),
-    [backdropBox, shownCrop],
+    () => (backdropBox ? annotationClipPath(backdropBox.picture, backdropBox.geometry.radius, shownCrop ? null : canvasGrown) : null),
+    [backdropBox, shownCrop, canvasGrown],
   );
   const applyBackdrop = (b: Backdrop | null) => {
     if (b) rememberBackdrop(b);
