@@ -258,6 +258,7 @@ fn stamp_symbols_and_label() {
         id: "s".into(),
         position: p(x, 50.0),
         symbol,
+        icon: None,
         color: RED,
         radius: 30.0,
         label: label.map(String::from),
@@ -298,6 +299,7 @@ fn stamp_label_without_font_warns() {
         id: "s".into(),
         position: p(50.0, 50.0),
         symbol: StampSymbol::Question,
+        icon: None,
         color: RED,
         radius: 20.0,
         label: Some("x".into()),
@@ -340,6 +342,7 @@ fn v1_json_still_parses() {
         stamp,
         Annotation::Stamp {
             symbol: StampSymbol::Exclamation,
+            icon: None,
             label: None,
             ..
         }
@@ -914,6 +917,7 @@ fn stamp_empty_label_draws_no_pill() {
         id: "s".into(),
         position: p(250.0, 50.0),
         symbol: StampSymbol::Check,
+        icon: None,
         color: RED,
         radius: 30.0,
         label: label.map(String::from),
@@ -935,6 +939,7 @@ fn stamp_huge_radius_label_and_long_label_do_not_panic() {
         id: "s".into(),
         position: p(100.0, 50.0),
         symbol: StampSymbol::Check,
+        icon: None,
         color: RED,
         radius: 1.0e5,
         label: Some("x".repeat(10_000)),
@@ -954,6 +959,7 @@ fn stamp_disc_shadow_does_not_darken_pill() {
         id: "s".into(),
         position: p(250.0, 50.0),
         symbol: StampSymbol::Check,
+        icon: None,
         color: RED,
         radius: 30.0,
         label: label.map(String::from),
