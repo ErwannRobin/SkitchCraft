@@ -228,5 +228,284 @@
       "width": 31,
       "height": 31
     }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 50,
+      "radius": 50,
+      "shadow": 100
+    },
+    "width": 1,
+    "height": 1,
+    "geometry": {
+      "pad": 1,
+      "radius": 0.5,
+      "shadowBlur": 0.12,
+      "shadowOffsetY": 0.04,
+      "shadowOpacity": 0.6000000000000001,
+      "width": 3,
+      "height": 3
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 50,
+      "radius": 50,
+      "shadow": 100
+    },
+    "width": 2,
+    "height": 3,
+    "geometry": {
+      "pad": 1,
+      "radius": 1.0,
+      "shadowBlur": 0.24,
+      "shadowOffsetY": 0.08,
+      "shadowOpacity": 0.6000000000000001,
+      "width": 4,
+      "height": 5
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 50,
+      "radius": 50,
+      "shadow": 100
+    },
+    "width": 2000,
+    "height": 3,
+    "geometry": {
+      "pad": 2,
+      "radius": 1.5,
+      "shadowBlur": 0.36,
+      "shadowOffsetY": 0.12,
+      "shadowOpacity": 0.6000000000000001,
+      "width": 2004,
+      "height": 7
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 8,
+      "radius": 2,
+      "shadow": 50
+    },
+    "width": 3,
+    "height": 2000,
+    "geometry": {
+      "pad": 0,
+      "radius": 0.06,
+      "shadowBlur": 0.18,
+      "shadowOffsetY": 0.06,
+      "shadowOpacity": 0.4,
+      "width": 3,
+      "height": 2000
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 0,
+      "radius": 50,
+      "shadow": 100
+    },
+    "width": 500,
+    "height": 500,
+    "geometry": {
+      "pad": 0,
+      "radius": 250.0,
+      "shadowBlur": 60.0,
+      "shadowOffsetY": 20.0,
+      "shadowOpacity": 0.6000000000000001,
+      "width": 500,
+      "height": 500
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 0,
+      "radius": 0,
+      "shadow": 60
+    },
+    "width": 640,
+    "height": 480,
+    "geometry": {
+      "pad": 0,
+      "radius": 0.0,
+      "shadowBlur": 34.559999999999995,
+      "shadowOffsetY": 11.52,
+      "shadowOpacity": 0.44,
+      "width": 640,
+      "height": 480
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 8,
+      "radius": 2,
+      "shadow": 50
+    },
+    "width": 800,
+    "height": 600,
+    "geometry": {
+      "pad": 48,
+      "radius": 12.0,
+      "shadowBlur": 36.0,
+      "shadowOffsetY": 12.0,
+      "shadowOpacity": 0.4,
+      "width": 896,
+      "height": 696
+    },
+    "margins": {
+      "left": 100,
+      "top": 0,
+      "right": 0,
+      "bottom": 40
+    },
+    "layout": {
+      "width": 996,
+      "height": 736,
+      "pictureX": 148,
+      "pictureY": 48
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 25,
+      "radius": 25,
+      "shadow": 0
+    },
+    "width": 64,
+    "height": 64,
+    "geometry": {
+      "pad": 16,
+      "radius": 16.0,
+      "shadowBlur": 0.0,
+      "shadowOffsetY": 0.0,
+      "shadowOpacity": 0,
+      "width": 96,
+      "height": 96
+    },
+    "margins": {
+      "left": 16,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "layout": {
+      "width": 112,
+      "height": 96,
+      "pictureX": 32,
+      "pictureY": 16
+    }
+  },
+  {
+    "backdrop": {
+      "fill": {
+        "kind": "color",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "padding": 10,
+      "radius": 50,
+      "shadow": 100
+    },
+    "width": 300,
+    "height": 1200,
+    "geometry": {
+      "pad": 30,
+      "radius": 150.0,
+      "shadowBlur": 36.0,
+      "shadowOffsetY": 12.0,
+      "shadowOpacity": 0.6000000000000001,
+      "width": 360,
+      "height": 1260
+    },
+    "margins": {
+      "left": 0,
+      "top": 500,
+      "right": 7,
+      "bottom": 0
+    },
+    "layout": {
+      "width": 367,
+      "height": 1760,
+      "pictureX": 30,
+      "pictureY": 530
+    }
   }
 ]

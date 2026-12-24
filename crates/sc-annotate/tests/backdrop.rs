@@ -1,7 +1,8 @@
 //! The backdrop: geometry shared with the TypeScript side, and the pixels of the result.
 
 use sc_annotate::{
-    Backdrop, BackdropFill, BackdropGeometry, Color, apply_backdrop, backdrop_layer, round_corners,
+    Backdrop, BackdropFill, BackdropGeometry, Color, PictureBox, apply_backdrop,
+    apply_backdrop_around, backdrop_layer, backdrop_layer_around, round_corners, round_corners_in,
 };
 
 const WHITE: Color = Color {
@@ -42,6 +43,26 @@ struct Case {
     width: u32,
     height: u32,
     geometry: BackdropGeometry,
+    /// The transparent margins annotations grew around the picture, and the layout expected with them.
+    margins: Option<Margins>,
+    layout: Option<Placed>,
+}
+
+#[derive(serde::Deserialize)]
+struct Margins {
+    left: u32,
+    top: u32,
+    right: u32,
+    bottom: u32,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Placed {
+    width: u32,
+    height: u32,
+    picture_x: u32,
+    picture_y: u32,
 }
 
 #[test]
@@ -50,6 +71,7 @@ fn geometry_matches_the_shared_fixture() {
     let cases: Vec<Case> =
         serde_json::from_str(include_str!("fixtures/backdrop_geometry.json")).unwrap();
     assert!(cases.len() >= 6);
+    let mut grown = 0;
     for c in cases {
         let g = c.backdrop.geometry(c.width, c.height);
         let e = c.geometry;
@@ -68,6 +90,249 @@ fn geometry_matches_the_shared_fixture() {
             (g.shadow_opacity, e.shadow_opacity),
         ] {
             assert!((got - want).abs() < 1e-9, "{g:?} is not {e:?}");
+        }
+        // a canvas grown by annotations: the lengths stay the picture's, the padding goes around the grown canvas
+        if let (Some(m), Some(want)) = (c.margins, c.layout) {
+            grown += 1;
+            let l = c.backdrop.layout(
+                c.width + m.left + m.right,
+                c.height + m.top + m.bottom,
+                PictureBox {
+                    x: m.left,
+                    y: m.top,
+                    width: c.width,
+                    height: c.height,
+                },
+            );
+            assert_eq!(l.geometry, g);
+            assert_eq!(
+                (l.width, l.height, l.picture.x, l.picture.y),
+                (want.width, want.height, want.picture_x, want.picture_y)
+            );
+            assert_eq!((l.picture.width, l.picture.height), (c.width, c.height));
+        } else {
+            let l = c
+                .backdrop
+                .layout(c.width, c.height, PictureBox::whole(c.width, c.height));
+            assert_eq!(
+                (l.width, l.height, l.picture.x, l.picture.y),
+                (g.width, g.height, g.pad, g.pad)
+            );
+        }
+    }
+    assert!(grown >= 3);
+}
+
+#[test]
+fn annotations_past_the_picture_lie_on_the_backdrop_and_the_corners_stay_the_pictures() {
+    // a 60 x 40 picture in a raster grown by 30 px on the right, where an annotation (green) passes the edge
+    let (pw, ph, grow) = (60u32, 40u32, 30u32);
+    let (w, h) = (pw + grow, ph);
+    let (red, green) = ([200u8, 10, 10, 255], [0u8, 200, 0, 255]);
+    let mut raster = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let c = if (10..20).contains(&y) && x >= 50 {
+                green
+            } else if x < pw {
+                red
+            } else {
+                [0; 4]
+            };
+            raster[((y * w + x) * 4) as usize..][..4].copy_from_slice(&c);
+        }
+    }
+    // the corner of the grown raster is covered too: the annotation there must not be cut
+    for x in pw..w {
+        raster[(x * 4) as usize..][..4].copy_from_slice(&green);
+    }
+    let picture = PictureBox {
+        x: 0,
+        y: 0,
+        width: pw,
+        height: ph,
+    };
+    let b = solid(BLUE, 25.0, 25.0, 0.0);
+    let g = b.geometry(pw, ph);
+    assert_eq!((g.pad, g.radius), (10, 10.0));
+    let (ow, oh, out) = apply_backdrop_around(&b, w, h, &raster, picture).unwrap();
+    assert_eq!((ow, oh), (w + 20, h + 20));
+    let blue = [20, 40, 200, 255];
+    // the picture's four corners are rounded, though the right ones are inside the raster
+    for (x, y) in [(0, 0), (pw - 1, 0), (0, ph - 1), (pw - 1, ph - 1)] {
+        assert_eq!(px(&out, ow, 10 + x, 10 + y), blue, "corner {x},{y}");
+    }
+    assert_eq!(px(&out, ow, 10 + pw / 2, 10), red);
+    // the annotation: on the picture, across its edge and on the backdrop, to the raster's last column and corner
+    for x in [55, pw - 1, pw, w - 1] {
+        assert_eq!(px(&out, ow, 10 + x, 10 + 15), green, "annotation at {x}");
+    }
+    assert_eq!(px(&out, ow, 10 + w - 1, 10), green, "the raster's corner");
+    assert_eq!(px(&out, ow, 10 + w, 10 + 15), blue);
+    assert_eq!(px(&out, ow, 10 + pw + 5, 10 + 30), blue, "empty margin");
+
+    // the shadow follows the picture: right under it, not under the empty margin
+    let shade = solid(WHITE, 25.0, 0.0, 100.0);
+    let (ow, _, out) = apply_backdrop_around(&shade, w, h, &raster, picture).unwrap();
+    assert!(px(&out, ow, 10 + pw / 2, 10 + ph + 1)[0] < 200);
+    assert_eq!(px(&out, ow, 10 + w - 3, 10 + ph + 1), [255; 4]);
+    // and it lies under the annotation, which is drawn over it
+    assert!(px(&out, ow, 10 + pw, 10 + 30)[0] < 250);
+    assert_eq!(px(&out, ow, 10 + pw, 10 + 15), green);
+
+    // the layers of a layered export: the same cut, and they flatten to the flat result
+    let look = solid(BLUE, 25.0, 25.0, 80.0);
+    let (ow, oh, flat) = apply_backdrop_around(&look, w, h, &raster, picture).unwrap();
+    let (lw, lh, mut under) = backdrop_layer_around(&look, w, h, picture).unwrap();
+    assert_eq!((lw, lh), (ow, oh));
+    let mut top = raster.clone();
+    round_corners_in(&look, w, h, &mut top, picture).unwrap();
+    assert_eq!(px(&top, w, pw - 1, 0)[3], 0, "the picture's corner is cut");
+    assert_eq!(px(&top, w, w - 1, 0), green, "the raster's is not");
+    for y in 0..h {
+        for x in 0..w {
+            let s = px(&top, w, x, y);
+            let i = (((y + 10) * ow + x + 10) * 4) as usize;
+            let a = f64::from(s[3]) / 255.0;
+            for c in 0..3 {
+                under[i + c] =
+                    (f64::from(s[c]) * a + f64::from(under[i + c]) * (1.0 - a)).round() as u8;
+            }
+        }
+    }
+    for (i, (a, b)) in flat.iter().zip(&under).enumerate() {
+        assert!(
+            (i32::from(*a) - i32::from(*b)).abs() <= 2,
+            "byte {i}: {a} / {b}"
+        );
+    }
+    // a box that is not in the raster counts as the whole raster
+    let off = PictureBox {
+        x: w,
+        y: 0,
+        width: 5,
+        height: 5,
+    };
+    assert_eq!(
+        apply_backdrop_around(&b, w, h, &raster, off).unwrap(),
+        apply_backdrop(&b, w, h, &raster).unwrap()
+    );
+}
+
+#[test]
+fn tiny_pictures_get_a_backdrop_too() {
+    let red = [200u8, 10, 10, 255];
+    // one pixel, everything at its maximum: 1 px of padding (half the side, rounded), the pixel kept
+    let most = solid(BLUE, 50.0, 50.0, 100.0);
+    let (ow, oh, out) = apply_backdrop(&most, 1, 1, &red).unwrap();
+    assert_eq!((ow, oh), (3, 3));
+    assert_eq!(px(&out, ow, 1, 1), red);
+    assert_eq!(px(&out, ow, 0, 0), [20, 40, 200, 255]);
+    let (lw, lh, layer) = backdrop_layer(&most, 1, 1).unwrap();
+    assert_eq!((lw, lh, layer.len()), (3, 3, 36));
+    let mut one = red;
+    round_corners(&most, 1, 1, &mut one).unwrap();
+    assert_eq!(one, red);
+    // a few pixels, every size and look: the right size, and no pixel of the backdrop is left unpainted
+    for (w, h) in [(1u32, 1u32), (2, 1), (1, 2), (2, 2), (3, 2), (2, 5), (4, 4)] {
+        for b in [
+            most,
+            solid(BLUE, 0.0, 50.0, 100.0),
+            solid(BLUE, 30.0, 0.0, 0.0),
+            solid(BLUE, 12.5, 25.0, 40.0),
+        ] {
+            let g = b.geometry(w, h);
+            let (ow, oh, out) = apply_backdrop(&b, w, h, &picture(w, h, red)).unwrap();
+            assert_eq!((ow, oh), (w + 2 * g.pad, h + 2 * g.pad), "{w}x{h}");
+            assert_eq!(out.len(), (ow * oh * 4) as usize);
+            assert!(
+                out.as_chunks::<4>().0.iter().all(|p| p[3] == 255),
+                "{w}x{h} {b:?}: an opaque picture on an opaque backdrop is opaque"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shadow_without_padding_shows_only_in_the_rounded_corners() {
+    let (w, h) = (80u32, 60u32);
+    let pic = picture(w, h, [250, 250, 250, 255]);
+    // square corners: the shadow has nowhere to show, the result is the picture
+    let (ow, oh, out) = apply_backdrop(&solid(WHITE, 0.0, 0.0, 100.0), w, h, &pic).unwrap();
+    assert_eq!((ow, oh), (w, h));
+    assert_eq!(out, pic);
+    // rounded corners: the size is the picture's, the backdrop in the corners is darkened by the shadow, more at the
+    // bottom (the shadow is moved down)
+    let b = solid(WHITE, 0.0, 20.0, 100.0);
+    let (ow, oh, out) = apply_backdrop(&b, w, h, &pic).unwrap();
+    assert_eq!((ow, oh), (w, h));
+    assert_eq!(px(&out, ow, w / 2, h / 2), [250, 250, 250, 255]);
+    assert_eq!(px(&out, ow, w / 2, 0), [250, 250, 250, 255]);
+    let (top, bottom) = (px(&out, ow, 0, 0), px(&out, ow, 0, h - 1));
+    assert!(top[0] < 255 && bottom[0] < top[0], "{top:?} / {bottom:?}");
+    assert_eq!((top[3], bottom[3]), (255, 255));
+}
+
+#[test]
+fn the_largest_radius_makes_a_disc_or_a_pill() {
+    let yellow = [250u8, 250, 0, 255];
+    let blue = [20u8, 40, 200, 255];
+    // a square: a disc
+    let b = solid(BLUE, 0.0, 50.0, 0.0);
+    let (ow, _, out) = apply_backdrop(&b, 100, 100, &picture(100, 100, yellow)).unwrap();
+    for (x, y) in [(50, 1), (1, 50), (98, 50), (50, 98), (50, 50), (20, 20)] {
+        assert_eq!(px(&out, ow, x, y), yellow, "in the disc: {x},{y}");
+    }
+    for (x, y) in [(0, 0), (99, 0), (0, 99), (99, 99), (10, 10), (13, 13)] {
+        assert_eq!(px(&out, ow, x, y), blue, "outside the disc: {x},{y}");
+    }
+    // a radius past the maximum is the maximum
+    let (_, _, same) = apply_backdrop(
+        &solid(BLUE, 0.0, 400.0, 0.0),
+        100,
+        100,
+        &picture(100, 100, yellow),
+    )
+    .unwrap();
+    assert_eq!(same, out);
+    // wider than tall: a pill, its radius half the height
+    let (ow, _, out) = apply_backdrop(&b, 200, 40, &picture(200, 40, yellow)).unwrap();
+    assert_eq!(px(&out, ow, 0, 0), blue);
+    assert_eq!(px(&out, ow, 4, 4), blue);
+    assert_eq!(px(&out, ow, 1, 20), yellow);
+    assert_eq!(px(&out, ow, 21, 0), yellow);
+    assert_eq!(px(&out, ow, 199, 39), blue);
+    // the layer cut alone gives the same disc
+    let mut layer = picture(100, 100, yellow);
+    round_corners(&b, 100, 100, &mut layer).unwrap();
+    assert_eq!(px(&layer, 100, 0, 0)[3], 0);
+    assert_eq!(px(&layer, 100, 13, 13)[3], 0);
+    assert_eq!(px(&layer, 100, 20, 20)[3], 255);
+    assert_eq!(px(&layer, 100, 50, 1)[3], 255);
+}
+
+#[test]
+fn a_very_long_picture_is_sized_on_its_shorter_side() {
+    let red = [200u8, 10, 10, 255];
+    for (w, h) in [(2000u32, 3u32), (3, 2000), (5000, 1)] {
+        let b = solid(BLUE, 50.0, 50.0, 100.0);
+        let g = b.geometry(w, h);
+        let side = w.min(h);
+        // half the shorter side, rounded half up: 2 px for 3, 1 px for 1
+        assert_eq!(g.pad, side.div_ceil(2), "{w}x{h}");
+        assert!(g.shadow_blur <= 0.12 * f64::from(side) + 1e-9);
+        let (ow, oh, out) = apply_backdrop(&b, w, h, &picture(w, h, red)).unwrap();
+        assert_eq!((ow, oh), (w + 2 * g.pad, h + 2 * g.pad));
+        assert_eq!(px(&out, ow, ow / 2, oh / 2), red);
+        assert_eq!(px(&out, ow, 0, 0), [20, 40, 200, 255]);
+        assert_eq!(px(&out, ow, ow - 1, oh - 1), [20, 40, 200, 255]);
+        // the long sides keep the picture's pixels up to the edge, away from the rounded ends
+        if w > h {
+            assert_eq!(px(&out, ow, ow / 2, g.pad), red);
+            assert_eq!(px(&out, ow, ow / 2, g.pad + h - 1), red);
+        } else {
+            assert_eq!(px(&out, ow, g.pad, oh / 2), red);
+            assert_eq!(px(&out, ow, g.pad + w - 1, oh / 2), red);
         }
     }
 }

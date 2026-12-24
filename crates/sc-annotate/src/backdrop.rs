@@ -6,6 +6,9 @@
 //! against `tests/fixtures/backdrop_geometry.json`. The screen shows the same thing with CSS: the background is a
 //! `linear-gradient`, the shadow a `box-shadow` (Gaussian of sigma = blur / 2, drawn only outside the picture's
 //! rounded box), the corners a rounded `clip-path`.
+//!
+//! The corners and the shadow are the picture's. When annotations reach past the picture, the raster is larger than
+//! the picture ([`PictureBox`]): what they drew outside it lies on the backdrop, and the padding goes around it all.
 
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +106,84 @@ impl Backdrop {
     }
 }
 
+/// Where the picture is in the raster handed to the backdrop. It is the whole raster, but when annotations reach
+/// past the picture: the canvas was then grown with transparent margins to hold them, and the picture is a rectangle
+/// inside it. The corners and the shadow belong to that rectangle; what is drawn outside it lies on the backdrop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PictureBox {
+    /// Left edge of the picture in the raster.
+    pub x: u32,
+    /// Top edge of the picture in the raster.
+    pub y: u32,
+    /// Width of the picture.
+    pub width: u32,
+    /// Height of the picture.
+    pub height: u32,
+}
+
+impl PictureBox {
+    /// The picture is the whole raster of `width` x `height`.
+    pub fn whole(width: u32, height: u32) -> Self {
+        PictureBox {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        }
+    }
+
+    /// The box cut to a raster of `width` x `height`; the whole raster when nothing of it is left.
+    fn within(self, width: u32, height: u32) -> Self {
+        let (x, y) = (self.x.min(width), self.y.min(height));
+        let (w, h) = (self.width.min(width - x), self.height.min(height - y));
+        if w == 0 || h == 0 {
+            Self::whole(width, height)
+        } else {
+            PictureBox {
+                x,
+                y,
+                width: w,
+                height: h,
+            }
+        }
+    }
+}
+
+/// A backdrop around a raster: its lengths, the size of the result and where the picture is in it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackdropLayout {
+    /// The backdrop in pixels, from the picture's own size (its `width` and `height` are the picture and its
+    /// padding: the result only when the raster is the picture).
+    pub geometry: BackdropGeometry,
+    /// The picture's rectangle in the result.
+    pub picture: PictureBox,
+    /// Width of the result: the raster and the padding on both sides.
+    pub width: u32,
+    /// Height of the result.
+    pub height: u32,
+}
+
+impl Backdrop {
+    /// The backdrop around a raster of `width` x `height` whose picture is `picture`. Every length comes from the
+    /// picture's size, not from the raster's: annotations that reach past the picture do not change the look.
+    pub fn layout(&self, width: u32, height: u32, picture: PictureBox) -> BackdropLayout {
+        let b = picture.within(width, height);
+        let geometry = self.geometry(b.width, b.height);
+        let pad = geometry.pad;
+        BackdropLayout {
+            geometry,
+            picture: PictureBox {
+                x: b.x.saturating_add(pad),
+                y: b.y.saturating_add(pad),
+                ..b
+            },
+            width: width.saturating_add(pad.saturating_mul(2)),
+            height: height.saturating_add(pad.saturating_mul(2)),
+        }
+    }
+}
+
 /// How much of the pixel whose centre is `(px, py)` lies in the rounded rectangle `(x0, y0)..(x1, y1)`, 0..=1.
 fn coverage(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64, r: f64) -> f64 {
     let (hw, hh) = ((x1 - x0) / 2.0, (y1 - y0) / 2.0);
@@ -181,69 +262,171 @@ fn buffer<T: Clone + Default>(len: usize, w: u32, h: u32) -> Result<Vec<T>, Anno
     Ok(v)
 }
 
-/// The blurred shadow of the picture's rounded box: a patch of the result starting at `(x, y)`.
+/// Most cells of one of the two blur buffers of the shadow (2 bytes a cell: 8 MiB each). The shadow is blurred in
+/// strips of rows, and at a reduced resolution when its blur is wide, so its memory does not grow with the picture.
+const SHADOW_BUDGET: usize = 4 << 20;
+/// Fewest rows of a strip (it wins over the budget: a strip of one row would blur its whole margin again for every
+/// row). A strip has as many rows as the budget allows: a small picture is blurred in one go.
+const SHADOW_STRIP: usize = 16;
+/// The resolution is reduced only while the blur stays this wide (deviation, in cells): the shadow then has no
+/// detail a cell could lose.
+const SHADOW_MIN_SIGMA: f64 = 16.0;
+
+/// The blurred shadow of the picture's rounded box, computed strip by strip as the rows of the result are drawn
+/// (top to bottom). A cell of the mask is `k` x `k` pixels of the result.
 struct Shadow {
+    k: usize,
+    radii: [usize; 3],
+    reach: usize,
+    /// The rounded box in cells: left, top, right, bottom, radius.
+    rect: [f64; 5],
+    /// Cell of the first column and row of the mask, and its size: the box and the reach of the blur around it.
     x: i64,
     y: i64,
-    w: usize,
-    h: usize,
+    cols: usize,
+    rows: usize,
+    /// Rows a strip answers for.
+    strip: usize,
+    /// Rows the buffer holds, and those of them that are exact (far enough from the buffer's cut edges).
+    held: (usize, usize),
+    exact: (usize, usize),
     /// Opacity of the shadow before `shadow_opacity`, 0..=65535.
     mask: Vec<u16>,
+    other: Vec<u16>,
 }
 
 impl Shadow {
-    fn build(g: &BackdropGeometry, pw: u32, ph: u32) -> Result<Option<Self>, AnnotateError> {
-        if g.shadow_opacity <= 0.0 {
-            return Ok(None);
-        }
-        let sigma = g.shadow_blur / 2.0;
+    /// The shadow of the box `x0..x1` x `y0..y1` (pixels of the result) at `k` pixels a cell, nothing computed yet.
+    fn plan(sigma: f64, radius: f64, (x0, y0, x1, y1): (f64, f64, f64, f64), k: usize) -> Self {
+        let f = k as f64;
+        let sigma = sigma / f;
         let radii = if sigma >= 0.5 {
             box_sizes(sigma).map(|s| (s - 1) / 2)
         } else {
             [0; 3]
         };
-        let reach = radii.iter().sum::<usize>() as i64 + 1;
-        let pad = f64::from(g.pad);
-        let (x0, y0) = (pad, pad + g.shadow_offset_y);
-        let (x1, y1) = (x0 + f64::from(pw), y0 + f64::from(ph));
-        let (bx, by) = (x0.floor() as i64 - reach, y0.floor() as i64 - reach);
-        let w = (x1.ceil() as i64 + reach - bx) as usize;
-        let h = (y1.ceil() as i64 + reach - by) as usize;
-        let len = w
-            .checked_mul(h)
-            .ok_or(AnnotateError::Canvas(g.width, g.height))?;
-        let mut mask: Vec<u16> = buffer(len, g.width, g.height)?;
-        for row in 0..h {
-            let py = (by + row as i64) as f64 + 0.5;
-            for col in 0..w {
-                let px = (bx + col as i64) as f64 + 0.5;
-                mask[row * w + col] =
-                    (coverage(px, py, x0, y0, x1, y1, g.radius) * 65535.0).round() as u16;
+        let reach = radii.iter().sum::<usize>() + 1;
+        let rect = [x0 / f, y0 / f, x1 / f, y1 / f, radius / f];
+        let (x, y) = (
+            rect[0].floor() as i64 - reach as i64,
+            rect[1].floor() as i64 - reach as i64,
+        );
+        let cols = (rect[2].ceil() as i64 + reach as i64 - x) as usize;
+        let rows = (rect[3].ceil() as i64 + reach as i64 - y) as usize;
+        let strip = (SHADOW_BUDGET / cols.max(1))
+            .saturating_sub(2 * reach)
+            .max(SHADOW_STRIP);
+        Shadow {
+            k,
+            radii,
+            reach,
+            rect,
+            x,
+            y,
+            cols,
+            rows,
+            strip,
+            held: (0, 0),
+            exact: (0, 0),
+            mask: Vec::new(),
+            other: Vec::new(),
+        }
+    }
+
+    /// Cells of one blur buffer.
+    fn cells(&self) -> usize {
+        self.cols
+            .saturating_mul(self.rows.min(self.strip + 2 * self.reach))
+    }
+
+    /// The shadow of the picture's box `b` (in the result), at the finest resolution whose buffers fit the budget.
+    fn build(g: &BackdropGeometry, b: PictureBox) -> Result<Option<Self>, AnnotateError> {
+        if g.shadow_opacity <= 0.0 {
+            return Ok(None);
+        }
+        let sigma = g.shadow_blur / 2.0;
+        let (x0, y0) = (f64::from(b.x), f64::from(b.y) + g.shadow_offset_y);
+        let rect = (x0, y0, x0 + f64::from(b.width), y0 + f64::from(b.height));
+        let coarsest = ((sigma / SHADOW_MIN_SIGMA).floor() as usize).max(1);
+        let mut shadow = Self::plan(sigma, g.radius, rect, 1);
+        while shadow.k < coarsest && shadow.cells() > SHADOW_BUDGET {
+            shadow = Self::plan(sigma, g.radius, rect, shadow.k + 1);
+        }
+        let len = shadow.cells();
+        shadow.mask = buffer(len, g.width, g.height)?;
+        if shadow.radii.iter().any(|&r| r > 0) {
+            shadow.other = buffer(len, g.width, g.height)?;
+        }
+        Ok(Some(shadow))
+    }
+
+    /// Blurs the strip that starts at `row`. The buffer also holds the rows within the blur's reach above and below:
+    /// they feed the blur, and a row that close to a cut edge of the buffer is not exact (outside the mask itself
+    /// everything is zero, so its own edges cut nothing).
+    fn fill(&mut self, row: usize) {
+        let (w, reach) = (self.cols, self.reach);
+        let end = (row + self.strip).min(self.rows);
+        let (lo, hi) = (row.saturating_sub(reach), (end + reach).min(self.rows));
+        let h = hi - lo;
+        let [x0, y0, x1, y1, r] = self.rect;
+        for j in 0..h {
+            let py = (self.y + (lo + j) as i64) as f64 + 0.5;
+            for i in 0..w {
+                let px = (self.x + i as i64) as f64 + 0.5;
+                self.mask[j * w + i] =
+                    (coverage(px, py, x0, y0, x1, y1, r) * 65535.0).round() as u16;
             }
         }
-        if radii.iter().any(|&r| r > 0) {
-            let mut other: Vec<u16> = buffer(len, g.width, g.height)?;
-            for &r in &radii {
-                box_blur(&mask, &mut other, w, h, r, true);
-                box_blur(&other, &mut mask, w, h, r, false);
+        if !self.other.is_empty() {
+            for &r in &self.radii {
+                box_blur(&self.mask, &mut self.other, w, h, r, true);
+                box_blur(&self.other, &mut self.mask, w, h, r, false);
             }
         }
-        Ok(Some(Shadow {
-            x: bx,
-            y: by,
-            w,
-            h,
-            mask,
-        }))
+        self.held = (lo, hi);
+        self.exact = (row, end);
+    }
+
+    /// The mask at the cell `(i, j)`, 0..=1; zero outside the mask. `j` must be in the strip held.
+    fn cell(&self, i: i64, j: i64) -> f64 {
+        if i < 0 || j < 0 || i as usize >= self.cols || j as usize >= self.rows {
+            return 0.0;
+        }
+        f64::from(self.mask[(j as usize - self.held.0) * self.cols + i as usize]) / 65535.0
+    }
+
+    /// Makes the rows `from..=to` of the mask exact in the buffer (those inside the mask).
+    fn hold(&mut self, from: i64, to: i64) {
+        let last = self.rows as i64 - 1;
+        let (from, to) = (from.clamp(0, last) as usize, to.clamp(0, last) as usize);
+        if from < self.exact.0 || to >= self.exact.1 {
+            self.fill(from);
+        }
     }
 
     /// Opacity of the shadow at pixel `(x, y)` of the result, 0..=1 (before `shadow_opacity`).
-    fn at(&self, x: u32, y: u32) -> f64 {
-        let (cx, cy) = (i64::from(x) - self.x, i64::from(y) - self.y);
-        if cx < 0 || cy < 0 || cx as usize >= self.w || cy as usize >= self.h {
+    fn at(&mut self, x: u32, y: u32) -> f64 {
+        if self.k == 1 {
+            let (i, j) = (i64::from(x) - self.x, i64::from(y) - self.y);
+            if i < 0 || j < 0 || i as usize >= self.cols || j as usize >= self.rows {
+                return 0.0;
+            }
+            self.hold(j, j);
+            return self.cell(i, j);
+        }
+        // between the centres of the four cells around the pixel's centre
+        let f = self.k as f64;
+        let u = (f64::from(x) + 0.5) / f - self.x as f64 - 0.5;
+        let v = (f64::from(y) + 0.5) / f - self.y as f64 - 0.5;
+        let (i, j) = (u.floor() as i64, v.floor() as i64);
+        if i < -1 || j < -1 || i >= self.cols as i64 || j >= self.rows as i64 {
             return 0.0;
         }
-        f64::from(self.mask[cy as usize * self.w + cx as usize]) / 65535.0
+        self.hold(j, j + 1);
+        let (fx, fy) = (u - i as f64, v - j as f64);
+        let top = self.cell(i, j) * (1.0 - fx) + self.cell(i + 1, j) * fx;
+        let bottom = self.cell(i, j + 1) * (1.0 - fx) + self.cell(i + 1, j + 1) * fx;
+        top * (1.0 - fy) + bottom * fy
     }
 }
 
@@ -339,43 +522,47 @@ fn check(width: u32, height: u32, pixels: &[u8]) -> Result<(), AnnotateError> {
     Ok(())
 }
 
-/// Draws the result of `g.width` x `g.height`: the background, the shadow, and `picture` (when given, a
-/// `width` x `height` RGBA buffer) with rounded corners, moved by the padding.
+/// Draws the result of `lay.width` x `lay.height`: the background, the shadow of the picture's box, and `raster`
+/// (when given, a `width` x `height` RGBA buffer) moved by the padding. Inside the picture's box the raster is cut to
+/// the rounded corners; outside it (a canvas grown by annotations) it is drawn as it is, over the backdrop.
 fn compose(
     backdrop: &Backdrop,
-    g: &BackdropGeometry,
+    lay: &BackdropLayout,
     width: u32,
     height: u32,
-    picture: Option<&[u8]>,
+    raster: Option<&[u8]>,
 ) -> Result<Vec<u8>, AnnotateError> {
-    let (ow, oh) = (g.width as usize, g.height as usize);
+    let g = &lay.geometry;
+    let (ow, oh) = (lay.width as usize, lay.height as usize);
     let len = ow
         .checked_mul(oh)
         .and_then(|n| n.checked_mul(4))
-        .ok_or(AnnotateError::Canvas(g.width, g.height))?;
-    let mut out: Vec<u8> = buffer(len, g.width, g.height)?;
-    let shadow = Shadow::build(g, width, height)?;
-    let fill = Fill::new(backdrop.fill, g.width, g.height);
+        .ok_or(AnnotateError::Canvas(lay.width, lay.height))?;
+    let mut out: Vec<u8> = buffer(len, lay.width, lay.height)?;
+    let b = lay.picture;
+    let mut shadow = Shadow::build(g, b)?;
+    let fill = Fill::new(backdrop.fill, lay.width, lay.height);
     let solid = match backdrop.fill {
         BackdropFill::Color { color } => Some(bytes(rgba(color))),
         BackdropFill::Gradient { .. } => None,
     };
     let pad = g.pad;
-    let (x0, y0) = (f64::from(pad), f64::from(pad));
-    let (x1, y1) = (x0 + f64::from(width), y0 + f64::from(height));
+    let (x0, y0) = (f64::from(b.x), f64::from(b.y));
+    let (x1, y1) = (x0 + f64::from(b.width), y0 + f64::from(b.height));
     // inside this inset of the picture's box every pixel is fully covered: the corners are not looked at
-    let inset = g.radius.min(f64::from(width.min(height)) / 2.0).ceil() as u32 + 1;
-    for y in 0..g.height {
+    let inset = g.radius.min(f64::from(b.width.min(b.height)) / 2.0).ceil() as u32 + 1;
+    for y in 0..lay.height {
         let in_rows = y >= pad && y < pad + height;
+        let box_rows = y >= b.y && y < b.y + b.height;
         let row = &mut out[y as usize * ow * 4..(y as usize + 1) * ow * 4];
-        for x in 0..g.width {
+        for x in 0..lay.width {
             let o = &mut row[x as usize * 4..x as usize * 4 + 4];
-            let inside = in_rows && x >= pad && x < pad + width;
-            let cov = if !inside {
-                // the shadow rectangle reaches outside the picture's own box: the corners count there too
+            let in_box = box_rows && x >= b.x && x < b.x + b.width;
+            // how much of the pixel the picture's rounded box covers (the shadow shows in the rest)
+            let cov = if !in_box {
                 0.0
-            } else if (x - pad >= inset && pad + width - x > inset)
-                || (y - pad >= inset && pad + height - y > inset)
+            } else if (x - b.x >= inset && b.x + b.width - x > inset)
+                || (y - b.y >= inset && b.y + b.height - y > inset)
             {
                 1.0
             } else {
@@ -389,24 +576,29 @@ fn compose(
                     g.radius,
                 )
             };
-            let src = picture.filter(|_| inside).map(|p| {
-                let i = ((y - pad) as usize * width as usize + (x - pad) as usize) * 4;
-                [p[i], p[i + 1], p[i + 2], p[i + 3]]
-            });
-            // the picture's own pixel, untouched, wherever it hides everything under it
+            // how much of the raster's pixel shows: the corners cut the picture's box, nothing cuts what annotations
+            // drew outside it
+            let show = if in_box { cov } else { 1.0 };
+            let src = raster
+                .filter(|_| in_rows && x >= pad && x < pad + width)
+                .map(|p| {
+                    let i = ((y - pad) as usize * width as usize + (x - pad) as usize) * 4;
+                    [p[i], p[i + 1], p[i + 2], p[i + 3]]
+                });
+            // the raster's own pixel, untouched, wherever it hides everything under it
             if let Some(s) = src
-                && cov >= 1.0
+                && show >= 1.0
                 && s[3] == 255
             {
                 o.copy_from_slice(&s);
                 continue;
             }
-            let shade = match &shadow {
+            let shade = match shadow.as_mut() {
                 Some(s) if cov < 1.0 => s.at(x, y) * g.shadow_opacity * (1.0 - cov),
                 _ => 0.0,
             };
             if shade <= 0.0
-                && src.is_none_or(|s| s[3] == 0 || cov <= 0.0)
+                && src.is_none_or(|s| s[3] == 0 || show <= 0.0)
                 && let Some(c) = solid
             {
                 o.copy_from_slice(&c);
@@ -417,7 +609,7 @@ fn compose(
                 c = over([0.0, 0.0, 0.0, shade], c);
             }
             if let Some(s) = src
-                && cov > 0.0
+                && show > 0.0
                 && s[3] > 0
             {
                 let mut top = rgba(Color {
@@ -426,7 +618,7 @@ fn compose(
                     b: s[2],
                     a: s[3],
                 });
-                top[3] *= cov;
+                top[3] *= show;
                 c = over(top, c);
             }
             o.copy_from_slice(&bytes(c));
@@ -443,12 +635,31 @@ pub fn apply_backdrop(
     height: u32,
     pixels: &[u8],
 ) -> Result<(u32, u32, Vec<u8>), AnnotateError> {
+    apply_backdrop_around(
+        backdrop,
+        width,
+        height,
+        pixels,
+        PictureBox::whole(width, height),
+    )
+}
+
+/// [`apply_backdrop`] for a raster whose picture is only the rectangle `picture` (a canvas grown by annotations):
+/// the corners and the shadow are those of that rectangle, and what the raster holds outside it is drawn over the
+/// backdrop, uncut. The padding goes around the whole raster.
+pub fn apply_backdrop_around(
+    backdrop: &Backdrop,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+    picture: PictureBox,
+) -> Result<(u32, u32, Vec<u8>), AnnotateError> {
     check(width, height, pixels)?;
-    let g = backdrop.geometry(width, height);
+    let lay = backdrop.layout(width, height, picture);
     Ok((
-        g.width,
-        g.height,
-        compose(backdrop, &g, width, height, Some(pixels))?,
+        lay.width,
+        lay.height,
+        compose(backdrop, &lay, width, height, Some(pixels))?,
     ))
 }
 
@@ -459,11 +670,21 @@ pub fn backdrop_layer(
     width: u32,
     height: u32,
 ) -> Result<(u32, u32, Vec<u8>), AnnotateError> {
-    let g = backdrop.geometry(width, height);
+    backdrop_layer_around(backdrop, width, height, PictureBox::whole(width, height))
+}
+
+/// [`backdrop_layer`] for a raster whose picture is only the rectangle `picture` (see [`apply_backdrop_around`]).
+pub fn backdrop_layer_around(
+    backdrop: &Backdrop,
+    width: u32,
+    height: u32,
+    picture: PictureBox,
+) -> Result<(u32, u32, Vec<u8>), AnnotateError> {
+    let lay = backdrop.layout(width, height, picture);
     Ok((
-        g.width,
-        g.height,
-        compose(backdrop, &g, width, height, None)?,
+        lay.width,
+        lay.height,
+        compose(backdrop, &lay, width, height, None)?,
     ))
 }
 
@@ -474,32 +695,147 @@ pub fn round_corners(
     height: u32,
     pixels: &mut [u8],
 ) -> Result<(), AnnotateError> {
+    round_corners_in(
+        backdrop,
+        width,
+        height,
+        pixels,
+        PictureBox::whole(width, height),
+    )
+}
+
+/// [`round_corners`] for a layer whose picture is only the rectangle `picture`: the corners of that rectangle are
+/// cut, the layer outside it is left as it is.
+pub fn round_corners_in(
+    backdrop: &Backdrop,
+    width: u32,
+    height: u32,
+    pixels: &mut [u8],
+    picture: PictureBox,
+) -> Result<(), AnnotateError> {
     check(width, height, pixels)?;
-    let g = backdrop.geometry(width, height);
+    let b = picture.within(width, height);
+    let g = backdrop.geometry(b.width, b.height);
     if g.radius <= 0.0 {
         return Ok(());
     }
-    let inset = (g.radius.min(f64::from(width.min(height)) / 2.0).ceil() as u32 + 1).min(width);
-    let (w, h) = (f64::from(width), f64::from(height));
-    for y in 0..height {
-        if y >= inset && height - y > inset {
+    let inset =
+        (g.radius.min(f64::from(b.width.min(b.height)) / 2.0).ceil() as u32 + 1).min(b.width);
+    let (x0, y0) = (f64::from(b.x), f64::from(b.y));
+    let (x1, y1) = (x0 + f64::from(b.width), y0 + f64::from(b.height));
+    for y in 0..b.height {
+        if y >= inset && b.height - y > inset {
             continue;
         }
-        for x in (0..inset).chain(width.saturating_sub(inset).max(inset)..width) {
+        for x in (0..inset).chain(b.width.saturating_sub(inset).max(inset)..b.width) {
             let cov = coverage(
-                f64::from(x) + 0.5,
-                f64::from(y) + 0.5,
-                0.0,
-                0.0,
-                w,
-                h,
+                f64::from(b.x + x) + 0.5,
+                f64::from(b.y + y) + 0.5,
+                x0,
+                y0,
+                x1,
+                y1,
                 g.radius,
             );
             if cov < 1.0 {
-                let a = &mut pixels[(y as usize * width as usize + x as usize) * 4 + 3];
-                *a = (f64::from(*a) * cov).round() as u8;
+                let i = ((b.y + y) as usize * width as usize + (b.x + x) as usize) * 4 + 3;
+                pixels[i] = (f64::from(pixels[i]) * cov).round() as u8;
             }
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn look(radius: f64, shadow: f64) -> Backdrop {
+        Backdrop {
+            fill: BackdropFill::Color {
+                color: Color {
+                    r: 255,
+                    g: 255,
+                    b: 255,
+                    a: 255,
+                },
+            },
+            padding: 8.0,
+            radius,
+            shadow,
+        }
+    }
+
+    fn shadow_of(b: &Backdrop, w: u32, h: u32) -> Shadow {
+        let lay = b.layout(w, h, PictureBox::whole(w, h));
+        Shadow::build(&lay.geometry, lay.picture).unwrap().unwrap()
+    }
+
+    #[test]
+    fn the_shadow_of_a_large_picture_stays_within_its_budget() {
+        // the two buffers of the whole picture and the blur's reach were about 330 MB for 8000 x 6000
+        for (w, h) in [
+            (8000u32, 6000u32),
+            (6000, 8000),
+            (16000, 9000),
+            (30000, 2000),
+        ] {
+            for (radius, strength) in [
+                (2.0, 100.0),
+                (2.0, 50.0),
+                (50.0, 100.0),
+                (50.0, 1.0),
+                (0.0, 0.5),
+            ] {
+                let s = shadow_of(&look(radius, strength), w, h);
+                assert!(
+                    s.cells() <= SHADOW_BUDGET
+                        && s.mask.len() == s.cells()
+                        && s.other.len() <= s.cells(),
+                    "{w}x{h}, radius {radius}, shadow {strength}: {} cells at 1/{}",
+                    s.cells(),
+                    s.k
+                );
+            }
+        }
+        // a small picture is blurred whole, at full resolution, as before
+        let s = shadow_of(&look(2.0, 100.0), 600, 400);
+        assert_eq!((s.k, s.cells()), (1, s.cols * s.rows));
+    }
+
+    #[test]
+    fn strips_and_a_reduced_resolution_give_the_same_shadow() {
+        let (w, h) = (900u32, 700u32);
+        let b = look(6.0, 100.0);
+        let lay = b.layout(w, h, PictureBox::whole(w, h));
+        let (g, p) = (&lay.geometry, lay.picture);
+        let sigma = g.shadow_blur / 2.0;
+        let rect = (
+            f64::from(p.x),
+            f64::from(p.y) + g.shadow_offset_y,
+            f64::from(p.x + p.width),
+            f64::from(p.y + p.height) + g.shadow_offset_y,
+        );
+        let make = |k: usize, strip: fn(&Shadow) -> usize| {
+            let mut s = Shadow::plan(sigma, g.radius, rect, k);
+            s.strip = strip(&s);
+            s.mask = vec![0; s.cells()];
+            s.other = vec![0; s.cells()];
+            s
+        };
+        let mut whole = make(1, |s| s.rows);
+        let mut strips = make(1, |_| 16);
+        let mut coarse = make(2, |s| s.strip);
+        assert!(sigma / 2.0 >= SHADOW_MIN_SIGMA, "sigma {sigma}");
+        let mut worst = 0.0f64;
+        for y in 0..lay.height {
+            for x in (0..lay.width).step_by(3) {
+                let v = whole.at(x, y);
+                assert_eq!(strips.at(x, y), v, "strips at {x},{y}");
+                worst = worst.max((coarse.at(x, y) - v).abs());
+            }
+        }
+        // less than one level of an 8-bit channel, before the shadow's opacity (0.6 at most)
+        assert!(worst < 1.0 / 255.0, "the coarse shadow is off by {worst}");
+    }
 }
