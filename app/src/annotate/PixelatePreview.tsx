@@ -18,7 +18,8 @@ interface Preview { key: string; url: string; x: number; y: number; w: number; h
 const TILE_MAX = 96;
 const tiles = new Map<string, Uint8ClampedArray>();
 const pending = new Map<string, Promise<Uint8ClampedArray | null>>();
-function tile(fetch: Fetch, docId: number, level: number, col: number, row: number): Uint8ClampedArray | Promise<Uint8ClampedArray | null> {
+/** A tile's raw RGBA from the shared cache, or the request for it (null when it fails). Also read by the Measure tool. */
+export function tile(fetch: Fetch, docId: number, level: number, col: number, row: number): Uint8ClampedArray | Promise<Uint8ClampedArray | null> {
   const k = `${docId}:${level}:${col}:${row}`;
   const hit = tiles.get(k);
   if (hit) { tiles.delete(k); tiles.set(k, hit); return hit; }

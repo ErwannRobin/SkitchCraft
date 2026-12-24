@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
-  OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
+  OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, paletteTools,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
 import type { Color } from '../lib/types';
@@ -14,6 +14,7 @@ import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
 import { SIZE_IDS, SIZE_NAMES, SIZE_SCALE_PX, LineWeightIcon, sizeContext, sizeSubject, sizeTitle, sizeToolGlyph, type SizeContext } from './sizeGlyphs';
 import { keyTip, useKeysShown } from './shortcutHints';
+import { useAdvanced } from './advancedMode';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
   { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
@@ -216,6 +217,7 @@ function inkVars(c: Color): { style: CSSProperties; dark: boolean; light: boolea
 }
 
 export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled?: boolean }) {
+  const [advanced] = useAdvanced();
   // with a selection, the wells show (and change) the selected element's settings
   const shown = { ...annot.style, ...(annot.selectionStyle ?? {}) };
   const ink = inkVars(shown.color);
@@ -224,7 +226,7 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
   const glyph = sizeToolGlyph(annot.tool, annot.style.shape, annot.style.pen, selected);
   return (
     <nav className="palette" aria-label={t('Annotation tools')} style={ink.style} data-ink={ink.dark ? 'dark' : ink.light ? 'light' : undefined}>
-      <div className="tools">{PALETTE_TOOLS.filter((t) => t !== 'select').map((t) => <ToolButton key={t} tool={t} annot={annot} disabled={disabled} />)}</div>
+      <div className="tools">{paletteTools(advanced).filter((t) => t !== 'select').map((t) => <ToolButton key={t} tool={t} annot={annot} disabled={disabled} />)}</div>
       <hr className="divider" />
       <ColorWell label={t('Colour')} choices={PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} disabled={disabled} />
       <ColorWell label={t('Border')} choices={OUTLINE_CHOICES} value={shown.outline} onPick={(outline) => annot.setStyle({ outline })} ring disabled={disabled} />

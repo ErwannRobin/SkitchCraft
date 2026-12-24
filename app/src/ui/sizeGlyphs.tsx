@@ -43,7 +43,7 @@ export function sizeContext(tool: ToolId, variant?: ShapeVariant | 'pen' | 'high
   if (selectionKind) return bySubject(selectionKind);
   switch (tool) {
     case 'select': return null;
-    case 'arrow': return CTX.arrow;
+    case 'arrow': case 'measure': return CTX.arrow; // measure: the dimension arrows it stamps
     case 'text': return CTX.text;
     case 'marker': case 'stamp': return CTX.marker;
     case 'pen': return variant === 'highlighter' ? CTX.highlighter : CTX.stroke;

@@ -31,7 +31,9 @@ export function ToolIcon({ tool, shape, pen, redact }: { tool: ToolId; shape: Sh
 
 export const DocIcon = () => <Svg size={16}><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /></Svg>;
 export const OpenIcon = () => <Svg size={18}><path d="M12 4v10" /><path d="M7.5 10L12 14.5 16.5 10" /><path d="M5 19h14" /></Svg>;
-export const CopyIcon = () => <Svg size={18}><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></Svg>;
+export const CopyIcon = ({ size = 18 }: { size?: number } = {}) => <Svg size={size}><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></Svg>;
+/** A rubber stamp: its handle, its base and the line it leaves. */
+export const StampIcon = ({ size = 18 }: { size?: number } = {}) => <Svg size={size}><path d="M10 13c0-2.2-1.6-3.4-1.6-5.6a3.6 3.6 0 0 1 7.2 0c0 2.2-1.6 3.4-1.6 5.6" /><path d="M6.5 13h11a1.5 1.5 0 0 1 1.5 1.5V17H5v-2.5A1.5 1.5 0 0 1 6.5 13z" /><path d="M5 20.5h14" /></Svg>;
 export const ExportIcon = () => <Svg size={18}><path d="M12 15V4" /><path d="M7.5 8.5L12 4l4.5 4.5" /><path d="M5 13v6h14v-6" /></Svg>;
 export const TrashIcon = ({ size = 18 }: { size?: number } = {}) => <Svg size={size}><path d="M4.5 7h15" /><path d="M9.5 7V4.5h5V7" /><path d="M6.5 7l1 13h9l1-13" /></Svg>;
 /** The filmstrip toggle: the picture on top, a row of small thumbnails under it. */

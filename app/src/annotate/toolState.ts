@@ -2,10 +2,12 @@
 // (app/src/App.tsx, app/src/ui) and the image-edit flows (app/src/edit). Spec: docs/ui/skitch-style.md (UI v2).
 // Change it only together with every side.
 import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSymbol } from '../lib/types';
+import { TOLERANCE, type Measurement } from './ruler';
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
 /** `stamp`: places the emoji or stamp armed from the right panel (`armStamp`) at each click. */
-export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker' | 'stamp';
+/** `measure`: measures distances and items (annotate/ruler.ts); it draws nothing unless a measurement is stamped. */
+export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'measure' | 'marker' | 'stamp';
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox' | 'line';
 export type PenVariant = 'pen' | 'highlighter';
 /** Obscure tool: pixelate or remove (blend of the surrounding colours), each as a rectangle or an ellipse. */
@@ -22,6 +24,10 @@ export interface ToolStyle {
   shapeFill: boolean;
   pen: PenVariant;
   redact: RedactVariant;
+  /** Measure tool: how much a colour channel (0–255) may change before the edge search stops. */
+  measureTolerance: number;
+  /** Measure tool: physical px per logical px; 0 = what the picture says (annotate/ruler.ts `pictureScale`). */
+  measureScale: number;
 }
 
 /** Crop tool aspect ratio (P0: "free crop and common aspect ratios"). `portrait` swaps width and height. */
@@ -76,14 +82,20 @@ export const DEFAULT_STYLE: ToolStyle = {
   shapeFill: false,
   pen: 'pen',
   redact: 'pixelate',
+  measureTolerance: TOLERANCE.default,
+  measureScale: 0,
 };
 
 /** Single-key tool shortcuts (no modifier). `marker` = N. */
 export const TOOL_KEYS: Record<ToolId, string> = {
-  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', crop: 'c', marker: 'n', stamp: '',
+  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', crop: 'c', measure: 'm', marker: 'n', stamp: '',
 };
-/** Tools shown in the left palette, in order. */
-export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'crop'];
+/** Tools shown in the left palette, in order (simple mode leaves out `ADVANCED_TOOLS`). */
+export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'crop', 'measure'];
+/** Tools offered in advanced mode only: no button, command or key in simple mode. */
+export const ADVANCED_TOOLS: ToolId[] = ['measure'];
+/** The palette tools of the current mode. */
+export const paletteTools = (advanced: boolean): ToolId[] => (advanced ? PALETTE_TOOLS : PALETTE_TOOLS.filter((t) => !ADVANCED_TOOLS.includes(t)));
 /** Tools whose palette button opens a variant popover (crop: aspect ratio list). */
 export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'crop'];
 
@@ -228,6 +240,21 @@ export interface AnnotatorApi {
    * and the step before it shows a different image). Returns false (and does nothing) otherwise.
    */
   undoImageEdit(docId: number): boolean;
+
+  // ---- measure tool (an overlay: never saved or exported, see annotate/ruler.ts)
+  /** The measurement shown (being dragged, or kept after the pointer is released), or null. */
+  ruler: Measurement | null;
+  /** Physical px per logical px in use for the measured values (the tool's choice, or the picture's own). */
+  rulerScale: number;
+  /** Physical px per logical px the picture's file tells (1 when it tells nothing): what the automatic scale uses. */
+  pictureScale: number;
+  /** Arrow keys: moves the end point of a distance (`start`: its start point) or the point an item is searched from,
+   * by (dx, dy) document px; with nothing measured yet, starts a distance at the centre of the picture. */
+  nudgeRuler(dx: number, dy: number, start?: boolean): void;
+  /** Copies the measured size as text ("W × H", or the length alone); false when nothing is measured. */
+  copyRuler(): boolean;
+  /** Adds the measurement to the picture as dimension arrows (arrows and texts, one undo step); false when nothing is measured. */
+  stampRuler(): boolean;
 
   /** True while an inline text editor, crop draft or transform drag is active (chrome must not steal keys). */
   isEditing: boolean;

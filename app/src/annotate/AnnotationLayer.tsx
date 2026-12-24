@@ -6,6 +6,7 @@ import type { ImageLayer } from './PixelatePreview';
 import { paintOrder } from './geometry';
 import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay, SnapGuidesOverlay } from './SelectionOverlay';
 import { TextEditor } from './TextEditor';
+import { RulerShapes } from './RulerOverlay';
 import type { Annotator } from './useAnnotator';
 import type { AnimationPlayer } from './animationPlayer';
 import { t } from '../i18n';
@@ -78,6 +79,9 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} shape={an.pixelShape} />}
           {/* an applied crop is shown by cutting the picture to it (App); the crop tool shows it as a box over the whole picture */}
           {cropDraft && <CropOverlay doc={ctx.doc} rect={cropDraft} s={s} />}
+          {/* the Measure tool's overlay: never part of the document (its readout is drawn by the app, outside the crop's clip) */}
+          {chrome && an.tool === 'measure' && an.ruler && <RulerShapes m={an.ruler} s={s} />}
+          {chrome && an.tool === 'measure' && an.rulerHover && <RulerShapes m={an.rulerHover} s={s} preview />}
         </g>
       </svg>
       {editor && <TextEditor ed={editor} view={view} vp={vp} onCommit={an.commitText} onCancel={an.cancelText} />}
