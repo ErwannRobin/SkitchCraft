@@ -1713,6 +1713,72 @@ mod tests {
     }
 
     #[test]
+    fn every_frame_of_an_animation_shows_the_redaction_in_the_bubble_never_what_it_hides() {
+        use image::AnimationDecoder;
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.gif");
+        let grounds = [[0u8, 0, 255, 255], [0, 255, 0, 255], [255, 255, 0, 255]];
+        let secret = image::Rgba([255, 0, 255, 255]);
+        {
+            let f = std::fs::File::create(&src).unwrap();
+            let mut enc = image::codecs::gif::GifEncoder::new(f);
+            let frames = grounds.map(|c| {
+                let mut frame = image::RgbaImage::from_pixel(60, 30, image::Rgba(c));
+                for y in 4..10 {
+                    for x in 4..10 {
+                        frame.put_pixel(x, y, secret);
+                    }
+                }
+                image::Frame::from_parts(frame, 0, 0, image::Delay::from_numer_denom_ms(80, 1))
+            });
+            enc.encode_frames(frames).unwrap();
+        }
+        let ann = |v: serde_json::Value| -> Annotation { serde_json::from_value(v).unwrap() };
+        // the source (2, 2) 10 x 10 covers the redaction; the bubble is (30, 5) 20 x 20. The magnifier comes first
+        // in the list: the redaction is in its bubble all the same
+        let magnifier = ann(magnifier_json("m", [2, 2, 10, 10], [40, 15]));
+        let redaction = ann(serde_json::json!({"kind": "redaction", "id": "x",
+            "bounds": {"x": 4, "y": 4, "width": 6, "height": 6}, "method": "solid"}));
+        let state = AppState::new(64 << 20);
+        let out = dir.path().join("b.gif");
+        export_animated_impl(&state, &src, &[magnifier, redaction], None, &out).unwrap();
+        let frames = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(
+            std::fs::File::open(&out).unwrap(),
+        ))
+        .unwrap()
+        .into_frames()
+        .collect_frames()
+        .unwrap();
+        assert_eq!(frames.len(), 3);
+        // GIF quantizes: colours are compared with a margin
+        let near =
+            |p: [u8; 4], c: [u8; 4]| p.iter().zip(c).take(3).all(|(a, b)| a.abs_diff(b) < 60);
+        for (f, ground) in frames.iter().zip(grounds) {
+            let px = |x: u32, y: u32| f.buffer().get_pixel(x, y).0;
+            assert!(
+                near(px(6, 6), [0, 0, 0, 255]),
+                "the redaction: {:?}",
+                px(6, 6)
+            );
+            assert!(
+                near(px(40, 15), [0, 0, 0, 255]),
+                "the redaction, enlarged: {:?}",
+                px(40, 15)
+            );
+            assert!(
+                near(px(32, 7), ground),
+                "this frame around it, enlarged: {:?}",
+                px(32, 7)
+            );
+            assert!(near(px(55, 28), ground), "this frame: {:?}", px(55, 28));
+            assert!(
+                f.buffer().pixels().all(|p| !near(p.0, secret.0)),
+                "what the redaction hides is on no frame, enlarged or not"
+            );
+        }
+    }
+
+    #[test]
     fn the_layer_over_a_pdf_page_that_keeps_its_text_shows_the_edited_line_in_a_bubble() {
         // the page (200) keeps its text: the line is written as text by the PDF writer, and the layer of annotations
         // holds the bubble. The bubble must show the line as edited (its paper, 250), not the page's old pixels
