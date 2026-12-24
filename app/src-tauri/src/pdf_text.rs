@@ -89,18 +89,17 @@ impl PdfLineEdit {
     }
 }
 
-/// The objects of a page that is saved as a picture: `annotations` and the edited lines (`edits`) as plain objects.
-/// The lines are the page's own content: they go under the spotlights' dim layer (just before the spotlight it is drawn
-/// at), as on a page that keeps its text, where they are written under everything drawn on it, and as on screen.
-/// Without a dim layer they come last, as before.
+/// The objects of a page that is saved as a picture: the edited lines (`edits`) as plain objects, then
+/// `annotations`. The lines are the page's own content: they come first, under everything drawn on the page, so
+/// the spotlights' dim layer darkens them and a magnifier shows them (not the old text of the page) wherever those
+/// are in the list. The same as on a page that keeps its text, where they are written under the layer of
+/// annotations, and as on screen (`pageTextFirst`, `app/src/annotate/spotlight.ts`).
 pub fn with_baked_edits(annotations: &[Annotation], edits: &[PdfLineEdit]) -> Vec<Annotation> {
-    let at = sc_annotate::dim_layer_at(annotations).unwrap_or(annotations.len());
-    let baked = edits.iter().enumerate().flat_map(|(n, e)| e.baked(n));
-    annotations[..at]
+    edits
         .iter()
-        .cloned()
-        .chain(baked)
-        .chain(annotations[at..].iter().cloned())
+        .enumerate()
+        .flat_map(|(n, e)| e.baked(n))
+        .chain(annotations.iter().cloned())
         .collect()
 }
 
@@ -190,10 +189,10 @@ mod tests {
     }
 
     #[test]
-    fn baked_lines_go_under_the_dim_layer_of_the_spotlights() {
+    fn baked_lines_go_under_everything_drawn_on_the_page() {
         let e: PdfLineEdit = serde_json::from_str(JSON).unwrap();
         let edits = [e.clone(), e];
-        // the layer is drawn at the first spotlight that can be drawn: the lines come just before it
+        // the lines are the page: first, so under the dim layer of the spotlights wherever it is drawn
         let list = [
             label("r"),
             spotlight("bad", 0.0, -5.0),
@@ -205,26 +204,67 @@ mod tests {
         assert_eq!(
             ids(&with_baked_edits(&list, &edits)),
             [
-                "r",
-                "bad",
-                "q",
                 "pdf-line-0-paper",
                 "pdf-line-0-text",
                 "pdf-line-1-paper",
                 "pdf-line-1-text",
+                "r",
+                "bad",
+                "q",
                 "a",
                 "top",
                 "b"
             ]
         );
-        // no dim layer: over everything, as before
+        // no dim layer: first all the same
         let plain = [label("r"), spotlight("bad", 0.0, -5.0)];
         assert_eq!(
             ids(&with_baked_edits(&plain, &edits[..1])),
-            ["r", "bad", "pdf-line-0-paper", "pdf-line-0-text"]
+            ["pdf-line-0-paper", "pdf-line-0-text", "r", "bad"]
         );
         assert_eq!(ids(&with_baked_edits(&[], &edits[..1])).len(), 2);
         assert!(with_baked_edits(&plain, &[]).len() == 2);
+    }
+
+    #[test]
+    fn a_magnifier_on_a_page_saved_as_a_picture_shows_the_edited_line_not_the_old_text() {
+        // a redaction makes the page a picture; the magnifier comes before it in the list, and has no dim layer
+        // to put the line under: its bubble must show the line as edited (its paper, 250), not the page (200)
+        let mut e: PdfLineEdit = serde_json::from_str(JSON).unwrap();
+        e.text.clear();
+        let (w, h) = (160u32, 120u32);
+        let ann = |v: serde_json::Value| -> Annotation { serde_json::from_value(v).unwrap() };
+        // the source (20, 24) 10 x 10 lies in the line's box; the bubble is (90, 80) 20 x 20
+        let magnifier = ann(serde_json::json!({"kind": "magnifier", "id": "m",
+            "source": {"x": 20, "y": 24, "width": 10, "height": 10}, "center": {"x": 100, "y": 90},
+            "zoom": 2, "shape": "rect", "pixelated": true, "connector": false,
+            "stroke": {"color": {"r": 0, "g": 0, "b": 255, "a": 255}, "width": 0}}));
+        let redaction = ann(serde_json::json!({"kind": "redaction", "id": "x",
+            "bounds": {"x": 140, "y": 4, "width": 10, "height": 10}, "method": "solid"}));
+        for list in [
+            vec![magnifier.clone(), redaction.clone()],
+            vec![redaction, label("top"), magnifier],
+        ] {
+            let mut pixels = [200u8, 200, 200, 255].repeat((w * h) as usize);
+            let list = with_baked_edits(&list, std::slice::from_ref(&e));
+            let report =
+                sc_annotate::render(w, h, &mut pixels, &list, &sc_annotate::FontSet::empty())
+                    .unwrap();
+            assert!(report.redactions_verified);
+            let px = |x: u32, y: u32| {
+                let i = ((y * w + x) * 4) as usize;
+                [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+            };
+            assert_eq!(px(25, 29), [250, 250, 250, 255], "the edited line");
+            assert_eq!(px(100, 90), [250, 250, 250, 255], "the line, enlarged");
+            assert_eq!(px(95, 85), [250, 250, 250, 255], "the line, enlarged");
+            assert_eq!(
+                px(80, 70),
+                [200, 200, 200, 255],
+                "the page beside the bubble"
+            );
+            assert_eq!(px(145, 9), [0, 0, 0, 255], "the redaction");
+        }
     }
 
     #[test]

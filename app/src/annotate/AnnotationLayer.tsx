@@ -8,7 +8,7 @@ import { paintOrder } from './geometry';
 import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay, SnapGuidesOverlay } from './SelectionOverlay';
 import { TextEditor } from './TextEditor';
 import { SpotlightLayer } from './SpotlightLayer';
-import { dimLayer, pageTextUnderDim } from './spotlight';
+import { dimLayer, pageTextFirst } from './spotlight';
 import { MagnifierItem } from './MagnifierItem';
 import { drawableLens, isMagnifier } from './magnifier';
 import { measureText } from './measure';
@@ -61,8 +61,8 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const draftRedaction = draft?.kind === 'redaction' ? draft : null;
   // the spotlights (the one being drawn too) share one dim layer, drawn where the first of them is in the list
   const dim = useMemo(() => (hidden ? null : dimLayer(annotations, draft)), [annotations, draft, hidden]);
-  // edited lines of a PDF page's text are the page's content: always under the dim layer (as in the saved PDF)
-  const ordered = useMemo(() => (hidden ? [] : pageTextUnderDim(paintOrder(annotations), dim?.at)), [annotations, hidden, dim?.at]);
+  // edited lines of a PDF page's text are the page's content: under everything drawn on the page (as in the saved PDF)
+  const ordered = useMemo(() => (hidden ? [] : pageTextFirst(paintOrder(annotations))), [annotations, hidden]);
   const dimArea = useMemo(() => canvas ?? { x: 0, y: 0, width: ctx.doc.width, height: ctx.doc.height }, [canvas, ctx.doc.width, ctx.doc.height]);
   // the image layers are part of the picture: obscured areas hide them too (as the exporter does)
   const layers = useMemo(() => annotations.filter((a): a is ImageLayer => a.kind === 'image'), [annotations]);

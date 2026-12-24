@@ -14,7 +14,7 @@ import { measureText } from './measure';
 import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import { selectionHandles } from './selection';
 import { SpotlightLayer } from './SpotlightLayer';
-import { clampDim, dimForNew, dimLayer, dimSlider, isDrawable, isSpotlight, joinDimLayer, pageTextUnderDim, restyleSpotlights, withLayerMates, type Spotlight } from './spotlight';
+import { clampDim, dimForNew, dimLayer, dimSlider, isDrawable, isSpotlight, joinDimLayer, pageTextFirst, restyleSpotlights, withLayerMates, type Spotlight } from './spotlight';
 import { DEFAULT_STYLE, PALETTE_TOOLS, SPOTLIGHT_DIM, TOOL_KEYS, TOOLS_WITH_VARIANTS } from './toolState';
 import { mapAnnotation, rotateAnnotation, scaleAnnotation } from './transform';
 
@@ -125,24 +125,31 @@ describe('joinDimLayer (pasted and duplicated spotlights)', () => {
   });
 });
 
-describe('pageTextUnderDim (edited lines of a PDF page)', () => {
+describe('pageTextFirst (edited lines of a PDF page)', () => {
   const line = (id: string): Annotation => ({
     kind: 'text', id, position: { x: 0, y: 0 }, content: 'new', color: RED, size: 10, background: null,
     line: { box: { x: 0, y: 0, width: 30, height: 12 }, baseline: 8, text: 'old', family: 'serif', bold: false, italic: false, paper: { r: 255, g: 255, b: 255, a: 255 } },
   });
   const label: Annotation = { kind: 'text', id: 't', position: { x: 0, y: 0 }, content: 'label', color: RED, size: 10, background: null };
-  it('puts a line edited after the spotlight under the dim layer: it is the page, not something drawn on it', () => {
+  it('puts the edited lines under everything drawn on the page: they are the page, not something drawn on it', () => {
     const list = [box('r', 0, 0), spot('a', 0, 0), box('q', 0, 0), line('l1'), label, line('l2')];
-    const at = dimLayer(list)!.at;
-    expect(pageTextUnderDim(paintOrder(list), at).map((a) => a.id)).toEqual(['r', 'l1', 'l2', 'a', 'q', 't']);
+    expect(pageTextFirst(paintOrder(list)).map((a) => a.id)).toEqual(['l1', 'l2', 'r', 'a', 'q', 't']);
+    // so the dim layer (drawn at the spotlight) darkens them like the rest of the page
+    expect(dimLayer(list)!.at).toBe('a');
+  });
+  it('keeps them over the image layers and the redactions, which are the picture itself', () => {
+    const picture: Annotation = { kind: 'image', id: 'i', bounds: { x: 0, y: 0, width: 5, height: 5 }, src: 'data:,' };
+    const hidden: Annotation = { kind: 'redaction', id: 'x', bounds: { x: 0, y: 0, width: 5, height: 5 }, method: 'solid' };
+    const list = [box('r', 0, 0), line('l1'), hidden, picture];
+    expect(pageTextFirst(paintOrder(list)).map((a) => a.id)).toEqual(['i', 'x', 'l1', 'r']);
   });
   it('leaves everything else where it is', () => {
     const before = paintOrder([line('l1'), box('r', 0, 0), spot('a', 0, 0), label]);
-    expect(pageTextUnderDim(before, 'a')).toBe(before); // the line is under the layer already; a label stays over it
-    const none = paintOrder([box('r', 0, 0), line('l1')]);
-    expect(pageTextUnderDim(none, undefined)).toBe(none);
-    // the layer of a spotlight being drawn is over the whole list
-    expect(pageTextUnderDim(none, 'draft')).toBe(none);
+    expect(pageTextFirst(before)).toBe(before); // the line is under everything already; a label stays where it is
+    const only = paintOrder([line('l1'), line('l2')]);
+    expect(pageTextFirst(only)).toBe(only);
+    const none = paintOrder([box('r', 0, 0), label]);
+    expect(pageTextFirst(none)).toBe(none);
   });
 });
 

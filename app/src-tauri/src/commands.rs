@@ -1713,6 +1713,52 @@ mod tests {
     }
 
     #[test]
+    fn the_layer_over_a_pdf_page_that_keeps_its_text_shows_the_edited_line_in_a_bubble() {
+        // the page (200) keeps its text: the line is written as text by the PDF writer, and the layer of annotations
+        // holds the bubble. The bubble must show the line as edited (its paper, 250), not the page's old pixels
+        let mut edit: PdfLineEdit = serde_json::from_value(serde_json::json!({
+            "text": "New", "original": "Old", "box": {"x": 10, "y": 20, "width": 100, "height": 20},
+            "baseline": 36, "x": 10, "size": 20, "color": {"r": 1, "g": 2, "b": 3, "a": 255},
+            "paper": {"r": 250, "g": 250, "b": 250, "a": 255}, "bold": false, "italic": false
+        }))
+        .unwrap();
+        edit.text.clear();
+        let (w, h) = (160u32, 120u32);
+        let ann = |v: serde_json::Value| -> Annotation { serde_json::from_value(v).unwrap() };
+        // the source (20, 24) 10 x 10 lies in the line's box; the bubble is (90, 80) 20 x 20
+        let magnifier = ann(magnifier_json("m", [20, 24, 10, 10], [100, 90]));
+        let fonts = sc_annotate::FontSet::empty();
+        let layer_over = |edits: &[PdfLineEdit]| {
+            let mut page = [200u8, 200, 200, 255].repeat((w * h) as usize);
+            let layer = pdf_overlay(
+                w,
+                h,
+                &mut page,
+                std::slice::from_ref(&magnifier),
+                edits,
+                &fonts,
+            )
+            .unwrap();
+            move |x: u32, y: u32| {
+                let i = ((y * w + x) * 4) as usize;
+                [layer[i], layer[i + 1], layer[i + 2], layer[i + 3]]
+            }
+        };
+        let px = layer_over(std::slice::from_ref(&edit));
+        assert_eq!(px(100, 90), [250, 250, 250, 255], "the line, enlarged");
+        assert_eq!(px(92, 82), [250, 250, 250, 255], "the line, enlarged");
+        assert_eq!(
+            px(25, 29),
+            [0, 0, 0, 0],
+            "the line itself is text of the page, not in the layer"
+        );
+        assert_eq!(px(80, 70), [0, 0, 0, 0], "beside the bubble");
+        // without an edited line the bubble shows the page
+        let px = layer_over(&[]);
+        assert_eq!(px(100, 90), [200, 200, 200, 255]);
+    }
+
+    #[test]
     fn animations_rotate_by_any_angle_and_stay_animated() {
         use image::AnimationDecoder;
         let dir = tempfile::tempdir().unwrap();
@@ -4069,6 +4115,31 @@ fn link_outs(specs: Option<&[PdfLinkSpec]>, dx: f64, dy: f64) -> Option<Vec<sc_p
     })
 }
 
+/// The layer of `annotations` laid over a PDF page that keeps its text (RGBA8, the size of `page`, the page's
+/// picture). A magnifier shows the page under the layer with its edited lines (`edits`) as they will be written:
+/// they are drawn into `page` first, which only serves as what the layer lies over.
+fn pdf_overlay(
+    w: u32,
+    h: u32,
+    page: &mut [u8],
+    annotations: &[Annotation],
+    edits: &[PdfLineEdit],
+    fonts: &sc_annotate::FontSet,
+) -> Result<Vec<u8>, CmdError> {
+    let mut pixels = vec![0u8; w as usize * h as usize * 4];
+    let magnifies = annotations
+        .iter()
+        .any(|a| matches!(a, Annotation::Magnifier { .. }));
+    if magnifies && !edits.is_empty() {
+        let lines = crate::pdf_text::with_baked_edits(&[], edits);
+        sc_annotate::render(w, h, page, &lines, fonts)
+            .map_err(|e| CmdError::invalid(e.to_string()))?;
+    }
+    sc_annotate::render_over(w, h, page, &mut pixels, annotations, fonts)
+        .map_err(|e| CmdError::invalid(e.to_string()))?;
+    Ok(pixels)
+}
+
 fn export_pdf_impl(
     state: &AppState,
     source: &Path,
@@ -4095,8 +4166,8 @@ fn export_pdf_impl(
                 .iter()
                 .any(|a| matches!(a, Annotation::Redaction { .. }));
         if flatten {
-            // edited text lines are drawn into the picture (the page's text is a picture from here on), under the
-            // spotlights' dim layer like the rest of the page
+            // edited text lines are drawn into the picture first (the page's text is a picture from here on): under
+            // everything drawn on the page, so a dim layer darkens them and a magnifier shows them
             let annotations = crate::pdf_text::with_baked_edits(&p.annotations, &p.edits);
             flattened += usize::from(!p.edits.is_empty());
             let mut raster = match p.doc_id {
@@ -4140,26 +4211,14 @@ fn export_pdf_impl(
             });
         } else {
             let (w, h) = (rendered.width, rendered.height);
-            let mut pixels = vec![0u8; w as usize * h as usize * 4];
-            // a magnifier shows the page under the layer, with its edited lines as they will be written
-            let magnifies = p
-                .annotations
-                .iter()
-                .any(|a| matches!(a, Annotation::Magnifier { .. }));
-            if magnifies && !p.edits.is_empty() {
-                let lines = crate::pdf_text::with_baked_edits(&[], &p.edits);
-                sc_annotate::render(w, h, &mut rendered.pixels, &lines, state.fonts())
-                    .map_err(|e| CmdError::invalid(e.to_string()))?;
-            }
-            sc_annotate::render_over(
+            let pixels = pdf_overlay(
                 w,
                 h,
-                &rendered.pixels,
-                &mut pixels,
+                &mut rendered.pixels,
                 &p.annotations,
+                &p.edits,
                 state.fonts(),
-            )
-            .map_err(|e| CmdError::invalid(e.to_string()))?;
+            )?;
             let overlay = sc_edit::RgbaImage::from_raw(w, h, pixels)
                 .ok_or_else(|| CmdError::new("io", "bad overlay size"))?;
             edits.push(sc_pdf::PageEdit {
