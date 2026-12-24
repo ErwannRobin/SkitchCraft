@@ -76,6 +76,7 @@ La plupart du temps, vous n'avez pas besoin d'un éditeur photo. Vous avez besoi
 - **Formes** : rectangles (arrondis ou non) et ellipses, en contour ou pleins.
 - **Stylo et surligneur**, **étapes numérotées** (1, 2, 3…) pour les tutoriels.
 - **Projecteur** : assombrit tout sauf une ou plusieurs zones (rectangle ou ellipse), avec une intensité réglable.
+- **Loupe** : montre une zone de l'image agrandie dans une bulle ronde ou rectangulaire (de 1,5× à 6×), avec un trait facultatif jusqu'à cette zone.
 - **Tampons** : Approuvé, Refusé, Attention, Info, Remarque, J'adore, Confidentiel, En attente, avec des libellés modifiables.
 - **Autocollants emoji** depuis un panneau avec recherche.
 - Déplacez, redimensionnez, pivotez, recolorez, dupliquez et réorganisez n'importe quel objet ; le style suit votre sélection.
@@ -179,7 +180,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Enregistrer le document modifiable | ⌥⌘S | Ctrl+Alt+S |
 | Vue en grille / Inspecteur | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Rechercher dans un PDF | ⌘F | Ctrl+F |
-| Outils : sélection, flèche, texte, forme, stylo, masquer, projecteur, recadrer, étape | V A T R P B L C N | V A T R P B L C N |
+| Outils : sélection, flèche, texte, forme, stylo, masquer, projecteur, loupe, recadrer, étape | V A T R P B L G C N | V A T R P B L G C N |
 | Tous les raccourcis | ⌘/ | Ctrl+/ |
 
 <details>

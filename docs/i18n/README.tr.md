@@ -76,6 +76,7 @@ Ekranını yakala, bir ok çiz, özel bilgileri bulanıklaştır, bir PDF'e not 
 - **Şekiller**: dikdörtgenler (yuvarlatılmış veya değil) ve elipsler, çerçeveli veya dolu.
 - **Kalem ve fosforlu kalem**, öğreticiler için **adım numaraları** (1, 2, 3…).
 - **Spot ışığı**: bir veya birkaç alan (dikdörtgen veya elips) dışındaki her şeyi karartır; gücü ayarlanabilir.
+- **Büyüteç**: resmin bir alanını yuvarlak veya dikdörtgen bir balonda büyütülmüş olarak gösterir (1,5× ile 6× arası); istenirse o alana bir çizgi de çizer.
 - **Damgalar**: Onaylandı, Reddedildi, Uyarı, Bilgi, Not, Sevgi, Gizli, Beklemede; etiketleri düzenlenebilir.
 - Aranabilir bir panelden **emoji çıkartmaları**.
 - Her nesneyi taşı, boyutlandır, döndür, yeniden renklendir, çoğalt ve sırala; stil seçimini izler.
@@ -179,7 +180,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Düzenlenebilir belgeyi kaydet | ⌥⌘S | Ctrl+Alt+S |
 | Izgara görünümü / Denetçi | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Bir PDF'te bul | ⌘F | Ctrl+F |
-| Araçlar: seç, ok, metin, şekil, kalem, gizle, spot ışığı, kırp, adım | V A T R P B L C N | V A T R P B L C N |
+| Araçlar: seç, ok, metin, şekil, kalem, gizle, spot ışığı, büyüteç, kırp, adım | V A T R P B L G C N | V A T R P B L G C N |
 | Tüm kısayollar | ⌘/ | Ctrl+/ |
 
 <details>

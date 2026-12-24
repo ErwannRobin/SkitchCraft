@@ -76,6 +76,7 @@ Na maioria das vezes você não precisa de um editor de fotos. Você precisa **m
 - **Formas**: retângulos (arredondados ou não) e elipses, com contorno ou preenchidos.
 - **Caneta e marca-texto**, **passos numerados** (1, 2, 3…) para tutoriais.
 - **Holofote**: escurece tudo, exceto uma ou mais áreas (retângulo ou elipse), com intensidade ajustável.
+- **Lupa**: mostra uma área da imagem ampliada em uma bolha redonda ou retangular (de 1,5× a 6×), com uma linha opcional até essa área.
 - **Carimbos**: Aprovado, Rejeitado, Atenção, Info, Aviso, Amei, Confidencial, Em espera, com rótulos editáveis.
 - **Adesivos de emoji** a partir de um painel com busca.
 - Mova, redimensione, gire, troque a cor, duplique e organize qualquer objeto; o estilo acompanha a sua seleção.
@@ -179,7 +180,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Salvar documento editável | ⌥⌘S | Ctrl+Alt+S |
 | Vista em grade / Inspetor | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Localizar em um PDF | ⌘F | Ctrl+F |
-| Ferramentas: selecionar, seta, texto, forma, caneta, ocultar, holofote, recortar, passo | V A T R P B L C N | V A T R P B L C N |
+| Ferramentas: selecionar, seta, texto, forma, caneta, ocultar, holofote, lupa, recortar, passo | V A T R P B L G C N | V A T R P B L G C N |
 | Todos os atalhos | ⌘/ | Ctrl+/ |
 
 <details>
