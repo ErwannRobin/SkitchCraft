@@ -27,17 +27,25 @@ export interface Lens { source: Rect; bubble: Rect; zoom: number; shape: Magnifi
  * The lens of a magnifier, or why there is none: `invalid` (a source, a centre, a zoom or a border width that is not a
  * finite number, or a negative size: a file or a clipboard written by hand) or `empty` (a source without area: nothing
  * to show). Neither is drawn, on screen or by the exporter (`magnifier_lens`).
+ *
+ * What a file written by hand leaves out is read as the exporter reads it (crates/sc-annotate, `Annotation::Magnifier`;
+ * both sides are tested on the `handWritten` cases of the shared fixture): no `zoom` is the default zoom, no `shape` or
+ * an unknown one is the round one.
  */
-export function lensOf(m: Pick<Magnifier, 'source' | 'center' | 'zoom' | 'shape'> & { stroke?: Magnifier['stroke'] }): Lens | 'invalid' | 'empty' {
-  const s: Rect | undefined = m.source, c: Point | undefined = m.center;
-  if (!s || !c || ![s.x, s.y, s.width, s.height, c.x, c.y, m.zoom].every(Number.isFinite) || s.width < 0 || s.height < 0) return 'invalid';
+export function lensOf(m: Pick<Magnifier, 'source' | 'center' | 'shape'> & { zoom?: number; stroke?: Magnifier['stroke'] }): Lens | 'invalid' | 'empty' {
+  const s: Rect | undefined = m.source, c: Point | undefined = m.center, z = m.zoom === undefined ? MAGNIFIER_ZOOM.default : m.zoom;
+  if (!s || !c || ![s.x, s.y, s.width, s.height, c.x, c.y, z].every(Number.isFinite) || s.width < 0 || s.height < 0) return 'invalid';
   if (m.stroke !== undefined && !Number.isFinite(m.stroke?.width)) return 'invalid';
   if (s.width === 0 || s.height === 0) return 'empty';
-  const zoom = clampZoom(m.zoom), w = s.width * zoom, h = s.height * zoom;
+  const zoom = clampZoom(z), w = s.width * zoom, h = s.height * zoom;
   return { source: s, bubble: { x: c.x - w / 2, y: c.y - h / 2, width: w, height: h }, zoom, shape: m.shape === 'rect' ? 'rect' : 'ellipse' };
 }
-/** The lens when the magnifier can be drawn, else null. */
+/** The lens when the magnifier can be drawn, else null. A magnifier needs its border (`stroke`, a colour and a width):
+ * one without is not drawn, here or by the exporter. */
 export function drawableLens(m: Magnifier): Lens | null {
+  const st = m.stroke as Magnifier['stroke'] | undefined | null, k = st?.color as Magnifier['stroke']['color'] | undefined | null;
+  const channel = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 255;
+  if (!st || !k || !Number.isFinite(st.width) || ![k.r, k.g, k.b, k.a].every(channel)) return null;
   const l = lensOf(m);
   return typeof l === 'string' ? null : l;
 }

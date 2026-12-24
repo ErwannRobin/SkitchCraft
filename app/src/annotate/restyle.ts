@@ -89,7 +89,7 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
     case 'marker': case 'stamp': out.color = a.color; w = a.radius / 5; break;
     case 'emoji': w = a.size / 14; break;
     case 'highlight': out.color = { ...a.color, a: 255 }; break;
-    case 'magnifier': out.color = { ...a.stroke.color, a: 255 }; w = a.stroke.width; break;
+    case 'magnifier': if (a.stroke?.color) { out.color = { ...a.stroke.color, a: 255 }; w = a.stroke.width; } break; // one written by hand may have no border
     case 'redaction': case 'image': case 'spotlight': break;
   }
   if (a.kind !== 'image' && 'outline' in a && a.outline) out.outline = a.outline;

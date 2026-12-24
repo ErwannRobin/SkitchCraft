@@ -43,6 +43,7 @@ interface Shared {
   undrawable: { name: string; source: Rect; center: Point; zoom: number; why: 'invalid' | 'empty' }[];
   zooms: [number, number][];
   detailWidths: [number, number][];
+  handWritten: { name: string; magnifier: Record<string, unknown>; drawn: boolean; zoom?: number; shape?: 'rect' | 'ellipse' }[];
 }
 const fixtures = import.meta.glob('../../../crates/sc-annotate/tests/fixtures/magnifier_geometry.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const shared = JSON.parse(Object.values(fixtures)[0]) as Shared;
@@ -117,6 +118,34 @@ describe('a magnifier that cannot be drawn', () => {
   it('reads an unknown shape as the default, round one', () => {
     expect((lensOf(mag('m', { shape: 'star' as never })) as Lens).shape).toBe('ellipse');
   });
+});
+
+describe('a magnifier written by hand, on the cases the exporter is tested on', () => {
+  const fetchRef = { current: undefined } as MutableRefObject<undefined>;
+  it('reads the shared cases', () => {
+    expect(shared.handWritten.length).toBeGreaterThanOrEqual(12);
+  });
+  for (const c of shared.handWritten) {
+    it(`is drawn, or not, as the exporter does: ${c.name}`, () => {
+      const m = c.magnifier as unknown as Magnifier, l = drawableLens(m);
+      // never an exception, wherever the layer looks at it
+      const html = renderToStaticMarkup(createElement(MagnifierItem, { a: m, filters: true, doc: null, fetchRef }));
+      const stack = paintStack([m, mag('over', { source: { x: 0, y: 0, width: 200, height: 200 } })], {});
+      expect(() => bubbleContents(stack, measureText)).not.toThrow();
+      expect(() => styleOfAnnotation(m, 1000)).not.toThrow();
+      expect(() => [magnifierBounds(m), bubbleRect(m), magnifierPartAt(m, { x: 60, y: 60 }, 4), selectionHandles([m], 1, measureText)]).not.toThrow();
+      if (!c.drawn) {
+        expect(l).toBeNull();
+        expect(html).toBe('');
+        expect(magnifierBounds(m)).toMatchObject({ width: 0, height: 0 });
+        return;
+      }
+      expect(l).not.toBeNull();
+      expect(l!.zoom).toBe(c.zoom);
+      expect(l!.shape).toBe(c.shape);
+      expect(html).toContain('<clipPath');
+    });
+  }
 });
 
 describe('the zoom', () => {

@@ -127,6 +127,56 @@ fn default_zoom() -> f64 {
     DEFAULT_MAGNIFIER_ZOOM
 }
 
+/// A value of a magnifier in a file written by hand: anything that cannot be read as a `T` is `Other`, where a strict
+/// reading would refuse the whole list of annotations for one bad magnifier. The app reads such a file the same way
+/// on screen (`app/src/annotate/magnifier.ts`); both sides are tested on the `handWritten` cases of
+/// `tests/fixtures/magnifier_geometry.json`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Lenient<T> {
+    Known(T),
+    Other(serde::de::IgnoredAny),
+}
+
+fn lenient<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(match Lenient::<T>::deserialize(d)? {
+        Lenient::Known(v) => Some(v),
+        Lenient::Other(_) => None,
+    })
+}
+
+/// A zoom that is not a number is not a zoom: the magnifier is skipped when drawn (`invalid zoom`).
+fn zoom_or_invalid<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    Ok(lenient(d)?.unwrap_or(f64::NAN))
+}
+
+/// An unknown shape is the default one, as on screen.
+fn shape_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<MagnifierShape, D::Error> {
+    Ok(lenient(d)?.unwrap_or_default())
+}
+
+/// The border of a magnifier that has none (or one that cannot be read): its width is not a number, so the
+/// magnifier is skipped when drawn (`invalid stroke`), as on screen.
+fn no_stroke() -> Stroke {
+    Stroke {
+        color: Color {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0,
+        },
+        width: f64::NAN,
+    }
+}
+
+fn stroke_or_invalid<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Stroke, D::Error> {
+    Ok(lenient(d)?.unwrap_or_else(no_stroke))
+}
+
 /// Symbol drawn inside a stamp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -353,13 +403,16 @@ pub enum Annotation {
         source: Rect,
         /// Centre of the bubble.
         center: Point,
-        /// Enlargement, clamped to 1..=[`crate::MAX_MAGNIFIER_ZOOM`].
-        #[serde(default = "default_zoom")]
+        /// Enlargement, clamped to 1..=[`crate::MAX_MAGNIFIER_ZOOM`]. Absent: the default; not a number: the
+        /// magnifier is not drawn.
+        #[serde(default = "default_zoom", deserialize_with = "zoom_or_invalid")]
         zoom: f64,
-        /// Outline of the bubble.
-        #[serde(default)]
+        /// Outline of the bubble. Absent or unknown: the default.
+        #[serde(default, deserialize_with = "shape_or_default")]
         shape: MagnifierShape,
-        /// Border of the bubble; the mark around the source and the line to it are half as wide.
+        /// Border of the bubble; the mark around the source and the line to it are half as wide. Absent or not
+        /// a border: the magnifier is not drawn.
+        #[serde(default = "no_stroke", deserialize_with = "stroke_or_invalid")]
         stroke: Stroke,
         /// `true` (default): a line joins the bubble and the source.
         #[serde(default = "yes", skip_serializing_if = "is_true")]

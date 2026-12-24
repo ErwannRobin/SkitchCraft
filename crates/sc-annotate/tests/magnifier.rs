@@ -882,3 +882,58 @@ fn the_geometry_matches_the_cases_shared_with_the_app() {
         );
     }
 }
+
+/// Magnifiers a person wrote into a file by hand, with a field missing or wrong: the same cases as the app's
+/// (`app/src/annotate/magnifier.test.ts`), read the same way. One of them never refuses the whole list.
+#[test]
+fn a_magnifier_written_by_hand_is_read_as_the_app_reads_it() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/magnifier_geometry.json");
+    let cases: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let list = cases["handWritten"].as_array().unwrap();
+    assert!(list.len() >= 12);
+    let (w, h) = (100, 100);
+    for c in list {
+        let name = c["name"].as_str().unwrap();
+        let a: Annotation = serde_json::from_value(c["magnifier"].clone())
+            .unwrap_or_else(|e| panic!("{name}: refused ({e})"));
+        // written again and read again, it is drawn (or not) the same way
+        let again: Annotation = serde_json::from_value(serde_json::to_value(&a).unwrap()).unwrap();
+        let mut first = None;
+        for a in [a, again] {
+            let mut buf = canvas(w, h);
+            let report = run(w, h, &mut buf, std::slice::from_ref(&a));
+            let Annotation::Magnifier {
+                source,
+                center,
+                zoom,
+                shape,
+                ..
+            } = &a
+            else {
+                panic!("{name}: not a magnifier");
+            };
+            if c["drawn"].as_bool().unwrap() {
+                assert_eq!(report.drawn, 1, "{name}: {:?}", report.warnings);
+                let lens = magnifier_lens(source, *center, *zoom, *shape)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(lens.zoom, c["zoom"].as_f64().unwrap(), "{name}");
+                let expected: MagnifierShape = serde_json::from_value(c["shape"].clone()).unwrap();
+                assert_eq!(lens.shape, expected, "{name}");
+                assert_ne!(buf, canvas(w, h), "{name}");
+            } else {
+                assert_eq!(report.drawn, 0, "{name}");
+                assert!(
+                    report.warnings.iter().any(|w| w.starts_with("m: skipped")),
+                    "{name}: {:?}",
+                    report.warnings
+                );
+                assert_eq!(buf, canvas(w, h), "{name}: nothing is drawn");
+            }
+            // the same pixels both times
+            assert_eq!(first.get_or_insert_with(|| buf.clone()), &buf, "{name}");
+        }
+    }
+}

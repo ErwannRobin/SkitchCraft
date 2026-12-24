@@ -25,6 +25,390 @@
       10.5
     ]
   ],
+  "handWritten": [
+    {
+      "drawn": true,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          },
+          "width": 2
+        },
+        "zoom": 3
+      },
+      "name": "complete",
+      "shape": "rect",
+      "zoom": 3
+    },
+    {
+      "drawn": true,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          },
+          "width": 2
+        }
+      },
+      "name": "no zoom: the default",
+      "shape": "rect",
+      "zoom": 2
+    },
+    {
+      "drawn": true,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          },
+          "width": 2
+        },
+        "zoom": 3
+      },
+      "name": "no shape: the round one",
+      "shape": "ellipse",
+      "zoom": 3
+    },
+    {
+      "drawn": true,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "star",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          },
+          "width": 2
+        },
+        "zoom": 3
+      },
+      "name": "an unknown shape: the round one",
+      "shape": "ellipse",
+      "zoom": 3
+    },
+    {
+      "drawn": true,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": 3,
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          },
+          "width": 2
+        },
+        "zoom": 3
+      },
+      "name": "a shape that is not text: the round one",
+      "shape": "ellipse",
+      "zoom": 3
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "zoom": 3
+      },
+      "name": "no stroke"
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": null,
+        "zoom": 3
+      },
+      "name": "a stroke that is null"
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": "thick",
+        "zoom": 3
+      },
+      "name": "a stroke that is text"
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "width": 2
+        },
+        "zoom": 3
+      },
+      "name": "a stroke without a colour"
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          }
+        },
+        "zoom": 3
+      },
+      "name": "a stroke without a width"
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          },
+          "width": "2"
+        },
+        "zoom": 3
+      },
+      "name": "a stroke width that is text"
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 300
+          },
+          "width": 2
+        },
+        "zoom": 3
+      },
+      "name": "a colour channel out of range"
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          },
+          "width": 2
+        },
+        "zoom": null
+      },
+      "name": "a zoom that is null"
+    },
+    {
+      "drawn": false,
+      "magnifier": {
+        "center": {
+          "x": 60,
+          "y": 60
+        },
+        "id": "m",
+        "kind": "magnifier",
+        "shape": "rect",
+        "source": {
+          "height": 10,
+          "width": 10,
+          "x": 10,
+          "y": 10
+        },
+        "stroke": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 0,
+            "r": 0
+          },
+          "width": 2
+        },
+        "zoom": "big"
+      },
+      "name": "a zoom that is text"
+    }
+  ],
   "lenses": [
     {
       "bubble": {
