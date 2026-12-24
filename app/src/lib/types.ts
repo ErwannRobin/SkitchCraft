@@ -65,7 +65,9 @@ export type Annotation =
       /** Edits a line of the PDF page's own text in place (see `PdfLine`): `position` is where the new text sits. */
       line?: PdfLine }
   | { kind: 'marker'; id: string; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color }
-  | { kind: 'stamp'; id: string; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
+  | { kind: 'stamp'; id: string; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color;
+      /** Name of a bundled icon (lib/stampIcons.ts) drawn instead of `symbol`; `symbol` is drawn by readers that do not have it. */
+      icon?: string }
   | { kind: 'emoji'; id: string; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
   | { kind: 'highlight'; id: string; bounds: Rect; color: Color; rotation?: number;
       /** Makes it a link note, not something the user sees (see `LinkNote`). */

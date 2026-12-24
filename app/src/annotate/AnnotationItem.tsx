@@ -4,8 +4,9 @@ import { emojiImage } from '../lib/nativeEmoji';
 import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 import {
   annotationBounds, arrowCurve, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
-  PILL_FILL, pivotOf, rgba, rotationOf, shadowEmoji, shadowStamp, shadowStroked, shadowText, stampLabelLayout, stampSymbol, textLayout,
+  PILL_FILL, pivotOf, rgba, rotationOf, shadowEmoji, shadowStamp, shadowStroked, shadowText, stampIconTransform, stampLabelLayout, stampSymbol, textLayout,
 } from './geometry';
+import { iconOf, stampIconDrawing, useStampIcons } from '../lib/stampIcons';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { EditedLine } from './EditedLine';
 import { measureText } from './measure';
@@ -67,6 +68,8 @@ export interface ItemProps {
 }
 
 export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, doc, fetchRef, live, player, layers }: ItemProps) {
+  // a stamp with an icon fetches the icon set the first time one is drawn, and is drawn again when it is there
+  const stampIcons = useStampIcons(a.kind === 'stamp' && iconOf(a) !== null);
   if (isLinkNote(a)) return null; // a link note draws nothing
   const alpha = (c: Color) => c.a / 255;
   const outline = ('outline' in a && a.outline) || OUTLINE_DEFAULT;
@@ -136,7 +139,8 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
     }
     case 'stamp': {
       const r = a.radius, o = haloStamp(r), c = a.position;
-      const sym = stampSymbol(a.symbol, c, r);
+      const drawing = stampIconDrawing(iconOf(a), stampIcons.state, stampIcons.icons);
+      const sym = drawing === 'symbol' ? stampSymbol(a.symbol, c, r) : null;
       const lab = a.label ? stampLabelLayout(c, r, measureText(a.label, 0.62 * r)) : null;
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(r)} pad={o} filters={filters} alpha={alpha(a.color)}>
@@ -149,11 +153,12 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
           )}
           {halo && <circle cx={c.x} cy={c.y} r={r} fill="none" stroke={halo} strokeWidth={2 * o} />}
           <circle cx={c.x} cy={c.y} r={r} fill={opaque(a.color)} />
-          {sym.type === 'polyline' && <polyline points={pts(sym.points)} fill="none" stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" strokeLinejoin="round" />}
-          {sym.type === 'lines' && sym.segments.map((s, i) => <line key={i} x1={s[0].x} y1={s[0].y} x2={s[1].x} y2={s[1].y} stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" />)}
-          {sym.type === 'path' && <path d={sym.d} fill={WHITE} />}
-          {sym.type === 'path' && sym.strokeD && <path d={sym.strokeD} fill="none" stroke={WHITE} strokeWidth={sym.stroke} strokeLinecap="round" />}
-          {sym.type === 'glyph' && <text x={c.x} y={sym.baselineY} fontSize={sym.fontSize} fontWeight="bold" textAnchor="middle" fill={WHITE} fontFamily={FONT_STACK}>{sym.text}</text>}
+          {Array.isArray(drawing) && <g transform={stampIconTransform(c, r)} fill={WHITE}>{drawing.map((d, i) => <path key={i} d={d} />)}</g>}
+          {sym?.type === 'polyline' && <polyline points={pts(sym.points)} fill="none" stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" strokeLinejoin="round" />}
+          {sym?.type === 'lines' && sym.segments.map((s, i) => <line key={i} x1={s[0].x} y1={s[0].y} x2={s[1].x} y2={s[1].y} stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" />)}
+          {sym?.type === 'path' && <path d={sym.d} fill={WHITE} />}
+          {sym?.type === 'path' && sym.strokeD && <path d={sym.strokeD} fill="none" stroke={WHITE} strokeWidth={sym.stroke} strokeLinecap="round" />}
+          {sym?.type === 'glyph' && <text x={c.x} y={sym.baselineY} fontSize={sym.fontSize} fontWeight="bold" textAnchor="middle" fill={WHITE} fontFamily={FONT_STACK}>{sym.text}</text>}
         </Finish>
       );
     }

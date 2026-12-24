@@ -835,7 +835,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
     return item.type === 'emoji'
       ? { kind: 'emoji', id, center: at, size: emojiBoxSize(baseWidth(), size ?? s.size), glyph: item.glyph, outline }
-      : { kind: 'stamp', id, position: at, symbol: STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: t(STAMPS[item.stamp].label), outline };
+      : { kind: 'stamp', id, position: at, symbol: item.symbol ?? STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: t(STAMPS[item.stamp].label), outline,
+        ...(item.icon ? { icon: item.icon } : {}) };
   };
   const place = useCallback((item: PlaceItem, at: Point, size?: SizeId) => {
     const a = placed(item, at, size);

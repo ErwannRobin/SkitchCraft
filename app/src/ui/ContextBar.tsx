@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
-import type { Annotation, Color, Rect } from '../lib/types';
+import type { Annotation, Color, Rect, StampSymbol } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
@@ -17,6 +17,9 @@ import { usePopover } from './Popover';
 import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
 import { keyTip, useKeysShown } from './shortcutHints';
 import { PlaceItemIcon } from './StampPreview';
+import { StampGlyph } from './StampGlyph';
+import { IconPicker } from './IconPicker';
+import { iconLabel, iconOf, useStampIcons } from '../lib/stampIcons';
 import { useAdvanced } from './advancedMode';
 import { MAX_STEP, MIN_STEP } from '../annotate/steps';
 
@@ -319,7 +322,8 @@ function StepNumber({ label, value, onSet }: { label: string; value: number; onS
   );
 }
 
-/** A stamp's kind (its sign and colour together): picked as icons, not as a colour. */
+/** A stamp's kind (its sign and colour together): picked as icons, not as a colour. A stamp with an icon of its own
+ * (StampIcons, advanced mode) keeps it: the kind then sets its colour, and the symbol drawn where the icon is unknown. */
 function StampKinds({ annot, stamps }: { annot: AnnotatorApi; stamps: Extract<Annotation, { kind: 'stamp' }>[] }) {
   const first = stamps[0];
   const defaults = new Set(STAMP_IDS.map((id) => t(STAMPS[id].label)));
@@ -338,6 +342,42 @@ function StampKinds({ annot, stamps }: { annot: AnnotatorApi; stamps: Extract<An
           </button>
         );
       })}
+    </div>
+  );
+}
+
+const STAMP_SYMBOLS = Object.keys(STAMP_GLYPH) as StampSymbol[];
+const SYMBOL_LABEL: Record<StampSymbol, string> = {
+  check: 'Check mark', cross: 'Cross', heart: 'Heart', star: 'Star', question: 'Question mark', exclamation: 'Exclamation mark', info: 'Information', flag: 'Flag', lock: 'Padlock', pause: 'Pause sign',
+};
+
+/**
+ * A stamp's sign, apart from its kind (advanced mode): the built-in symbols first, then any bundled icon ("More icons…",
+ * ui/IconPicker.tsx). The disc's colour, the text, the size and the border stay as they are. `symbol` stays the sign
+ * drawn where the icon is not known (an older app, an icon gone from the set).
+ */
+function StampIcons({ symbol, icon, onSymbol, onIcon }: { symbol: StampSymbol; icon: string | null; onSymbol(s: StampSymbol): void; onIcon(id: string): void }) {
+  const pop = usePopover(true); // the picker: Tab moves between its field and its grid
+  const { icons } = useStampIcons(!!icon);
+  const iconName = icon ? icons?.byId.get(icon)?.name ?? iconLabel(icon) : '';
+  return (
+    <div ref={pop.root} className="ctx-group ctx-pop" role="group" aria-label={t('Icon')}>
+      <span className="ctx-cap ctx-cap-ink">{t('Icon:')}</span>
+      <span className="ctx-group" role="radiogroup" aria-label={t('Icon')}>
+        {STAMP_SYMBOLS.map((s) => (
+          <button key={s} type="button" role="radio" aria-checked={!icon && symbol === s} className="ctx-icon ctx-sign" title={t(SYMBOL_LABEL[s])} aria-label={t(SYMBOL_LABEL[s])}
+            onClick={() => { pop.setOpen(false); onSymbol(s); }}>
+            <GlyphIcon g={STAMP_GLYPH[s]} size={16} />
+          </button>
+        ))}
+        {icon && (
+          <button type="button" role="radio" aria-checked className="ctx-icon ctx-sign" title={iconName} aria-label={iconName} onClick={() => pop.setOpen(!pop.open)}>
+            <StampGlyph symbol={symbol} icon={icon} size={18} />
+          </button>
+        )}
+      </span>
+      <button type="button" data-trigger className="ctx-btn" aria-haspopup="dialog" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>{t('More icons…')}</button>
+      {pop.open && <IconPicker current={icon} onPick={(id) => { onIcon(id); pop.close(); }} />}
     </div>
   );
 }
@@ -376,14 +416,20 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
   const redaction = items.find((a): a is Extract<Annotation, { kind: 'redaction' }> => a.kind === 'redaction' && a.method !== 'solid');
   const boxes = items.filter((a) => boxShapeOf(a) !== null);
   const boxShape = boxes.length && boxes.every((a) => boxShapeOf(a) === boxShapeOf(boxes[0])) ? boxShapeOf(boxes[0]) : null;
-  const stamps = items.some((a) => a.kind === 'stamp');
+  const stampList = items.filter((a): a is Extract<Annotation, { kind: 'stamp' }> => a.kind === 'stamp');
+  const stamps = stampList.length > 0;
   if (simple && !(stamp || marker || image || redaction || text || boxes.length || stamps)) return null;
   return (
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
       {marker && <StepNumber label="Step number" value={marker.number} onSet={(v) => annot.setStepNumber(marker.id, v)} />}
       {image && <ImageOpacity annot={annot} image={image} />}
-      {items.some((a) => a.kind === 'stamp') && <StampKinds annot={annot} stamps={items.filter((a): a is Extract<Annotation, { kind: 'stamp' }> => a.kind === 'stamp')} />}
+      {stampList.length > 0 && <StampKinds annot={annot} stamps={stampList} />}
+      {!simple && stampList.length > 0 && (
+        <StampIcons symbol={stampList[0].symbol} icon={iconOf(stampList[0])}
+          onSymbol={(symbol) => annot.updateSelected((a) => { if (a.kind !== 'stamp') return a; const { icon: _icon, ...rest } = a; void _icon; return { ...rest, symbol }; })}
+          onIcon={(icon) => annot.updateSelected((a) => (a.kind === 'stamp' ? { ...a, icon } : a))} />
+      )}
       {!simple && [...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {boxes.length > 0 && <BoxShapes annot={annot} value={boxShape} fill={shapes ? !!st.shapeFill : null} />}
       {text && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={text.background}
@@ -529,7 +575,7 @@ function SelectBar({ annot }: { annot: AnnotatorApi }) {
 }
 
 /** Stamp tool, nothing selected: the item each click places, and its settings (laid out like a selection's options). */
-function StampToolBar({ annot, item }: { annot: AnnotatorApi; item: PlaceItem }) {
+function StampToolBar({ annot, item, simple = false }: { annot: AnnotatorApi; item: PlaceItem; simple?: boolean }) {
   useKeysShown();
   const st = annot.style;
   const sizeCtx = sizeContext('stamp', undefined, item.type);
@@ -542,12 +588,18 @@ function StampToolBar({ annot, item }: { annot: AnnotatorApi; item: PlaceItem })
             const k = STAMPS[id];
             return (
               <button key={id} type="button" role="radio" aria-checked={item.stamp === id} className="ctx-icon ctx-stamp" title={t(k.label)} aria-label={t(k.label)}
-                onClick={() => annot.armStamp({ type: 'stamp', stamp: id })}>
+                // advanced mode: the icon picked for the next stamps stays when their kind changes
+                onClick={() => annot.armStamp({ type: 'stamp', stamp: id, ...(!simple && item.icon ? { icon: item.icon } : {}) })}>
                 <span className="stamp-disc" style={{ background: rgb(k.color) }} aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[k.symbol]} size={13} /></span>
               </button>
             );
           })}
         </div>
+      )}
+      {!simple && item.type === 'stamp' && (
+        <StampIcons symbol={item.symbol ?? STAMPS[item.stamp].symbol} icon={item.icon ?? null}
+          onSymbol={(symbol) => annot.armStamp({ type: 'stamp', stamp: item.stamp, symbol })}
+          onIcon={(icon) => annot.armStamp({ ...item, icon })} />
       )}
       {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
       <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />
@@ -584,7 +636,7 @@ export function ContextBar({ annot, rotation, pinned = false, inBand = false, mo
   if (!inBand) return null;
   const content = modeOptions ? modeOptions : crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} simple />
     : annot.tool === 'select' ? <SelectBar annot={annot} />
-    : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} />
+    : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} simple />
     : annot.tool === 'marker' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} /></div>
     : annot.tool === 'text' ? <TextBackgroundBar annot={annot} value={annot.textBackground} />
     : annot.tool === 'shape' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><ShapeToolChoices annot={annot} /></div>

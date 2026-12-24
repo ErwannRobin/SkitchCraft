@@ -1,6 +1,7 @@
 // The picture work of the online demo, done in the page with a canvas: image edits, crop to content, export to every
 // format, OpenRaster and `.skitchcraft` files. Nothing leaves the browser.
 import type { Annotation, EditOp, ExportOptions, Padding, Rect, RegionShape } from '../types';
+import { stampIconsSettled, stampIconsState } from '../stampIcons';
 import { adjustPixels } from '../../edit/layerEdits';
 import { mockEditDims, type EditFailure } from '../../edit/editDims';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, removeFlatBackground, warpPerspective, type Raster } from './pixels';
@@ -174,6 +175,8 @@ export async function flatten(p: Picture, crop: Rect | null, pad: Padding | null
 
 /** The page's annotation layer drawn in picture pixels (offset by `ox`, `oy`), as a picture; null when there is none. */
 export async function annotationLayer(width: number, height: number, ox: number, oy: number): Promise<HTMLImageElement | null> {
+  // stamps whose icon is still loading are drawn without it: wait for the icons, then for the page to draw them
+  if (stampIconsState() === 'loading') { await stampIconsSettled(); await new Promise<void>((done) => requestAnimationFrame(() => done())); }
   const layer = document.querySelector<SVGSVGElement>('svg.annot-layer');
   if (!layer) return null;
   const svg = layer.cloneNode(true) as SVGSVGElement;
