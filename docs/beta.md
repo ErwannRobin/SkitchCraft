@@ -214,7 +214,10 @@ attached to the run.
 The download links (always the newest version). The site's download buttons use them, with `?src=hero` or
 `?src=footer`:
 
-- macOS (Apple silicon and Intel): <https://skitchcraft.com/download/macos>
+- macOS (Apple silicon and Intel): <https://skitchcraft.com/download/macos>, or
+  `brew install --cask skitchcraft/tap/skitchcraft`. The cask is in
+  [SkitchCraft/homebrew-tap](https://github.com/SkitchCraft/homebrew-tap): its Cask workflow looks for a new macOS
+  release every day (run it by hand to publish one at once). It needs the `.dmg` to be notarized and to keep its name
 - Windows: <https://skitchcraft.com/download/windows>
 - Linux: <https://skitchcraft.com/linux>, a page that picks the package for the tester's processor and system, or
   `curl -fsSL https://skitchcraft.com/install.sh | sh`, which installs it. The direct links:
