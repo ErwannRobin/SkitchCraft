@@ -71,5 +71,5 @@ These are real gaps. Help to fix them is very welcome.
 
 ## Report a problem
 
-Open an [issue](https://github.com/ErwannRobin/SkitchCraft/issues/new/choose) and say which assistive technology,
+Open an [issue](https://github.com/SkitchCraft/SkitchCraft/issues/new/choose) and say which assistive technology,
 system and version you use. You can also use **Help → Send feedback…** in the app.

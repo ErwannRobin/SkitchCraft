@@ -5,7 +5,7 @@ SkitchCraft is a [Tauri 2](https://v2.tauri.app/) app: a Rust core (decoding, co
 Prerequisites: rustup (the pinned toolchain in `rust-toolchain.toml` installs itself), Node.js 22+, GNU make, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows, use Git Bash for `make`; WebKitGTK 4.1 and GTK 3 on Linux, see below).
 
 ```sh
-git clone https://github.com/ErwannRobin/SkitchCraft.git
+git clone https://github.com/SkitchCraft/SkitchCraft.git
 cd SkitchCraft
 make setup      # install UI dependencies, fetch crates
 make dev        # desktop app with hot reload

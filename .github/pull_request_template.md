@@ -16,4 +16,4 @@
 - [ ] Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `i18n:`…).
 - [ ] New user-visible text goes through `t('…')`, with a real translation in every file of `app/src/i18n/locales/`, in its own `i18n:` commit.
 - [ ] Rust changes: `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass for the crates I touched.
-- [ ] I have read the [Code of Conduct](https://github.com/ErwannRobin/SkitchCraft/blob/main/CODE_OF_CONDUCT.md).
+- [ ] I have read the [Code of Conduct](https://github.com/SkitchCraft/SkitchCraft/blob/main/CODE_OF_CONDUCT.md).
