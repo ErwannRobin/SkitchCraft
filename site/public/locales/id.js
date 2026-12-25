@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': 'Saya menemukan bug. Lapor ke mana?',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': 'Lewat <a href="/feedback">formulir masukan</a>, di sini atau di aplikasi. Ide dan laporan bug menjadi issue publik di GitHub; alamat e-mail Anda tidak pernah ditampilkan di sana.',
   'Can I help?': 'Bisakah saya membantu?',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Bisa. Kode, terjemahan, dan laporan bug semuanya diterima: mulailah dari <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">panduan kontribusi</a>.',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Bisa. Kode, terjemahan, dan laporan bug semuanya diterima: mulailah dari <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">panduan kontribusi</a>.',
   'No question matches. <a href="/feedback">Ask us yours</a>.': 'Tidak ada pertanyaan yang cocok. <a href="/feedback">Ajukan pertanyaan Anda kepada kami</a>.',
   'Your question is not here?': 'Pertanyaan Anda tidak ada di sini?',
   'Write to us. Leave your e-mail address if you want an answer.': 'Tulis kepada kami. Cantumkan alamat e-mail jika Anda ingin jawaban.',

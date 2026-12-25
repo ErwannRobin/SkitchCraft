@@ -37,7 +37,7 @@ test("the page lists the ideas by votes, linked to their issue, and the releases
   const html = await res.text();
   assert.doesNotMatch(html, /<!--/);
   assert.ok(html.indexOf("/issues/6") < html.indexOf("/issues/5"));
-  assert.match(html, /href="https:\/\/github\.com\/ErwannRobin\/SkitchCraft\/issues\/6"/);
+  assert.match(html, /href="https:\/\/github\.com\/SkitchCraft\/SkitchCraft\/issues\/6"/);
   assert.match(html, /Pin &lt;b&gt;it&lt;\/b&gt;/);
   assert.match(html, /id="v0\.2\.0"[\s\S]*<time datetime="2026-12-10">10 December 2026<\/time>/);
   assert.match(html, /Saving in &lt;Downloads&gt;/);

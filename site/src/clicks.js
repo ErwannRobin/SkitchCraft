@@ -5,7 +5,7 @@
 import { clickMeta, json } from "./shared.js";
 import { addressKey, hashHex, linkSource, referrerHost } from "./downloads.js";
 
-export const REPOSITORY_URL = "https://github.com/ErwannRobin/SkitchCraft";
+export const REPOSITORY_URL = "https://github.com/SkitchCraft/SkitchCraft";
 /** The outbound links counted, by address. */
 export const CLICK_LINKS = { "/github": { target: "github", location: REPOSITORY_URL } };
 

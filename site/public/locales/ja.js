@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': 'バグを見つけました。どこに報告すればよいですか？',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': 'ここかアプリの<a href="/feedback">フィードバックフォーム</a>からご報告ください。アイデアとバグ報告は GitHub の公開 Issue になります。メールアドレスがそこに表示されることはありません。',
   'Can I help?': '協力できますか？',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'はい。コード、翻訳、バグ報告はどれも歓迎です。まずは<a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">コントリビューションガイド</a>をご覧ください。',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'はい。コード、翻訳、バグ報告はどれも歓迎です。まずは<a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">コントリビューションガイド</a>をご覧ください。',
   'No question matches. <a href="/feedback">Ask us yours</a>.': '一致する質問はありません。<a href="/feedback">質問をお寄せください</a>。',
   'Your question is not here?': '知りたい質問がありませんか？',
   'Write to us. Leave your e-mail address if you want an answer.': 'ご連絡ください。返信をご希望の場合は、メールアドレスをご記入ください。',

@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': 'Tôi phát hiện một lỗi. Báo ở đâu?',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': 'Qua <a href="/feedback">biểu mẫu phản hồi</a>, tại đây hoặc trong ứng dụng. Ý tưởng và báo lỗi trở thành issue công khai trên GitHub; địa chỉ e-mail của bạn không bao giờ hiển thị ở đó.',
   'Can I help?': 'Tôi giúp được không?',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Được. Mã nguồn, bản dịch và báo lỗi đều được hoan nghênh: hãy bắt đầu với <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">hướng dẫn đóng góp</a>.',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Được. Mã nguồn, bản dịch và báo lỗi đều được hoan nghênh: hãy bắt đầu với <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">hướng dẫn đóng góp</a>.',
   'No question matches. <a href="/feedback">Ask us yours</a>.': 'Không có câu hỏi nào khớp. <a href="/feedback">Hỏi chúng tôi câu của bạn</a>.',
   'Your question is not here?': 'Không thấy câu hỏi của bạn ở đây?',
   'Write to us. Leave your e-mail address if you want an answer.': 'Hãy viết cho chúng tôi. Để lại địa chỉ e-mail nếu bạn muốn được trả lời.',

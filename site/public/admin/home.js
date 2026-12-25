@@ -136,7 +136,7 @@ export function createHome({ $, el, count, stamp, dayFormat, breakdown, download
     } else out.push(waiting("#feedback", "Open feedback", failed.has("feedback")));
 
     // Clicks on the home page's "Star on GitHub" link (src/clicks.js); the tile opens the stargazers.
-    const stars = "https://github.com/ErwannRobin/SkitchCraft/stargazers";
+    const stars = "https://github.com/SkitchCraft/SkitchCraft/stargazers";
     if (clicks) {
       const m = measure(times(clicks.records));
       out.push(kpi(stars, `GitHub clicks · ${name}`, fmt(m.last), lines(change(m), `${fmt(clicks.records.length)} in all`), m.series));

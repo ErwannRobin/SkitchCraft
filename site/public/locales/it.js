@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': 'Ho trovato un bug. Dove lo segnalo?',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': 'Con il <a href="/feedback">modulo di feedback</a>, qui o nell’app. Le idee e le segnalazioni di bug diventano issue pubbliche su GitHub; il tuo indirizzo e-mail non vi compare mai.',
   'Can I help?': 'Posso dare una mano?',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Sì. Codice, traduzioni e segnalazioni di bug sono tutti benvenuti: inizia dalla <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">guida per contribuire</a>.',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Sì. Codice, traduzioni e segnalazioni di bug sono tutti benvenuti: inizia dalla <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">guida per contribuire</a>.',
   'No question matches. <a href="/feedback">Ask us yours</a>.': 'Nessuna domanda corrisponde. <a href="/feedback">Facci la tua</a>.',
   'Your question is not here?': 'La tua domanda non c’è?',
   'Write to us. Leave your e-mail address if you want an answer.': 'Scrivici. Lascia il tuo indirizzo e-mail se vuoi una risposta.',

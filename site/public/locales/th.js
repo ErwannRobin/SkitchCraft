@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': 'ฉันเจอบั๊ก จะรายงานที่ไหน',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': 'ใช้<a href="/feedback">แบบฟอร์มความคิดเห็น</a> ที่นี่หรือในแอป ไอเดียและรายงานบั๊กจะกลายเป็น issue สาธารณะบน GitHub โดยจะไม่แสดงที่อยู่อีเมลของคุณที่นั่น',
   'Can I help?': 'ฉันช่วยได้ไหม',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'ได้ ยินดีรับทั้งโค้ด คำแปล และรายงานบั๊ก: เริ่มจาก<a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">คู่มือการร่วมพัฒนา</a>',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'ได้ ยินดีรับทั้งโค้ด คำแปล และรายงานบั๊ก: เริ่มจาก<a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">คู่มือการร่วมพัฒนา</a>',
   'No question matches. <a href="/feedback">Ask us yours</a>.': 'ไม่มีคำถามที่ตรงกัน <a href="/feedback">ถามคำถามของคุณกับเรา</a>',
   'Your question is not here?': 'ไม่เจอคำถามของคุณที่นี่หรือ',
   'Write to us. Leave your e-mail address if you want an answer.': 'เขียนหาเรา ทิ้งที่อยู่อีเมลไว้หากต้องการคำตอบ',

@@ -1548,7 +1548,7 @@ class MockBackend implements Backend {
     const picture = this.docs.get(docId)?.picture;
     if (picture) return detectCodes(picture);
     await sleep(40);
-    return [{ text: 'https://github.com/ErwannRobin/SkitchCraft', format: 'QR code', x: 13000, y: 8000, w: 4000, h: 4000 }];
+    return [{ text: 'https://github.com/SkitchCraft/SkitchCraft', format: 'QR code', x: 13000, y: 8000, w: 4000, h: 4000 }];
   }
   async pickPdfSavePath(name: string) { return webHost() ? pickWebSavePath(name, 'PDF', ['pdf']) : `/mock/${name}`; }
   async editAnimation(path: string, op: EditOp) {

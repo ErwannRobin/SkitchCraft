@@ -9,9 +9,9 @@
 **絵ひとつで何でも伝えられる、速くて無料でオープンソースの方法。**<br>
 画面をキャプチャして、矢印を置いて、見せたくない部分をぼかして、PDF に書き込んで、すぐ次の作業へ。macOS、Windows、Linux に対応しています。
 
-[![GitHub stars](https://img.shields.io/github/stars/ErwannRobin/SkitchCraft?style=flat&logo=github&color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/stargazers)
-[![Latest release](https://img.shields.io/github/v/release/ErwannRobin/SkitchCraft?color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/releases/latest)
-[![MIT license](https://img.shields.io/github/license/ErwannRobin/SkitchCraft?color=111)](../../LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/SkitchCraft/SkitchCraft?style=flat&logo=github&color=f0326e)](https://github.com/SkitchCraft/SkitchCraft/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/SkitchCraft/SkitchCraft?color=f0326e)](https://github.com/SkitchCraft/SkitchCraft/releases/latest)
+[![MIT license](https://img.shields.io/github/license/SkitchCraft/SkitchCraft?color=111)](../../LICENSE)
 ![macOS](https://img.shields.io/badge/macOS-supported-111?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
@@ -160,7 +160,7 @@ SkitchCraft はベータ版です。テスターは [skitchcraft.com](https://sk
 数分でソースからビルドすることもできます（[開発](#development)を参照）。
 
 ```sh
-git clone https://github.com/ErwannRobin/SkitchCraft.git
+git clone https://github.com/SkitchCraft/SkitchCraft.git
 cd SkitchCraft
 make setup && make bundle   # installers for this system land in target/release/bundle/
 ```

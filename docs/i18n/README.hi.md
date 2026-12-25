@@ -9,9 +9,9 @@
 **किसी भी बात को तस्वीर से समझाने का तेज़, मुफ़्त और ओपन-सोर्स तरीक़ा।**<br>
 स्क्रीन कैप्चर करें, तीर लगाएँ, निजी जानकारी छिपाएँ, PDF पर निशान लगाएँ और आगे बढ़ें, macOS, Windows और Linux पर।
 
-[![GitHub stars](https://img.shields.io/github/stars/ErwannRobin/SkitchCraft?style=flat&logo=github&color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/stargazers)
-[![Latest release](https://img.shields.io/github/v/release/ErwannRobin/SkitchCraft?color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/releases/latest)
-[![MIT license](https://img.shields.io/github/license/ErwannRobin/SkitchCraft?color=111)](../../LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/SkitchCraft/SkitchCraft?style=flat&logo=github&color=f0326e)](https://github.com/SkitchCraft/SkitchCraft/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/SkitchCraft/SkitchCraft?color=f0326e)](https://github.com/SkitchCraft/SkitchCraft/releases/latest)
+[![MIT license](https://img.shields.io/github/license/SkitchCraft/SkitchCraft?color=111)](../../LICENSE)
 ![macOS](https://img.shields.io/badge/macOS-supported-111?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
@@ -160,7 +160,7 @@ SkitchCraft अभी बीटा में है। टेस्टर इं
 आप इसे कुछ ही मिनटों में सोर्स से भी बना सकते हैं ([डेवलपमेंट](#development) देखें):
 
 ```sh
-git clone https://github.com/ErwannRobin/SkitchCraft.git
+git clone https://github.com/SkitchCraft/SkitchCraft.git
 cd SkitchCraft
 make setup && make bundle   # installers for this system land in target/release/bundle/
 ```

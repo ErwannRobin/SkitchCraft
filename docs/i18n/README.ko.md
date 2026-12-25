@@ -9,9 +9,9 @@
 **그림 한 장으로 무엇이든 설명하는, 빠르고 무료인 오픈 소스 방법.**<br>
 화면을 캡처하고, 화살표를 그리고, 민감한 부분을 가리고, PDF에 메모하고, 바로 다음 일로 넘어가세요. macOS, Windows, Linux에서 모두 사용할 수 있습니다.
 
-[![GitHub stars](https://img.shields.io/github/stars/ErwannRobin/SkitchCraft?style=flat&logo=github&color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/stargazers)
-[![Latest release](https://img.shields.io/github/v/release/ErwannRobin/SkitchCraft?color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/releases/latest)
-[![MIT license](https://img.shields.io/github/license/ErwannRobin/SkitchCraft?color=111)](../../LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/SkitchCraft/SkitchCraft?style=flat&logo=github&color=f0326e)](https://github.com/SkitchCraft/SkitchCraft/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/SkitchCraft/SkitchCraft?color=f0326e)](https://github.com/SkitchCraft/SkitchCraft/releases/latest)
+[![MIT license](https://img.shields.io/github/license/SkitchCraft/SkitchCraft?color=111)](../../LICENSE)
 ![macOS](https://img.shields.io/badge/macOS-supported-111?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
@@ -160,7 +160,7 @@ SkitchCraft는 베타 단계입니다. 테스터는 [skitchcraft.com](https://sk
 몇 분이면 소스에서 직접 빌드할 수도 있습니다([개발](#development) 참고).
 
 ```sh
-git clone https://github.com/ErwannRobin/SkitchCraft.git
+git clone https://github.com/SkitchCraft/SkitchCraft.git
 cd SkitchCraft
 make setup && make bundle   # installers for this system land in target/release/bundle/
 ```

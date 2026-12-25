@@ -152,7 +152,7 @@ address for this only. Ask us to remove it at any time.
 - [Privacy policy](https://skitchcraft.com/privacy)
 - SkitchCraft on X: [@skitchcraft](https://x.com/skitchcraft)
 - SkitchCraft on YouTube: [@SkitchCraft](https://www.youtube.com/@SkitchCraft)
-- Source code on GitHub: [ErwannRobin/SkitchCraft](https://github.com/ErwannRobin/SkitchCraft)
+- Source code on GitHub: [SkitchCraft/SkitchCraft](https://github.com/SkitchCraft/SkitchCraft)
 
 SkitchCraft is an independent project. It is not affiliated with Evernote, Skitch or any other product named on this
 page. Skitch is a trademark of its owner. © 2026 SkitchCraft.

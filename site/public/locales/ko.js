@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': '버그를 발견했습니다. 어디에 신고하나요?',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': '여기 또는 앱에 있는 <a href="/feedback">피드백 양식</a>을 이용하세요. 아이디어와 버그 신고는 GitHub의 공개 이슈가 되며, 이메일 주소는 그곳에 표시되지 않습니다.',
   'Can I help?': '도울 수 있나요?',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': '네. 코드, 번역, 버그 신고 모두 환영합니다. <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">기여 안내</a>부터 읽어 보세요.',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': '네. 코드, 번역, 버그 신고 모두 환영합니다. <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">기여 안내</a>부터 읽어 보세요.',
   'No question matches. <a href="/feedback">Ask us yours</a>.': '일치하는 질문이 없습니다. <a href="/feedback">직접 물어보세요</a>.',
   'Your question is not here?': '궁금한 질문이 여기 없나요?',
   'Write to us. Leave your e-mail address if you want an answer.': '저희에게 적어 보내 주세요. 답변을 원하시면 이메일 주소를 남겨 주세요.',
