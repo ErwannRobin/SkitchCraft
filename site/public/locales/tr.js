@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': 'Bir hata buldum. Nereye bildireyim?',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': 'Burada veya uygulamadaki <a href="/feedback">geri bildirim formuyla</a>. Fikirler ve hata bildirimleri GitHub’da herkese açık issue olur; e-posta adresiniz orada asla gösterilmez.',
   'Can I help?': 'Yardım edebilir miyim?',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Evet. Kod, çeviri ve hata bildirimlerinin hepsi makbuldür: <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">katkı rehberiyle</a> başlayın.',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Evet. Kod, çeviri ve hata bildirimlerinin hepsi makbuldür: <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">katkı rehberiyle</a> başlayın.',
   'No question matches. <a href="/feedback">Ask us yours</a>.': 'Eşleşen soru yok. <a href="/feedback">Kendi sorunuzu bize sorun</a>.',
   'Your question is not here?': 'Sorunuz burada yok mu?',
   'Write to us. Leave your e-mail address if you want an answer.': 'Bize yazın. Yanıt istiyorsanız e-posta adresinizi bırakın.',

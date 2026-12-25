@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': 'Ik heb een bug gevonden. Waar meld ik die?',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': 'Met het <a href="/feedback">feedbackformulier</a>, hier of in de app. Ideeën en bugmeldingen worden openbare issues op GitHub; je e-mailadres wordt daar nooit getoond.',
   'Can I help?': 'Kan ik helpen?',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Ja. Code, vertalingen en bugmeldingen zijn allemaal welkom: begin met de <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">bijdragersgids</a>.',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'Ja. Code, vertalingen en bugmeldingen zijn allemaal welkom: begin met de <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">bijdragersgids</a>.',
   'No question matches. <a href="/feedback">Ask us yours</a>.': 'Geen vraag komt overeen. <a href="/feedback">Stel ons de jouwe</a>.',
   'Your question is not here?': 'Staat je vraag er niet bij?',
   'Write to us. Leave your e-mail address if you want an answer.': 'Schrijf ons. Laat je e-mailadres achter als je antwoord wilt.',

@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': 'मुझे एक बग मिला। उसकी रिपोर्ट कहाँ करूँ?',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': '<a href="/feedback">फ़ीडबैक फ़ॉर्म</a> से, यहाँ या ऐप में। विचार और बग रिपोर्ट GitHub पर सार्वजनिक इश्यू बन जाते हैं; आपका ई-मेल पता वहाँ कभी नहीं दिखाया जाता।',
   'Can I help?': 'क्या मैं मदद कर सकता हूँ?',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'हाँ। कोड, अनुवाद और बग रिपोर्ट, सबका स्वागत है: <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">योगदान गाइड</a> से शुरू करें।',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': 'हाँ। कोड, अनुवाद और बग रिपोर्ट, सबका स्वागत है: <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">योगदान गाइड</a> से शुरू करें।',
   'No question matches. <a href="/feedback">Ask us yours</a>.': 'कोई सवाल मेल नहीं खाता। <a href="/feedback">अपना सवाल हमसे पूछें</a>।',
   'Your question is not here?': 'आपका सवाल यहाँ नहीं है?',
   'Write to us. Leave your e-mail address if you want an answer.': 'हमें लिखें। जवाब चाहिए तो अपना ई-मेल पता छोड़ें।',

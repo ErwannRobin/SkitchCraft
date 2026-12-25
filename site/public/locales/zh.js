@@ -1301,7 +1301,7 @@ export default {
   'I found a bug. Where do I report it?': '我发现了一个 bug，在哪里报告？',
   'With the <a href="/feedback">feedback form</a>, here or in the app. Ideas and bug reports become public issues on GitHub; your e-mail address is never shown there.': '使用<a href="/feedback">反馈表单</a>，在这里或在应用中都可以。想法和 bug 报告会成为 GitHub 上的公开议题；你的电子邮件地址绝不会在那里显示。',
   'Can I help?': '我可以帮忙吗？',
-  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': '当然可以。欢迎贡献代码、翻译和 bug 报告：从<a href="https://github.com/ErwannRobin/SkitchCraft/blob/main/CONTRIBUTING.md">贡献指南</a>开始。',
+  'Yes. Code, translations and bug reports are all welcome: start with the <a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">contributing guide</a>.': '当然可以。欢迎贡献代码、翻译和 bug 报告：从<a href="https://github.com/SkitchCraft/SkitchCraft/blob/main/CONTRIBUTING.md">贡献指南</a>开始。',
   'No question matches. <a href="/feedback">Ask us yours</a>.': '没有匹配的问题。<a href="/feedback">把你的问题发给我们</a>。',
   'Your question is not here?': '这里没有你的问题？',
   'Write to us. Leave your e-mail address if you want an answer.': '给我们写信。如需回复，请留下电子邮件地址。',
