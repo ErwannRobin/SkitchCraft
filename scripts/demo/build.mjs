@@ -149,7 +149,7 @@ The interface is in 20 languages; it follows the browser's language. Nothing the
 
 - [Open the browser version](${ORIGIN}/)
 - [SkitchCraft's site](https://skitchcraft.com/): what the app does, and the downloads ([Markdown](https://skitchcraft.com/index.md))
-- [Source code](https://github.com/ErwannRobin/SkitchCraft) (open source)
+- [Source code](https://github.com/SkitchCraft/SkitchCraft) (open source)
 - [Send feedback](https://skitchcraft.com/feedback)
 `);
 writeFileSync(join(out, 'llms.txt'), `# SkitchCraft in the browser
@@ -167,7 +167,7 @@ version instead.
 ## SkitchCraft
 
 - [SkitchCraft's guide for agents](https://skitchcraft.com/llms.txt): the desktop app, its downloads and its API
-- [Source code](https://github.com/ErwannRobin/SkitchCraft)
+- [Source code](https://github.com/SkitchCraft/SkitchCraft)
 `);
 // GitHub Pages runs Jekyll on the files unless told not to; nothing here needs it.
 writeFileSync(join(out, '.nojekyll'), '');

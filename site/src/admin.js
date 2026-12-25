@@ -457,7 +457,7 @@ async function asset(request, env) {
   return response;
 }
 
-const REPO = "https://github.com/ErwannRobin/SkitchCraft";
+const REPO = "https://github.com/SkitchCraft/SkitchCraft";
 /** A list of links that open in a new tab, so the admin page stays. */
 const links = (list) => `<ul>${list.map(([href, text]) => `<li><a href="${href}" target="_blank" rel="noopener">${text} <span aria-hidden="true">↗</span></a></li>`).join("")}</ul>`;
 

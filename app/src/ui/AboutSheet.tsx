@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import appIcon from '../assets/app-icon.png';
 import { buildParts } from '../lib/buildInfo';
 
-export const REPO_URL = 'https://github.com/ErwannRobin/SkitchCraft';
+export const REPO_URL = 'https://github.com/SkitchCraft/SkitchCraft';
 
 export function AboutSheet({ version, onOpenUrl, onFeedback, onReleaseNotes, onClose }: { version: string; onOpenUrl(url: string): void; onFeedback?(): void; onReleaseNotes?(): void; onClose(): void }) {
   const root = useRef<HTMLDivElement>(null);

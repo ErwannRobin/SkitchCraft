@@ -13,7 +13,7 @@ describe('wordUrl', () => {
     expect(wordUrl('https://example.com/a?b=1')).toBe('https://example.com/a?b=1');
     expect(wordUrl('(https://example.com).')).toBe('https://example.com/');
     expect(wordUrl('www.example.org')).toBe('https://www.example.org/');
-    expect(wordUrl('github.com/ErwannRobin/SkitchCraft')).toBe('https://github.com/ErwannRobin/SkitchCraft');
+    expect(wordUrl('github.com/SkitchCraft/SkitchCraft')).toBe('https://github.com/SkitchCraft/SkitchCraft');
     expect(wordUrl('example.fr,')).toBe('https://example.fr/');
     expect(wordUrl('localhost.dev:8080/x')).toBe('https://localhost.dev:8080/x');
     expect(wordUrl('me@example.com')).toBe('mailto:me@example.com');
