@@ -810,10 +810,11 @@ fn plan(
                 CaptureError::Unavailable("no microphone found".into())
             })?));
         }
+        let queue = !sounds.is_empty() && takes_input_queue(&exe);
         Ok(Some(Plan {
             exe,
             name: "ffmpeg".into(),
-            args: ffmpeg_args(&Grab::Gdi, r, enc, &sounds, pointer, out),
+            args: ffmpeg_args(&Grab::Gdi, r, enc, &sounds, queue, pointer, out),
             stop: Stop::Quit,
             native: None,
         }))
@@ -840,10 +841,11 @@ fn plan(
                 if audio.system {
                     sounds.push(Sound::Pulse(PULSE_SYSTEM.into()));
                 }
+                let queue = !sounds.is_empty() && takes_input_queue(&exe);
                 Ok(Some(Plan {
                     exe,
                     name: "ffmpeg".into(),
-                    args: ffmpeg_args(&Grab::X11(display), r, enc, &sounds, pointer, out),
+                    args: ffmpeg_args(&Grab::X11(display), r, enc, &sounds, queue, pointer, out),
                     stop: Stop::Quit,
                     native: None,
                 }))
@@ -968,12 +970,30 @@ fn h264_encoder(ffmpeg: &Path) -> Encoder {
     }
 }
 
+/// True when this ffmpeg takes `-thread_queue_size` on its inputs. ffmpeg 9.1 made it an output option and refuses to
+/// start when an input has it; older ones need it so that no sound is dropped.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn takes_input_queue(ffmpeg: &Path) -> bool {
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error"])
+        .args(["-thread_queue_size", "512"])
+        .args(["-f", "lavfi", "-i", "anullsrc", "-t", "0.01"])
+        .args(["-f", "null", "-"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    no_console(&mut cmd);
+    cmd.status().is_ok_and(|s| s.success())
+}
+
+/// `queue`: longer input queues, see [`takes_input_queue`].
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn ffmpeg_args(
     grab: &Grab,
     r: Rect,
     enc: Encoder,
     sounds: &[Sound],
+    queue: bool,
     pointer: bool,
     out: &Path,
 ) -> Vec<OsString> {
@@ -986,7 +1006,7 @@ fn ffmpeg_args(
         "error".into(),
         "-y".into(),
     ];
-    if !sounds.is_empty() {
+    if queue && !sounds.is_empty() {
         // the grabber and the audio devices fill their queues at their own pace
         a.extend(["-thread_queue_size", "512"].map(String::from));
     }
@@ -1021,7 +1041,9 @@ fn ffmpeg_args(
         ]),
     }
     for sound in sounds {
-        a.extend(["-thread_queue_size", "512"].map(String::from));
+        if queue {
+            a.extend(["-thread_queue_size", "512"].map(String::from));
+        }
         match sound {
             Sound::Pulse(source) => {
                 a.extend(["-f".into(), "pulse".into(), "-i".into(), source.clone()])
@@ -1788,6 +1810,7 @@ mod tests {
             Encoder::X264,
             &[],
             true,
+            true,
             Path::new("/t/r.mp4"),
         ));
         let i = x11.iter().position(|a| a == "-i").unwrap();
@@ -1800,6 +1823,7 @@ mod tests {
             R,
             Encoder::OpenH264,
             &[],
+            true,
             true,
             Path::new("r.mp4"),
         ));
@@ -1821,6 +1845,7 @@ mod tests {
                 Encoder::X264,
                 &[],
                 true,
+                true,
                 Path::new("r.mp4"),
             ));
             let without = s(ffmpeg_args(
@@ -1828,6 +1853,7 @@ mod tests {
                 R,
                 Encoder::X264,
                 &[],
+                true,
                 false,
                 Path::new("r.mp4"),
             ));
@@ -1853,6 +1879,7 @@ mod tests {
             Encoder::X264,
             &[Sound::Pulse(PULSE_MIC.into())],
             true,
+            true,
             Path::new("/t/r.mp4"),
         ));
         let (video, audio, map, codec, enc) = (
@@ -1870,11 +1897,30 @@ mod tests {
             Encoder::X264,
             &[Sound::Dshow("Microphone (USB)".into())],
             true,
+            true,
             Path::new("r.mp4"),
         ));
         pos(&gdi, &["-f", "dshow", "-i", "audio=Microphone (USB)"]);
         assert!(pos(&gdi, &["-i", "desktop"]) < pos(&gdi, &["-f", "dshow"]));
         assert_eq!(gdi.last().unwrap(), "r.mp4");
+    }
+
+    #[test]
+    fn input_queues_are_left_out_when_ffmpeg_refuses_them() {
+        let args = |queue| {
+            s(ffmpeg_args(
+                &Grab::Gdi,
+                R,
+                Encoder::X264,
+                &[Sound::Dshow("Microphone (USB)".into())],
+                queue,
+                true,
+                Path::new("r.mp4"),
+            ))
+        };
+        let count = |a: Vec<String>| a.iter().filter(|x| *x == "-thread_queue_size").count();
+        assert_eq!(count(args(true)), 2);
+        assert_eq!(count(args(false)), 0);
     }
 
     #[test]
@@ -1887,6 +1933,7 @@ mod tests {
                 Sound::Pulse(PULSE_MIC.into()),
                 Sound::Pulse(PULSE_SYSTEM.into()),
             ],
+            true,
             true,
             Path::new("/t/r.mp4"),
         ));
@@ -1907,6 +1954,7 @@ mod tests {
             R,
             Encoder::X264,
             &[Sound::Pulse(PULSE_SYSTEM.into())],
+            true,
             true,
             Path::new("/t/r.mp4"),
         ))
@@ -2226,6 +2274,7 @@ Source #2\n\tName: alsa_input.usb-mic\n\tMonitor of Sink: n/a\n";
             r,
             enc,
             &[],
+            true,
             true,
             &out,
         ))
