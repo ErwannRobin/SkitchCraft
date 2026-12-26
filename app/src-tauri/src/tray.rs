@@ -238,10 +238,9 @@ fn set_tray(app: &AppHandle, on: bool) {
             .show_menu_on_left_click(true)
             .on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
         if let Some(i) = icon(app) {
-            b = b.icon(i);
+            // a template on macOS only; the plain icon elsewhere
+            b = b.icon_templated(i);
         }
-        #[cfg(target_os = "macos")]
-        let b = b.icon_as_template(true);
         b.build(app)
     });
     if let Err(e) = result {
