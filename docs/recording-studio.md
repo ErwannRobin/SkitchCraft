@@ -75,6 +75,9 @@ macOS: `app/src-tauri/Info.plist` gets `NSCameraUsageDescription` and `NSMicroph
 it into the bundle and embeds it in dev builds). wry grants `getUserMedia` to the page by default once macOS allows
 the app.
 
+Windows: WebView2 would show its own prompt, on behalf of "tauri.localhost". `page_permission` (`record.rs`) answers it:
+the `rec-camera` window gets the camera without a prompt. The Windows camera privacy settings still apply.
+
 ## The mouse pointer (`RecordOptions.pointer`)
 
 At the end of the bar's second row, a segmented control **Pointer in the video: Normal | Big | Hidden** (where

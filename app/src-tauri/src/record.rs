@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 use sc_capture::CaptureMode;
 use sc_capture::record::{Area, Audio, Rect};
 use serde::{Deserialize, Serialize};
+use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
     WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -926,6 +927,17 @@ fn open_bar(app: &AppHandle, monitor: &PhysRect, area: Option<PhysRect>) -> Resu
     Ok(())
 }
 
+/// The answer to a permission the page of a studio window asks for. The camera bubble gets the camera at once: it only
+/// opens when the user turns the camera on, and WebView2 would otherwise ask on behalf of "tauri.localhost", a name the
+/// user does not know. The system's own camera privacy setting still applies.
+fn page_permission(label: &str, kind: PermissionKind) -> PermissionResponse {
+    if label == CAMERA_LABEL && kind == PermissionKind::Camera {
+        PermissionResponse::Allow
+    } else {
+        PermissionResponse::Default
+    }
+}
+
 /// A transparent, undecorated, always-on-top helper window of the studio over `rect`. Content-protected only when
 /// `hidden_from_video` (macOS and Windows then leave it out of the recording); otherwise the recording shows it. Not
 /// focused when it opens (`focusable` false: it can never become the key window, so it does not take the keyboard
@@ -955,6 +967,7 @@ fn studio_window(
         .accept_first_mouse(true)
         .content_protected(hidden_from_video)
         .initialization_script(format!("{}{HELPER_SCRIPT}", script.unwrap_or_default()))
+        .on_permission_request(|webview, kind| page_permission(webview.label(), kind))
         // GTK gives a window that is not resizable the size it was built with, whatever `place` asks for after
         .inner_size(size.w, size.h)
         .visible(false)
@@ -2653,6 +2666,17 @@ pub fn cancel_recording(state: tauri::State<'_, RecordState>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_camera_bubble_gets_the_camera() {
+        use super::{PermissionKind as K, PermissionResponse as R, page_permission};
+        assert_eq!(page_permission(super::CAMERA_LABEL, K::Camera), R::Allow);
+        assert_eq!(
+            page_permission(super::CAMERA_LABEL, K::Microphone),
+            R::Default
+        );
+        assert_eq!(page_permission(super::DRAW_LABEL, K::Camera), R::Default);
+    }
+
     #[test]
     fn countdown_is_centred_on_the_area_and_stays_on_screen() {
         let r = |x, y, w, h| super::Rect { x, y, w, h };
