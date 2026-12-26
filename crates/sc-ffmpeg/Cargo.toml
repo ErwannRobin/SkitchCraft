@@ -1,0 +1,12 @@
+[package]
+name = "sc-ffmpeg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Finds the ffmpeg program (installed, or shipped with the Windows app) and picks its H.264 encoder."
+
+[dev-dependencies]
+tempfile = "3"

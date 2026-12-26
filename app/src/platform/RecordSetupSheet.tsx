@@ -1,9 +1,10 @@
-// Help for installing the screen recording tools (ffmpeg on Windows and X11, wf-recorder + slurp on Wayland), shown
-// when a recording is asked for and the tools are missing; with `kind: 'capture'`, the same for the screenshot tool
-// Linux captures with (spectacle, gnome-screenshot, grim + slurp, maim…).
+// Help for installing the screen recording tools (ffmpeg on X11, and on Windows when the one shipped with the app is
+// gone; wf-recorder + slurp on Wayland), shown when a recording is asked for and the tools are missing; with
+// `kind: 'capture'`, the same for the screenshot tool Linux captures with (spectacle, gnome-screenshot, grim + slurp,
+// maim…).
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
-import { errorMessage, type Backend } from '../lib/backend';
+import type { Backend } from '../lib/backend';
 import type { RecordSetup } from '../lib/types';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
@@ -20,7 +21,7 @@ interface Props {
   onClose(): void;
 }
 
-type Phase = { kind: 'loading' } | { kind: 'help'; note?: 'still' | 'failed'; detail?: string } | { kind: 'installing' } | { kind: 'ready' };
+type Phase = { kind: 'loading' } | { kind: 'help'; note?: 'still' } | { kind: 'ready' };
 
 const TEXT = {
   record: {
@@ -47,7 +48,7 @@ export function RecordSetupSheet({ backend, kind = 'record', onCheckAgain, onSta
     let live = true;
     void (kind === 'capture' ? backend.captureSetup() : backend.recordSetup())
       .then((s) => { if (live) { setSetup(s); setPhase({ kind: 'help' }); } })
-      .catch(() => { if (live) { setSetup({ missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false }); setPhase({ kind: 'help' }); } });
+      .catch(() => { if (live) { setSetup({ missing: [], command: null, downloadUrl: null, blocked: false }); setPhase({ kind: 'help' }); } });
     return () => { live = false; };
   }, [backend, kind]);
 
@@ -55,23 +56,13 @@ export function RecordSetupSheet({ backend, kind = 'record', onCheckAgain, onSta
     setChecking(true);
     try { setPhase((await onCheckAgain()) ? { kind: 'ready' } : { kind: 'help', note: 'still' }); } finally { setChecking(false); }
   };
-  const install = async () => {
-    setPhase({ kind: 'installing' });
-    try {
-      await backend.installRecordTools();
-      setPhase((await onCheckAgain()) ? { kind: 'ready' } : { kind: 'help', note: 'still' });
-    } catch (e) {
-      setPhase({ kind: 'help', note: 'failed', detail: errorMessage(e).message });
-    }
-  };
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* the command stays selectable */ }
   };
 
   const tools = setup?.missing.join(' + ') ?? '';
-  const installing = phase.kind === 'installing';
   return (
-    <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget && !installing) onClose(); }}>
+    <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={root} className="sheet permission record-setup" role="dialog" aria-modal="true" aria-label={t(text.title)}>
         <header className="sheet-head">
           <h2>{t(text.title)}</h2>
@@ -87,7 +78,7 @@ export function RecordSetupSheet({ backend, kind = 'record', onCheckAgain, onSta
                 <button type="button" onClick={onClose}>{t('Close')}</button>
               </div>
             </>}
-            {setup && (phase.kind === 'help' || installing) && (setup.blocked ? <>
+            {setup && phase.kind === 'help' && (setup.blocked ? <>
               <p>{t('This desktop does not let apps capture the screen.')}</p>
               <p className="set-note">{t('SkitchCraft cannot take screenshots or record videos here. This depends on the desktop, not on SkitchCraft.')}</p>
               <div className="perm-actions"><button type="button" onClick={onClose} autoFocus>{t('Close')}</button></div>
@@ -96,14 +87,8 @@ export function RecordSetupSheet({ backend, kind = 'record', onCheckAgain, onSta
               <div className="perm-actions"><button type="button" onClick={onClose} autoFocus>{t('Close')}</button></div>
             </> : <>
               <p>{t(text.needs, { tools })}</p>
-              {setup.canInstall && (
-                <p className="setup-install">
-                  <button type="button" className="primary" disabled={installing} onClick={() => void install()} autoFocus>{t('Install for me')}</button>
-                  {installing && <span className="setup-progress"><span className="capture-spinner" aria-hidden="true" />{t('Installing… This can take a few minutes.')}</span>}
-                </p>
-              )}
               {setup.command ? <>
-                <p>{t(setup.canInstall ? 'Or run this command in a terminal:' : 'Run this command in a terminal:')}</p>
+                <p>{t('Run this command in a terminal:')}</p>
                 <div className="setup-command">
                   <code>{setup.command}</code>
                   <button type="button" onClick={() => void copy(setup.command!)}>{t(copied ? 'Copied' : 'Copy')}</button>
@@ -114,14 +99,11 @@ export function RecordSetupSheet({ backend, kind = 'record', onCheckAgain, onSta
                   <button type="button" className="link-btn" onClick={() => void backend.openUrl(setup.downloadUrl!)}>{t('Download page')}</button>
                 </p>
               )}
-              {phase.kind === 'help' && phase.note === 'still' && (
+              {phase.note === 'still' && (
                 <p className="set-error" role="alert">{t('Still not found. If you just installed it, wait a moment and try again, or restart SkitchCraft.')}</p>
               )}
-              {phase.kind === 'help' && phase.note === 'failed' && (
-                <p className="set-error" role="alert">{t('Installation failed')}{phase.detail ? `: ${phase.detail}` : ''}</p>
-              )}
               <div className="perm-actions">
-                <button type="button" className={setup.canInstall ? undefined : 'primary'} disabled={installing || checking} onClick={() => void check()} autoFocus={!setup.canInstall}>{t('Check again')}</button>
+                <button type="button" className="primary" disabled={checking} onClick={() => void check()} autoFocus>{t('Check again')}</button>
                 <button type="button" onClick={onClose}>{t('Cancel')}</button>
               </div>
             </>)}

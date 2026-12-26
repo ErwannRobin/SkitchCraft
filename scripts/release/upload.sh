@@ -25,7 +25,7 @@ if [ "$system" = linux ]; then
 fi
 case $system in
   mac) dir=macos; files=('*.dmg' '*.app.tar.gz' '*.app.tar.gz.sig') ;;
-  windows) dir=windows; files=('*-setup.exe' '*-setup.exe.sig') ;;
+  windows) dir=windows; files=('*-setup.exe' '*-setup.exe.sig' 'ffmpeg-*-source.tar') ;;
   # the Flatpak is optional (FLATPAK=0)
   linux|linux-arm64) dir=$system; files=('*.AppImage' '*.AppImage.sig' '*.deb' '*.rpm') ;;
   *) die "usage: $0 mac|windows|linux|linux-arm64" ;;

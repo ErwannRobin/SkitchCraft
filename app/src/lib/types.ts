@@ -199,7 +199,7 @@ export interface PickWindow { id: number; rect: { x: number; y: number; w: numbe
 export interface RegionOffer { capture: boolean; scroll: boolean; window: boolean; switch: boolean; sized: [number, number] | null; again: boolean; last: PickedRect | null }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
 export interface RecordSetup {
-  missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null;
+  missing: string[]; command: string | null; downloadUrl: string | null;
   /** The desktop does not let apps capture the screen (a Wayland compositor without a screen capture protocol). */
   blocked: boolean;
 }

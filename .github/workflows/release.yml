@@ -75,9 +75,35 @@ jobs:
           fi
           exit "$status"
 
+  # The small ffmpeg.exe that ships in the Windows installer, and its source code (decision D25)
+  ffmpeg:
+    name: ffmpeg for Windows
+    needs: check
+    if: needs.check.outputs.published != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v5
+        with:
+          path: target/ffmpeg-windows/dist
+          key: ffmpeg-windows-${{ hashFiles('scripts/release/ffmpeg-windows.sh') }}
+      - name: Install the compiler
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 nasm
+      - run: scripts/release/ffmpeg-windows.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-windows
+          path: target/ffmpeg-windows/dist
+          retention-days: 30
+
   build:
     name: Build (${{ matrix.name }})
-    needs: check
+    needs: [check, ffmpeg]
     if: needs.check.outputs.published != 'true'
     strategy:
       fail-fast: false
@@ -91,7 +117,7 @@ jobs:
           - name: windows
             os: windows-latest
             rust_targets: ""
-            args: --bundles nsis
+            args: --bundles nsis --config src-tauri/tauri.ffmpeg.conf.json
             bundle: target/release/bundle
           # the oldest supported Ubuntu: an AppImage runs on systems at least as new as the one it was built on
           - name: linux
@@ -132,6 +158,20 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.name }}
+      - uses: actions/download-artifact@v8
+        if: runner.os == 'Windows'
+        with:
+          name: ffmpeg-windows
+          path: target/ffmpeg-windows/dist
+      - name: The shipped ffmpeg runs and encodes
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          ff=target/ffmpeg-windows/dist/ffmpeg-x86_64-pc-windows-msvc.exe
+          clip() { "$ff" -nostdin -hide_banner -loglevel error -y -f lavfi -i testsrc=size=1280x720:rate=30 -t 2 -pix_fmt yuv420p "$@" "$RUNNER_TEMP/clip.mp4"; }
+          clip -c:v mpeg4 -q:v 3
+          # Windows Server may come without Media Foundation; the app then records MPEG-4
+          clip -c:v h264_mf -b:v 5M && echo "h264_mf works" || echo "::warning::h264_mf does not work on this runner"
       - name: Build and sign the installers
         shell: bash
         working-directory: app
@@ -190,6 +230,8 @@ jobs:
           for f in "$b"/dmg/*.dmg "$b"/macos/*.app.tar.gz* "$b"/nsis/*-setup.exe* "$b"/appimage/*.AppImage* "$b"/deb/*.deb* "$b"/rpm/*.rpm* "$b"/flatpak/*.flatpak; do
             cp "$f" "$out/"
           done
+          # the source code of the ffmpeg in the installer, offered next to it as its licence asks
+          if [ "$RUNNER_OS" = Windows ]; then cp target/ffmpeg-windows/dist/source/*-source.tar "$out/"; fi
           ls -la "$out"
           [ -n "$(ls -A "$out")" ] || { echo "::error::no installer was built"; exit 1; }
       - uses: actions/upload-artifact@v7

@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import appIcon from '../assets/app-icon.png';
 import { buildParts } from '../lib/buildInfo';
+import { isWindowsPlatform } from '../lib/shortcuts';
 
 export const REPO_URL = 'https://github.com/ErwannRobin/SkitchCraft';
+const FFMPEG_URL = 'https://ffmpeg.org/legal.html';
 
 export function AboutSheet({ version, onOpenUrl, onFeedback, onReleaseNotes, onClose }: { version: string; onOpenUrl(url: string): void; onFeedback?(): void; onReleaseNotes?(): void; onClose(): void }) {
   const root = useRef<HTMLDivElement>(null);
@@ -32,6 +34,8 @@ export function AboutSheet({ version, onOpenUrl, onFeedback, onReleaseNotes, onC
         <p>{t('SkitchCraft brings back the simplicity of Skitch with a fast, native and modern macOS experience.')}</p>
         <p>{t('Capture the screen, annotate pictures, animated GIFs and PDFs, then drag the result anywhere.')}</p>
         <p className="about-tech">{t('Crafted with Rust, Tauri and React.')}</p>
+        {/* the Windows app ships ffmpeg.exe, whose licence asks for this notice (decision D25) */}
+        {isWindowsPlatform() && <p className="about-tech">{t('Videos use FFmpeg, under the LGPL 2.1 license.')}{' '}<button type="button" className="about-link" title={FFMPEG_URL} onClick={() => onOpenUrl(FFMPEG_URL)}>ffmpeg.org</button></p>}
         <div className="about-actions">
           {onFeedback && <button type="button" className="ctx-btn" onClick={onFeedback}>{t('Send feedback')}</button>}
           <button type="button" className="ctx-btn primary" onClick={onClose}>{t('Close')}</button>

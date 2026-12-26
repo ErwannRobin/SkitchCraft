@@ -22,7 +22,7 @@ pub use formats::{HEIF_EXTENSIONS, RAW_EXTENSIONS};
 pub use image::RgbaImage;
 pub use media::{
     DecodedAnimation, FrameFn, MediaKind, MediaProbe, MediaTransform, decode_animation,
-    find_ffmpeg, probe_media, rewrite_animation, save_media_transformed,
+    probe_media, rewrite_animation, save_media_transformed,
 };
 pub use pyramid::{LevelInfo, Pyramid, TILE_SIZE, TileRect};
 pub use store::{

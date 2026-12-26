@@ -1530,7 +1530,7 @@ mod tests {
 
     #[test]
     fn annotates_every_frame_of_a_video_overlay_and_per_frame_paths_agree() {
-        let Some(ff) = sc_engine::find_ffmpeg() else {
+        let Some(ff) = sc_ffmpeg::find() else {
             eprintln!("skipped: no ffmpeg");
             return;
         };

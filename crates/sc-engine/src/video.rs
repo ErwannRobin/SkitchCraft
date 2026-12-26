@@ -12,7 +12,8 @@ use image::RgbaImage;
 use rayon::prelude::*;
 
 use crate::error::EngineError;
-use crate::media::{FrameFn, find_ffmpeg};
+use crate::media::FrameFn;
+use sc_ffmpeg::{Encoder, find as find_ffmpeg};
 
 /// mp4, m4v, mov (case-insensitive): the videos the annotation workspace opens.
 pub fn is_annotatable_video(path: &Path) -> bool {
@@ -266,11 +267,9 @@ fn trim_ffmpeg(
             .arg("-t")
             .arg(format!("{:.3}", (end - start) / speed));
     }
-    if has_encoder(&bin, "libx264") {
-        c.args(["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"]);
-    } else {
-        c.args(["-c:v", "h264_videotoolbox", "-b:v", "8M"]);
-    }
+    let size = poster_ffmpeg(src)?.dimensions();
+    let fps = probe_ffmpeg(&bin, src).fps;
+    c.args(Encoder::pick(&bin, size).args(size, fps, 18));
     let out = c
         .args([
             "-c:a",
@@ -357,7 +356,7 @@ fn concat_ffmpeg(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), Engine
 
 /// The sample rate and channel layout of a file's first audio stream (`None`: no sound).
 fn audio_of(bin: &Path, src: &Path) -> Option<(u32, String)> {
-    let out = Command::new(bin)
+    let out = sc_ffmpeg::command(bin)
         .args(["-nostdin", "-hide_banner", "-i"])
         .arg(src)
         .stdin(Stdio::null())
@@ -583,7 +582,7 @@ fn blend_px(d: &mut [u8], s: &[u8]) {
 // ---------------------------------------------------------------- ffmpeg backend
 
 fn ffmpeg_base(bin: &Path) -> Command {
-    let mut c = Command::new(bin);
+    let mut c = sc_ffmpeg::command(bin);
     c.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
     c
 }
@@ -611,7 +610,9 @@ pub(crate) fn poster_ffmpeg(path: &Path) -> Result<RgbaImage, EngineError> {
             "-f",
             "image2pipe",
             "-c:v",
-            "png",
+            "pam",
+            "-pix_fmt",
+            "rgba",
             "pipe:1",
         ])
         .stdin(Stdio::null())
@@ -622,7 +623,7 @@ pub(crate) fn poster_ffmpeg(path: &Path) -> Result<RgbaImage, EngineError> {
             last_line(&out.stderr)
         )));
     }
-    let img = image::load_from_memory_with_format(&out.stdout, image::ImageFormat::Png)?;
+    let img = image::load_from_memory_with_format(&out.stdout, image::ImageFormat::Pnm)?;
     Ok(img.to_rgba8())
 }
 
@@ -633,7 +634,7 @@ struct StreamInfo {
 
 /// Frame rate and duration, from what `ffmpeg -i` prints (works without ffprobe).
 fn probe_ffmpeg(bin: &Path, src: &Path) -> StreamInfo {
-    let out = Command::new(bin)
+    let out = sc_ffmpeg::command(bin)
         .args(["-nostdin", "-hide_banner", "-i"])
         .arg(src)
         .stdin(Stdio::null())
@@ -672,14 +673,6 @@ fn probe_ffmpeg(bin: &Path, src: &Path) -> StreamInfo {
     }
 }
 
-fn has_encoder(bin: &Path, name: &str) -> bool {
-    Command::new(bin)
-        .args(["-hide_banner", "-encoders"])
-        .stdin(Stdio::null())
-        .output()
-        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(name))
-}
-
 struct Writer {
     child: Child,
 }
@@ -701,13 +694,7 @@ fn spawn_writer(
         .args(["-i", "pipe:0", "-i"])
         .arg(src)
         .args(["-map", "0:v", "-map", "1:a?", "-c:a", "copy"]);
-    if has_encoder(bin, "libx264") {
-        c.args(["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"]);
-    } else {
-        let mbps = (f64::from(w) * f64::from(h) / (1920.0 * 1080.0) * 12.0).max(2.0);
-        c.args(["-c:v", "h264_videotoolbox", "-b:v"])
-            .arg(format!("{mbps:.1}M"));
-    }
+    c.args(Encoder::pick(bin, (w, h)).args((w, h), fps, 18));
     c.args([
         "-pix_fmt",
         "yuv420p",

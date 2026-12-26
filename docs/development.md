@@ -71,6 +71,7 @@ crates/sc-engine     decode, orientation, ICC→sRGB, tile pyramid, image store,
 crates/sc-annotate   annotation model + CPU rasterizer for flattened export
 crates/sc-edit       image edits (crop, rotate, resize, colour, on-device smart commands)
 crates/sc-capture    screen capture and global shortcuts
+crates/sc-ffmpeg     the ffmpeg program: finding it, its H.264 encoder
 crates/sc-folder     folder scanning, sorting, thumbnail disk cache
 crates/sc-pdf        PDF saving: annotations, edited text, flattened pages
 crates/sc-ora        OpenRaster and .skitchcraft documents

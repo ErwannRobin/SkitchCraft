@@ -9,6 +9,7 @@ publish.workspace = true
 description = "Screen capture and clipboard image input (contract: docs/p0-completion.md, section sc-capture)."
 
 [dependencies]
+sc-ffmpeg = { path = "../sc-ffmpeg" }
 arboard = "3"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png"] }

@@ -145,7 +145,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 ✅ yes · ◐ partly · — no
 
-¹ Skitch for Windows was discontinued. ² Free with an optional paid licence. ³ macOS only for now. ⁴ Windows and Linux need ffmpeg (Wayland: wf-recorder and slurp).
+¹ Skitch for Windows was discontinued. ² Free with an optional paid licence. ³ macOS only for now. ⁴ Linux needs ffmpeg (Wayland: wf-recorder and slurp).
 
 *Based on each product's public documentation as of November 2026. Spotted a mistake? Please open an issue.*
 
@@ -202,4 +202,4 @@ SkitchCraft stands on the shoulders of [Tauri](https://tauri.app/), [pdf.js](htt
 
 ## License
 
-SkitchCraft is released under the [MIT License](LICENSE). Bundled artwork keeps its own license: the [Fluent Emoji](assets/emoji/LICENSE) (MIT) and the website's [Gabarito font](site/public/fonts/OFL.txt) (SIL Open Font License 1.1).
+SkitchCraft is released under the [MIT License](LICENSE). Bundled artwork keeps its own license: the [Fluent Emoji](assets/emoji/LICENSE) (MIT) and the website's [Gabarito font](site/public/fonts/OFL.txt) (SIL Open Font License 1.1). The Windows installer ships [FFmpeg](https://ffmpeg.org) as a separate program, under the LGPL 2.1 or later.

@@ -147,7 +147,6 @@ pub fn capture_setup() -> record::Setup {
         record::Setup {
             missing: Vec::new(),
             command: None,
-            can_install: false,
             download_url: None,
             blocked: false,
         }

@@ -121,6 +121,14 @@ xcrun notarytool history --keychain-profile skitchcraft          # In Progress, 
 xcrun notarytool log <submission-id> --keychain-profile skitchcraft   # why it is Invalid
 ```
 
+### The ffmpeg in the Windows installer
+
+The Release workflow and `make release-windows` build `ffmpeg.exe` from source (`scripts/release/ffmpeg-windows.sh`,
+decision D25), a few minutes the first time. On a Mac, run `make release-windows-setup` again once: it installs the
+compiler (`mingw-w64`, `nasm`). On Windows, Git Bash has no compiler: see the top of the script. The release uploads
+ffmpeg's source code next to the installer, as its licence asks: do not delete it from the bucket while the installer is
+there.
+
 ### 5. Windows signing (recommended for the public beta)
 
 The workflow does not sign the Windows installer yet. Testers see "Windows protected your PC": they click **More
