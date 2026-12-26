@@ -565,7 +565,9 @@ fn save_document_impl(
 /// `.skitchcraft` file. Nothing hidden by a redaction may leave the computer: every annotation up to the last redaction
 /// (the redactions and whatever lies under them) is burned into the picture, and that picture is checked on the
 /// pixels of the file itself; the annotations above stay editable. The picture is stored as PNG (never the original
-/// file, which could carry metadata).
+/// file, which could carry metadata). The spotlights share one dim layer (`sc_annotate`): when the shape it is drawn at is
+/// among what is burned in, the layer is burned in with the hole of every spotlight, and the shapes above lose their
+/// spotlight (the copy would otherwise be darkened twice).
 pub(crate) fn cloud_document_bytes(
     state: &AppState,
     doc_id: u64,
@@ -584,13 +586,48 @@ pub(crate) fn cloud_document_bytes(
         .iter()
         .rposition(|a| matches!(a, Annotation::Redaction { .. }))
         .map_or(0, |i| i + 1);
+    let burn_dim = sc_annotate::dim_layer_at(&annotations).is_some_and(|at| at < cut);
+    let mut editable = annotations[cut..].to_vec();
+    let mut objects = list[cut..].to_vec();
+    let mut burned = annotations[..cut].to_vec();
+    if burn_dim {
+        // the shapes above only add their hole to the burned layer: they are drawn as objects
+        burned.extend(editable.iter().cloned().filter_map(|mut a| match &mut a {
+            Annotation::Rect {
+                stroke,
+                fill,
+                spotlight: Some(_),
+                ..
+            }
+            | Annotation::Ellipse {
+                stroke,
+                fill,
+                spotlight: Some(_),
+                ..
+            } => {
+                (*stroke, *fill) = (None, None);
+                Some(a)
+            }
+            _ => None,
+        }));
+        for a in &mut editable {
+            if let Annotation::Rect { spotlight, .. } | Annotation::Ellipse { spotlight, .. } = a {
+                *spotlight = None;
+            }
+        }
+        for o in &mut objects {
+            if let Some(o) = o.as_object_mut() {
+                o.remove("spotlight");
+            }
+        }
+    }
     let mut base = state.store.full_image(doc_id)?;
     if cut > 0 {
         let report = sc_annotate::render(
             base.width,
             base.height,
             &mut base.pixels,
-            &annotations[..cut],
+            &burned,
             state.fonts(),
         )
         .map_err(|e| CmdError::invalid(e.to_string()))?;
@@ -611,14 +648,14 @@ pub(crate) fn cloud_document_bytes(
         },
         &base,
     )?;
-    let (doc, _, _) = ora_layers(state, base, &annotations[cut..], crop)?;
+    let (doc, _, _) = ora_layers(state, base, &editable, crop)?;
     let entry = "skitchcraft/source.png".to_owned();
     let json = serde_json::json!({
         "format": "skitchcraft",
         "version": DOC_VERSION,
         "app": format!("SkitchCraft {}", env!("CARGO_PKG_VERSION")),
         "source": { "entry": entry, "name": "image.png" },
-        "annotations": serde_json::Value::Array(list[cut..].to_vec()),
+        "annotations": serde_json::Value::Array(objects),
         "crop": crop,
     });
     let json = serde_json::to_vec_pretty(&json).map_err(|e| CmdError::invalid(e.to_string()))?;
@@ -1413,6 +1450,73 @@ mod tests {
         assert!(open_document_impl(&plain).is_err());
     }
 
+    fn spotlight_json(id: &str, x: u32, y: u32) -> serde_json::Value {
+        serde_json::json!({"kind": "rect", "id": id, "bounds": {"x": x, "y": y, "width": 6, "height": 6},
+            "stroke": null, "fill": null, "spotlight": 0.5})
+    }
+
+    #[test]
+    fn cloud_documents_burn_in_the_dim_layer_with_every_spotlight() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        let grey = image::Rgba([200, 200, 200, 255]);
+        image::RgbaImage::from_pixel(40, 20, grey)
+            .save(&src)
+            .unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let redaction = serde_json::json!({"kind": "redaction", "id": "x",
+            "bounds": {"x": 30, "y": 12, "width": 6, "height": 4}, "method": "solid"});
+        let above = serde_json::json!({"kind": "rect", "id": "above", "bounds": {"x": 14, "y": 14, "width": 3, "height": 3},
+            "stroke": null, "fill": {"r": 0, "g": 0, "b": 255, "a": 255}, "cornerRadius": 0});
+        let out = dir.path().join("Cloud.skitchcraft");
+        let picture = |bytes: &[u8]| {
+            std::fs::write(&out, bytes).unwrap();
+            let back = open_document_impl(&out).unwrap();
+            let picture = image::open(&back.source_path).unwrap().to_rgba8();
+            (back.annotations, picture)
+        };
+        // a spotlight under the redaction is burned in: the layer goes with it, with the hole of the other spotlight
+        let objects = serde_json::json!([
+            spotlight_json("a", 2, 2),
+            redaction,
+            above,
+            spotlight_json("b", 20, 2)
+        ]);
+        let bytes = cloud_document_bytes(&state, opened.id, &objects, None).unwrap();
+        let (annotations, burned) = picture(&bytes);
+        let mut unlit = objects[3].clone();
+        unlit.as_object_mut().unwrap().remove("spotlight");
+        assert_eq!(
+            annotations,
+            serde_json::json!([above, unlit]),
+            "the shape above stays an object, without its spotlight"
+        );
+        assert_eq!(*burned.get_pixel(4, 4), grey, "the first spotlight's area");
+        assert_eq!(*burned.get_pixel(22, 4), grey, "the second one's area");
+        assert_eq!(
+            burned.get_pixel(12, 10).0,
+            [100, 100, 100, 255],
+            "darkened once"
+        );
+        // spotlights above the redaction stay objects: the picture is not darkened
+        let objects = serde_json::json!([redaction, spotlight_json("a", 2, 2), above]);
+        let bytes = cloud_document_bytes(&state, opened.id, &objects, None).unwrap();
+        let (annotations, plain) = picture(&bytes);
+        assert_eq!(annotations, serde_json::json!([objects[1].clone(), above]));
+        assert_eq!(*plain.get_pixel(12, 10), grey);
+        // a spotlight that cannot be drawn is not the layer: alone under the redaction it burns nothing in, and the
+        // layer stays an object where it is drawn (over `above`, which it darkens)
+        let bad = serde_json::json!({"kind": "rect", "id": "bad", "stroke": null, "fill": null,
+            "bounds": {"x": 0, "y": 0, "width": -5, "height": 5}, "spotlight": 0.2});
+        let objects = serde_json::json!([bad, redaction, above, spotlight_json("a", 2, 2)]);
+        let bytes = cloud_document_bytes(&state, opened.id, &objects, None).unwrap();
+        let (annotations, plain) = picture(&bytes);
+        assert_eq!(annotations, serde_json::json!([above, objects[3].clone()]));
+        assert_eq!(*plain.get_pixel(12, 10), grey);
+        assert_eq!(plain.get_pixel(32, 14).0, [0, 0, 0, 255], "the redaction");
+    }
+
     #[test]
     fn animations_rotate_by_any_angle_and_stay_animated() {
         use image::AnimationDecoder;
@@ -2194,6 +2298,67 @@ mod tests {
             lossless: None,
             compress: None,
         }
+    }
+
+    #[test]
+    fn ora_composite_matches_flat_export_with_a_spotlight() {
+        let (dir, state, id) = gradient_state();
+        // over the arrow (darkened with the picture), under the highlight (left bright)
+        let mut anns = mixed_annotations();
+        anns.insert(
+            1,
+            Annotation::Ellipse {
+                id: "s".into(),
+                bounds: rc(50.0, 40.0, 30.0, 24.0),
+                stroke: None,
+                fill: None,
+                rotation: 20.0,
+                outline: serde_json::from_value(serde_json::json!({"r":0,"g":0,"b":0,"a":0}))
+                    .unwrap(),
+                spotlight: Some(0.6),
+            },
+        );
+        let ora = dir.path().join("o.ora");
+        let flat = dir.path().join("f.png");
+        let rep = export_impl(
+            &state,
+            id,
+            &anns,
+            ora.to_str().unwrap(),
+            None,
+            Some(&ora_options()),
+            None,
+        )
+        .unwrap();
+        assert!(rep.redactions_verified);
+        export_impl(&state, id, &anns, flat.to_str().unwrap(), None, None, None).unwrap();
+        let (expected, _, _) = sc_engine::decode_file(&flat, &Default::default()).unwrap();
+        let at = |x: usize, y: usize| &expected.pixels[(y * 96 + x) * 4..][..4];
+        assert_eq!(at(65, 52), [130, 156, 90, 255], "inside the spotlight");
+        assert_eq!(at(90, 75), [72, 90, 36, 255], "outside: darkened");
+        assert_eq!(at(10, 10), [0, 0, 0, 255], "the redaction");
+
+        let read = sc_ora::read(&ora, &sc_ora::Limits::default()).unwrap();
+        // the dim layer is in the annotations layer, not burned into the picture
+        let bg = &read.document.layers[0].image;
+        assert_eq!(bg.get_pixel(90, 75).0, [180, 225, 90, 255]);
+        let ov = &read.document.layers[1].image;
+        assert_eq!(ov.get_pixel(90, 75).0, [0, 0, 0, 153]);
+        assert_eq!(ov.get_pixel(65, 52).0, [0, 0, 0, 0]);
+        let worst = |pixels: &[u8]| {
+            pixels
+                .iter()
+                .zip(&expected.pixels)
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap()
+        };
+        let merged = sc_ora::composite(&read.document);
+        let diff = worst(merged.as_raw());
+        assert!(diff <= 2, "composite differs from flat export by {diff}");
+        let (reopened, _, _) = sc_engine::decode_file(&ora, &Default::default()).unwrap();
+        let diff = worst(&reopened.pixels);
+        assert!(diff <= 2, "mergedimage differs from flat export by {diff}");
     }
 
     #[test]
@@ -3665,13 +3830,9 @@ fn export_pdf_impl(
                 .iter()
                 .any(|a| matches!(a, Annotation::Redaction { .. }));
         if flatten {
-            // edited text lines are drawn into the picture (the page's text is a picture from here on)
-            let annotations: Vec<Annotation> = p
-                .annotations
-                .iter()
-                .cloned()
-                .chain(p.edits.iter().enumerate().flat_map(|(n, e)| e.baked(n)))
-                .collect();
+            // edited text lines are drawn into the picture (the page's text is a picture from here on), under the
+            // spotlights' dim layer like the rest of the page
+            let annotations = crate::pdf_text::with_baked_edits(&p.annotations, &p.edits);
             flattened += usize::from(!p.edits.is_empty());
             let mut raster = match p.doc_id {
                 Some(id) => state.store.full_image(id)?,

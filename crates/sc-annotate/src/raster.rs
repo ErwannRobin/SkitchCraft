@@ -482,8 +482,9 @@ fn poly(points: &[(f32, f32)], close: bool) -> Option<sk::Path> {
 ///
 /// Pass 0 draws the image layers (array order), which are part of the picture; pass 1 applies every pixelate and then
 /// every solid redaction (array order each) and then verifies every solid one; pass 2 draws all other annotations in
-/// array order, so a redaction never alters an annotation. With an empty
-/// [`FontSet`], text and marker numbers are skipped with a warning. Invalid
+/// array order, so a redaction never alters an annotation. The spotlights share one dim layer, drawn in pass 2 just under
+/// the first of them ([`dim_layer_at`]): it darkens what was drawn before it, once, with a hole for every spotlight.
+/// With an empty [`FontSet`], text and marker numbers are skipped with a warning. Invalid
 /// geometry (NaN, negative sizes, ...) is skipped with a warning, never a panic.
 /// Note: converting through premultiplied alpha may change RGB of pixels whose
 /// alpha is below 255.
@@ -563,9 +564,19 @@ pub fn render(
         }
     }
     verify_solid(&cv, &solid, &mut report);
-    for a in annotations {
+    let dim_at = dim_layer_at(annotations);
+    for (i, a) in annotations.iter().enumerate() {
         if matches!(a, Annotation::Redaction { .. } | Annotation::Image { .. }) {
             continue;
+        }
+        if dim_at == Some(i)
+            && let Some(dim) = spotlight_of(a)
+            && !dim_layer(&mut cv, annotations, dim)
+        {
+            report.warnings.push(format!(
+                "{}: spotlight skipped (too large)",
+                annotation_id(a)
+            ));
         }
         draw_one(&mut cv, a, fonts, &mut report, &mut warned_font);
     }
@@ -574,6 +585,87 @@ pub fn render(
         dst.copy_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
     Ok(report)
+}
+
+/// The dim strength of a shape that is a spotlight.
+fn spotlight_of(a: &Annotation) -> Option<f64> {
+    match a {
+        Annotation::Rect { spotlight, .. } | Annotation::Ellipse { spotlight, .. } => *spotlight,
+        _ => None,
+    }
+}
+
+/// Index of the spotlight the dim layer of `annotations` is drawn at and takes its strength from: the first shape with
+/// a spotlight that can be drawn. One with bounds, a rotation or a strength that are not finite, or with a negative
+/// size, counts for nothing. `None`: the picture has no dim layer.
+///
+/// The app follows the same rule on screen (`app/src/annotate/spotlight.ts`, `dimLayer`).
+pub fn dim_layer_at(annotations: &[Annotation]) -> Option<usize> {
+    annotations.iter().position(|a| spotlight_hole(a).is_some())
+}
+
+/// The bright area of a spotlight: its outline (`None` when the area is empty: nothing stays bright) and its rotation.
+/// `None` when `a` is no spotlight, or one that cannot be drawn.
+fn spotlight_hole(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
+    spotlight_of(a).filter(|dim| dim.is_finite())?;
+    let (bounds, rotation, radius) = match a {
+        Annotation::Rect {
+            bounds,
+            rotation,
+            corner_radius,
+            ..
+        } => (bounds, rotation, Some(*corner_radius)),
+        Annotation::Ellipse {
+            bounds, rotation, ..
+        } => (bounds, rotation, None),
+        _ => return None,
+    };
+    let r = sk_rect(bounds)?;
+    let (cx, cy) = rect_centre(&r);
+    let tf = rotation_about(*rotation, cx, cy)?;
+    let path = if r.width() <= 0.0 || r.height() <= 0.0 {
+        None
+    } else if let Some(radius) = radius {
+        let radius = f(radius).unwrap_or(0.0).max(0.0);
+        rrect(r.x(), r.y(), r.width(), r.height(), radius)
+    } else {
+        sk::PathBuilder::from_oval(r)
+    };
+    Some((path, tf))
+}
+
+/// The dim layer of the spotlights: black at opacity `dim` (0..=1) over the whole canvas, except in the bright area
+/// of every spotlight of `annotations`. One layer whatever the number of spotlights: nothing is darkened twice.
+/// False when the canvas is too large for it.
+fn dim_layer(cv: &mut Canvas, annotations: &[Annotation], dim: f64) -> bool {
+    let Some(mut holes) = sk::Mask::new(cv.w, cv.h) else {
+        return false;
+    };
+    for a in annotations {
+        if let Some((Some(path), tf)) = spotlight_hole(a) {
+            holes.fill_path(&path, sk::FillRule::Winding, true, tf);
+        }
+    }
+    let dim = dim.clamp(0.0, 1.0) as f32;
+    for (px, hole) in cv.pm.pixels_mut().iter_mut().zip(holes.data()) {
+        // black over the pixel at opacity k, in premultiplied alpha
+        let k = dim * f32::from(255 - *hole) / 255.0;
+        if k <= 0.0 {
+            continue;
+        }
+        let keep = 1.0 - k;
+        let ch = |v: u8| (f32::from(v) * keep).round() as u8;
+        let alpha = (f32::from(px.alpha()) * keep + 255.0 * k)
+            .round()
+            .min(255.0) as u8;
+        let (r, g, b) = (ch(px.red()), ch(px.green()), ch(px.blue()));
+        if let Some(c) =
+            sk::PremultipliedColorU8::from_rgba(r.min(alpha), g.min(alpha), b.min(alpha), alpha)
+        {
+            *px = c;
+        }
+    }
+    true
 }
 
 fn draw_one(
