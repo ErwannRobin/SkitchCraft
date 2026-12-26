@@ -240,6 +240,8 @@ const strings: Record<string, string> = {
   "Picture scale": "Resim ölçeği",
   "Scale:": "Ölçek:",
   "Automatic ({scale}x)": "Otomatik ({scale}x)",
+  "Spotlight": "Spot ışığı",
+  "Dimming": "Karartma",
   "Select": "Seç",
   "Redact": "Gizle",
   "Step marker": "Adım numarası",

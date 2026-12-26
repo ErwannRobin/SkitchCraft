@@ -240,6 +240,8 @@ const strings: Record<string, string> = {
   "Picture scale": "Schaal van de afbeelding",
   "Scale:": "Schaal:",
   "Automatic ({scale}x)": "Automatisch ({scale}x)",
+  "Spotlight": "Spotlight",
+  "Dimming": "Dimmen",
   "Select": "Selecteer",
   "Redact": "Verbergen",
   "Step marker": "Stapnummer",

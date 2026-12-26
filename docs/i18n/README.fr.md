@@ -75,6 +75,7 @@ La plupart du temps, vous n'avez pas besoin d'un éditeur photo. Vous avez besoi
 - **Texte** avec un halo automatique, pour rester lisible sur les images chargées.
 - **Formes** : rectangles (arrondis ou non) et ellipses, en contour ou pleins.
 - **Stylo et surligneur**, **étapes numérotées** (1, 2, 3…) pour les tutoriels.
+- **Projecteur** : assombrit tout sauf une ou plusieurs zones (rectangle ou ellipse), avec une intensité réglable.
 - **Mesure** (mode avancé) : donne une distance en pixels en glissant, ou la largeur et la hauteur d'un élément en cliquant dessus (ses bords sont trouvés automatiquement) ; en pixels logiques aussi pour les captures Retina. Une mesure peut être tamponnée sur l'image sous forme de flèche de cote.
 - **Tampons** : Approuvé, Refusé, Attention, Info, Remarque, J'adore, Confidentiel, En attente, avec des libellés modifiables.
 - **Autocollants emoji** depuis un panneau avec recherche.

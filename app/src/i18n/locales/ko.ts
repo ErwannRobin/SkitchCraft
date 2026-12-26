@@ -240,6 +240,8 @@ const strings: Record<string, string> = {
   "Picture scale": "이미지 배율",
   "Scale:": "배율:",
   "Automatic ({scale}x)": "자동 ({scale}x)",
+  "Spotlight": "스포트라이트",
+  "Dimming": "어둡기",
   "Select": "선택",
   "Redact": "가리기",
   "Step marker": "단계 번호",

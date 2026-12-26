@@ -75,6 +75,7 @@ Meestal heb je geen fotobewerker nodig. Je moet iemand **iets laten zien**: een 
 - **Tekst** met automatische gloed, zodat hij leesbaar blijft op drukke afbeeldingen.
 - **Vormen**: rechthoeken (afgerond of niet) en ellipsen, met rand of gevuld.
 - **Pen en markeerstift**, **stapnummers** (1, 2, 3…) voor handleidingen.
+- **Spotlight**: dimt alles behalve een of meer gebieden (rechthoek of ellips), met instelbare sterkte.
 - **Meten** (geavanceerde modus): meet een afstand in pixels door te slepen, of de breedte en hoogte van een element met een klik (de randen worden automatisch gevonden); bij Retina-opnamen ook in logische pixels. Een meting kan als maatpijl op de afbeelding worden gestempeld.
 - **Stempels**: Goedgekeurd, Afgewezen, Waarschuwing, Info, Opmerking, Liefde, Vertrouwelijk, In de wacht, met aanpasbare labels.
 - **Emoji-stickers** uit een doorzoekbaar paneel.

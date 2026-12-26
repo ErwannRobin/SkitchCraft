@@ -240,6 +240,8 @@ const strings: Record<string, string> = {
   "Picture scale": "Масштаб зображення",
   "Scale:": "Масштаб:",
   "Automatic ({scale}x)": "Автоматично ({scale}x)",
+  "Spotlight": "Прожектор",
+  "Dimming": "Затемнення",
   "Select": "Вибір",
   "Redact": "Приховати",
   "Step marker": "Номер кроку",

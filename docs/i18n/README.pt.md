@@ -75,6 +75,7 @@ Na maioria das vezes você não precisa de um editor de fotos. Você precisa **m
 - **Texto** com um halo automático, para continuar legível em imagens carregadas.
 - **Formas**: retângulos (arredondados ou não) e elipses, com contorno ou preenchidos.
 - **Caneta e marca-texto**, **passos numerados** (1, 2, 3…) para tutoriais.
+- **Holofote**: escurece tudo, exceto uma ou mais áreas (retângulo ou elipse), com intensidade ajustável.
 - **Medir** (modo avançado): mede uma distância em píxeis ao arrastar, ou a largura e a altura de um elemento com um clique (as bordas são encontradas automaticamente); também em píxeis lógicos nas capturas Retina. Uma medida pode ser carimbada na imagem como seta de cota.
 - **Carimbos**: Aprovado, Rejeitado, Atenção, Info, Aviso, Amei, Confidencial, Em espera, com rótulos editáveis.
 - **Adesivos de emoji** a partir de um painel com busca.
