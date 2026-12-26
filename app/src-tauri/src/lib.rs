@@ -39,6 +39,7 @@ mod selftest;
 mod session;
 mod share;
 mod shortcuts;
+mod shutter;
 mod state;
 mod store_review;
 mod support;

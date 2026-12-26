@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "إخفاء هذه النافذة أثناء الالتقاط",
   "Choose what to capture with the system’s own tool": "اختيار ما سيتم التقاطه باستخدام أداة النظام",
   "Copy each screenshot to the clipboard": "انسخ كل لقطة شاشة إلى الحافظة",
+  "Play a sound when a screenshot is taken": "تشغيل صوت عند التقاط لقطة شاشة",
   "Copied to the clipboard": "نُسخت إلى الحافظة",
   "{w} × {h}, copied to the clipboard": "{w} × {h}، نُسخت إلى الحافظة",
   "Export defaults": "إعدادات التصدير الافتراضية",

@@ -24,6 +24,8 @@ import './platform.css';
 
 /** Pref: copy each new screenshot to the system clipboard (absent: on). */
 export const COPY_CAPTURE_PREF = 'capture.copyToClipboard';
+/** Play a shutter sound when a screenshot is taken (default on). Read by the desktop app (`shutter.rs`). */
+export const CAPTURE_SOUND_PREF = 'capture.sound';
 
 /** Pref: pick what to capture with the system's tool, not on the app's overlays (absent: off). */
 export const SYSTEM_PICKER_PREF = 'capture.systemPicker';
@@ -68,6 +70,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const [hide, setHide] = useState(true);
   const [systemPicker, setSystemPicker] = useState(false);
   const [copyCapture, setCopyCapture] = useState(true);
+  const [sound, setSound] = useState(true);
   const [format, setFormat] = useState<ExportFormatId>('png');
   const [quality, setQuality] = useState(90);
   const [lossless, setLossless] = useState(false);
@@ -102,6 +105,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
     void backend.prefGet<boolean>('capture.hideWindow').then((v) => { if (live && typeof v === 'boolean') setHide(v); }).catch(() => {});
     void backend.prefGet<boolean>(SYSTEM_PICKER_PREF).then((v) => { if (live && typeof v === 'boolean') setSystemPicker(v); }).catch(() => {});
     void backend.prefGet<boolean>(COPY_CAPTURE_PREF).then((v) => { if (live && typeof v === 'boolean') setCopyCapture(v); }).catch(() => {});
+    void backend.prefGet<boolean>(CAPTURE_SOUND_PREF).then((v) => { if (live && typeof v === 'boolean') setSound(v); }).catch(() => {});
     void backend.prefGet<ExportFormatId>('export.format').then((v) => { if (live && FORMATS.some((f) => f.id === v)) setFormat(v!); }).catch(() => {});
     void backend.prefGet<number>('export.quality').then((v) => { if (live && typeof v === 'number') setQuality(Math.min(100, Math.max(1, Math.round(v)))); }).catch(() => {});
     void backend.prefGet<boolean>('export.webpLossless').then((v) => { if (live && typeof v === 'boolean') setLossless(v); }).catch(() => {});
@@ -154,6 +158,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const setSystemPickerPref = (v: boolean) => { setSystemPicker(v); void backend.prefSet(SYSTEM_PICKER_PREF, v).catch(() => {}); };
   const setHidePref = (v: boolean) => { setHide(v); void backend.prefSet('capture.hideWindow', v).catch(() => {}); };
   const setCopyCapturePref = (v: boolean) => { setCopyCapture(v); void backend.prefSet(COPY_CAPTURE_PREF, v).catch(() => {}); };
+  const setSoundPref = (v: boolean) => { setSound(v); void backend.prefSet(CAPTURE_SOUND_PREF, v).catch(() => {}); };
   const setFormatPref = (f: ExportFormatId) => { setFormat(f); void backend.prefSet('export.format', f).catch(() => {}); };
   const setQualityPref = (q: number) => {
     setQuality(q);
@@ -353,6 +358,10 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             {modes.length > 0 && <p className="set-note">{t('Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.')}</p>}
             <label className="set-check"><input type="checkbox" checked={hide} onChange={(e) => setHidePref(e.target.checked)} />{t('Hide this window while capturing')}</label>
             <label className="set-check"><input type="checkbox" checked={copyCapture} onChange={(e) => setCopyCapturePref(e.target.checked)} />{t('Copy each screenshot to the clipboard')}</label>
+            {/* 'other': the browser, which plays none */}
+            {modes.length > 0 && capabilities?.platform !== 'other' && (
+              <label className="set-check"><input type="checkbox" checked={sound} onChange={(e) => setSoundPref(e.target.checked)} />{t('Play a sound when a screenshot is taken')}</label>
+            )}
             {capabilities?.appPicker && (
               <label className="set-check"><input type="checkbox" checked={systemPicker} onChange={(e) => setSystemPickerPref(e.target.checked)} />{t('Choose what to capture with the system’s own tool')}</label>
             )}

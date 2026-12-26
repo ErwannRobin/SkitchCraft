@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "캡처하는 동안 이 윈도우 가리기",
   "Choose what to capture with the system’s own tool": "시스템 자체 도구로 캡처할 대상 선택",
   "Copy each screenshot to the clipboard": "모든 스크린샷을 클립보드에 복사",
+  "Play a sound when a screenshot is taken": "스크린샷을 찍을 때 소리 재생",
   "Copied to the clipboard": "클립보드에 복사됨",
   "{w} × {h}, copied to the clipboard": "{w} × {h}, 클립보드에 복사됨",
   "Export defaults": "내보내기 기본값",

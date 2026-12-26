@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "Скрывать это окно во время снимка",
   "Choose what to capture with the system’s own tool": "Выбирать, что снимать, с помощью инструмента системы",
   "Copy each screenshot to the clipboard": "Копировать каждый снимок экрана в буфер обмена",
+  "Play a sound when a screenshot is taken": "Воспроизводить звук при создании снимка экрана",
   "Copied to the clipboard": "Скопировано в буфер обмена",
   "{w} × {h}, copied to the clipboard": "{w} × {h}, скопировано в буфер обмена",
   "Export defaults": "Экспорт по умолчанию",

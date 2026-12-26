@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "ซ่อนหน้าต่างนี้ขณะจับภาพ",
   "Choose what to capture with the system’s own tool": "เลือกสิ่งที่จะจับภาพด้วยเครื่องมือของระบบ",
   "Copy each screenshot to the clipboard": "คัดลอกภาพหน้าจอทุกภาพไปยังคลิปบอร์ด",
+  "Play a sound when a screenshot is taken": "เล่นเสียงเมื่อจับภาพหน้าจอ",
   "Copied to the clipboard": "คัดลอกไปยังคลิปบอร์ดแล้ว",
   "{w} × {h}, copied to the clipboard": "{w} × {h} คัดลอกไปยังคลิปบอร์ดแล้ว",
   "Export defaults": "ค่าเริ่มต้นการส่งออก",
