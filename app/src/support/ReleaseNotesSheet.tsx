@@ -135,6 +135,15 @@ export function ReleaseList({ releases, installed }: { releases: Release[]; inst
 /** Title of the failure, in the sheet and in its notification. */
 export const NOTES_FAILED = 'The release notes could not be loaded. Check your connection.';
 
+/** Shown in place of the general failure when the clock is the likely cause. */
+export const CLOCK_WRONG = 'The date of this computer looks wrong. Correct it, then try again.';
+
+/** The title of a failure. A certificate refused as expired or not valid yet nearly always means a wrong clock here: the
+ * site's certificate is renewed well before its end. The words are those of rustls (its `Error` and `CertificateError`). */
+export function failureTitle(title: string, reason: string | null): string {
+  return reason && /invalid peer certificate: (certificate )?(expired|not valid yet|NotValidYet)\b/i.test(reason) ? CLOCK_WRONG : title;
+}
+
 /** Why the notes could not be loaded: the webview's own words ("Failed to fetch", whatever the reason), then what the
  * app gets when it asks the site itself, which names the reason (DNS, certificate, refused connection…). */
 export async function failureReason(e: unknown, siteCheck?: () => Promise<string>): Promise<string> {
@@ -191,7 +200,7 @@ export function ReleaseNotesSheet({ version, onClose, load = fetchReleases, site
         <h2 id="notes-title">{t('Release notes')}</h2>
         {state.kind === 'loading' && <p role="status" className="set-note">{t('Loading release notes…')}</p>}
         {state.kind === 'failed' && (<>
-          <p role="alert">{t('The release notes could not be loaded. Check your connection.')}</p>
+          <p role="alert">{t(failureTitle(NOTES_FAILED, state.reason))}</p>
           {state.reason && <p className="set-note support-reason">{state.reason}</p>}
         </>)}
         {state.kind === 'ready' && (

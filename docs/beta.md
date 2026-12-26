@@ -348,7 +348,8 @@ All of it is in `app/src/support/` and `app/src-tauri/src/support.rs`.
   caught.
 - **Failed update check or release notes**: the window shows the network error with its causes (DNS, certificate, refused
   connection, timeout), and the failure is kept in the log and as an error notification. **Report this error** (in the
-  window, the popup and the notification centre) opens a bug report that quotes it.
+  window, the popup and the notification centre) opens a bug report that quotes it. A certificate refused
+  as expired or not valid yet is shown as a wrong date on the computer, its usual cause.
 - **Log file**: `skitchcraft.log` in the app's log folder (2 MB, one old file kept). **Show log file** and
   **Copy diagnostics** in the command palette. Interface errors are logged too. Diagnostics replace the home folder
   with `~`.

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { failureReason, localNotes, ReleaseList, noteBlocks, noteItem, parseReleases, publishedNotes, type Release } from './ReleaseNotesSheet';
+import { CLOCK_WRONG, failureReason, failureTitle, localNotes, ReleaseList, noteBlocks, noteItem, parseReleases, publishedNotes, type Release } from './ReleaseNotesSheet';
 
 const plain = (title: string) => ({ emoji: null, title, details: [] });
 
@@ -24,6 +24,19 @@ describe('release notes', () => {
       { version: '0.1.3', date: null, notes: '', notesI18n: {} },
     ]);
     expect(() => parseReleases({ error: 'not_found' })).toThrow();
+  });
+
+  it('names a wrong clock when the certificate is refused for its dates', () => {
+    const title = (reason: string | null) => failureTitle('It failed.', reason);
+    const tls = 'client error (Connect): invalid peer certificate: ';
+    expect(title(`${tls}Expired`)).toBe(CLOCK_WRONG); // Windows
+    expect(title(`${tls}NotValidYet`)).toBe(CLOCK_WRONG);
+    expect(title(`Failed to fetch (${tls}certificate expired: verification time 5 (UNIX), but certificate is not valid after 4)`)).toBe(CLOCK_WRONG);
+    expect(title(`${tls}certificate not valid yet: verification time 3 (UNIX), but certificate is not valid before 4`)).toBe(CLOCK_WRONG);
+    expect(title(`${tls}UnknownIssuer`)).toBe('It failed.');
+    expect(title(`${tls}ExpiredRevocationList`)).toBe('It failed.');
+    expect(title('dns error: No such host is known')).toBe('It failed.');
+    expect(title(null)).toBe('It failed.');
   });
 
   it('shows the notes in the interface language, or in English without a translation', () => {
