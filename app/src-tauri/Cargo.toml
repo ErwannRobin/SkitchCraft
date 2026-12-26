@@ -46,14 +46,18 @@ base64 = "0.23"
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 # SkitchCraft Cloud (publish.rs): HTTPS to skitchcraft.com, the device key, lossless WebP. All already in the build
 # (reqwest through the updater, getrandom and webp through other crates): no new crate.
-# Same TLS setup as the updater: rustls with the ring provider (installed before the first request).
+# TLS: rustls without a provider of reqwest's own; ours is installed once, at the start of `run()` (tls.rs). The
+# updater's reqwest is the same crate: it gets its TLS from this `rustls-no-provider` feature (see the updater below).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 # Uploads with progress, cancel and a time limit that follows the progress (cloud_upload.rs): a body of our own and a
 # timer. All three are already in the build through reqwest: no new crate.
 http-body = "1"
 bytes = "1"
 tokio = { version = "1", default-features = false, features = ["time"] }
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# The one crypto provider of the app (tls.rs): aws-lc-rs, with the post-quantum key exchange X25519MLKEM768 offered
+# first (issue #266). Not `ring`, which rustls deprecates for having no post-quantum algorithm: no crate may bring it
+# back (`cargo tree --target all -i ring` must find nothing).
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12"] }
 getrandom = "0.4"
 webp = { version = "0.3.1", default-features = false }
 sc-engine = { path = "../../crates/sc-engine" }
@@ -74,7 +78,12 @@ tauri-plugin-single-instance = "2.5.5"
 # skitchcraft:// links (deep_link.rs, issue #287 5.3 P): the scheme in each bundle, registered again by an AppImage
 tauri-plugin-deep-link = "2.6.3"
 # in-app updates; left out of the Mac App Store build (`--no-default-features`, docs/app-store.md)
-tauri-plugin-updater = { version = "2", optional = true }
+# Default features off, to leave out `rustls-tls`: it pulls the deprecated `ring` provider of rustls into the build and
+# installs it at the first update check. Without it the updater installs no provider and has no TLS feature of its own:
+# its reqwest gets TLS from the `rustls-no-provider` feature of our own reqwest dependency above (Cargo unifies the
+# features of a crate), and the provider is the one `run()` installs before any update check (tls.rs). Building a
+# client with no provider installed panics, so both must stay. `system-proxy` and `zip` are its other default features.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["system-proxy", "zip"], optional = true }
 tauri-plugin-log = "2"
 log = "0.4"
 os_info = "3"

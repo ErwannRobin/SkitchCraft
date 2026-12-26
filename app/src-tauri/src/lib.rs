@@ -41,6 +41,7 @@ mod share;
 mod shortcuts;
 mod state;
 mod support;
+mod tls;
 mod tray;
 mod window_size;
 mod windows;
@@ -99,6 +100,8 @@ pub fn initial_paths_from_args(args: impl IntoIterator<Item = OsString>) -> Vec<
 /// Builds and runs the application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First: the updater and SkitchCraft Cloud build TLS clients with this provider, and panic without one (tls.rs).
+    tls::install_provider();
     sc_engine::ImageStore::purge_stale_temp_dirs();
     let state = Arc::new(AppState::new(state::budget_bytes_from_env()));
     let exit_state = state.clone();
