@@ -23,7 +23,8 @@ const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'erro
 /** Known problems: an axe rule and a pattern of the failing element's selector. Fix them, then delete the entry. */
 const KNOWN = [];
 
-/** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it. */
+/** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it; `scope` limits the check to
+ * a part of the screen (a selector), for a control shown inside a bar that has no scene of its own yet. */
 const SCENES = [
   { name: 'empty window, light', url: '', ready: '.empty-brand' },
   { name: 'empty window, dark', url: '', ready: '.empty-brand', context: { colorScheme: 'dark' } },
@@ -131,6 +132,28 @@ const SCENES = [
   }))),
 ];
 
+/** The Icon section of a stamp's options, with its picker when open. The rest of the advanced options bar is not
+ * checked by these scenes: it has problems of its own that no scene covered before (see the pull request of #282). */
+const ICON_SECTION = '.ctx-pop[role="group"]';
+/** Advanced mode, the demo annotations selected (a stamp among them), the stamp's icon picker open (issue #282). */
+async function openIconPicker(p) {
+  await p.evaluate(() => localStorage.setItem('sc.advancedBar', '1'));
+  await p.reload();
+  await p.waitForSelector('svg.annot-layer circle', { timeout: 30_000 });
+  await p.keyboard.press('Control+a');
+  await p.click('.ctx-pop > [data-trigger]');
+  await p.waitForSelector('.icon-cell', { timeout: 30_000 });
+}
+SCENES.push(
+  ...[['light', {}], ['dark', { colorScheme: 'dark' }], ['Arabic', { locale: 'ar' }]].map(([how, context]) => ({
+    name: `stamp icon picker, ${how}`, url: '?demo=1', ready: '.gl-canvas', context, act: openIconPicker, scope: ICON_SECTION,
+  })),
+  { name: 'stamp icon picker, an icon picked', url: '?demo=1', ready: '.gl-canvas', scope: ICON_SECTION,
+    act: async (p) => { await openIconPicker(p); await p.keyboard.type('rocket'); await p.keyboard.press('Enter'); await p.waitForSelector('.icon-pop', { state: 'detached' }); } },
+  { name: 'stamp icon picker, no result', url: '?demo=1', ready: '.gl-canvas', scope: ICON_SECTION,
+    act: async (p) => { await openIconPicker(p); await p.keyboard.type('zzzzqqq'); await p.waitForSelector('.icon-note'); } },
+);
+
 /** The KNOWN entry that covers this failing element, if any. */
 const known = (rule, selector) => KNOWN.find((k) => k.rule === rule && k.match.test(selector));
 
@@ -158,7 +181,8 @@ try {
     await page.waitForSelector(scene.ready, { timeout: 30_000 });
     if (scene.act) await scene.act(page);
     await page.waitForTimeout(300);
-    const { violations } = await new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: TAGS }, rules: { 'target-size': { enabled: true } } }).analyze();
+    const axe = new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: TAGS }, rules: { 'target-size': { enabled: true } } });
+    const { violations } = await (scene.scope ? axe.include(scene.scope) : axe).analyze();
     const fresh = [];
     for (const v of violations) {
       for (const n of v.nodes) {
@@ -189,6 +213,40 @@ try {
     const back = await page.evaluate(() => document.activeElement?.classList.contains('sb-btn') ?? false);
     console.log(`${back ? '✓' : '✗'} focus returns after closing the ${d.name}`);
     if (!back) failures++;
+  }
+  // The stamp icon picker: the arrow keys move in the grid, only the rows in view are in the page, Enter picks, and Esc
+  // closes it with the focus back on "More icons…".
+  {
+    const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} icon picker: ${what}`); if (!ok) failures++; };
+    await page.goto(`${base}?demo=1`);
+    await page.waitForSelector('.gl-canvas', { timeout: 30_000 });
+    await openIconPicker(page);
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-cell') ?? document.activeElement?.className ?? '');
+    check(await focused() === 'icon-search', 'opens with the focus in the search field');
+    const cells = await page.evaluate(() => document.querySelectorAll('.icon-cell').length);
+    check(cells > 0 && cells < 150, `draws only the rows in view (${cells} buttons for the whole set)`);
+    check(await page.evaluate(() => [...document.querySelectorAll('.icon-cell')].every((b) => (b.getAttribute('aria-label') ?? '').trim() !== '')), 'every icon button has a name');
+    await page.keyboard.press('ArrowDown');
+    check(await focused() === '1-0', 'Arrow Down moves from the search field to the first icon');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    check(await focused() === '1-9', 'the arrow keys move in the grid');
+    await page.keyboard.press('End');
+    await page.waitForTimeout(100);
+    const last = await focused();
+    check(/^1-\d{4}$/.test(last) && await page.evaluate(() => document.querySelectorAll('.icon-cell').length) < 150, `End goes to the last icon (${last}), still without drawing them all`);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.icon-pop', { state: 'detached' });
+    await page.waitForTimeout(100);
+    check(await page.evaluate(() => document.activeElement?.matches('.ctx-pop > [data-trigger]') ?? false), 'Esc closes it and the focus returns to "More icons…"');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.icon-cell');
+    await page.keyboard.type('rocket');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.icon-pop', { state: 'detached' });
+    check(await page.evaluate(() => document.querySelectorAll('svg.annot-layer g[fill="#fff"] > path').length > 0), 'Enter on an icon puts it in the stamp');
+    check(await page.evaluate(() => document.querySelector('.ctx-sign[aria-checked="true"]')?.getAttribute('aria-label')) === 'Rocket', 'the options show the picked icon, with its name');
   }
   // The first-share sheet: Tab stays inside it, Esc closes it and the focus goes back to the Share link button.
   await page.goto(`${base}${FIRST_SHARE}?closed`);

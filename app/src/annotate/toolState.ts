@@ -90,7 +90,11 @@ export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'crop'];
 /** Something the right panel places on the canvas. */
 export type PlaceItem =
   | { type: 'emoji'; glyph: string }
-  | { type: 'stamp'; stamp: StampId };
+  | { type: 'stamp'; stamp: StampId;
+      /** Advanced mode: another built-in symbol than the stamp's own. */
+      symbol?: StampSymbol;
+      /** Advanced mode: a bundled icon (lib/stampIcons.ts) instead of the symbol. */
+      icon?: string };
 
 /** Ready-made stamps (the right panel): symbol, colour and starting text; the text can be edited once placed. */
 export type StampId = 'approved' | 'rejected' | 'warning' | 'info' | 'notice' | 'love' | 'confidential' | 'onhold';

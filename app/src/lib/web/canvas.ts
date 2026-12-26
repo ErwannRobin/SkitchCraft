@@ -1,6 +1,8 @@
 // The picture work of the online demo, done in the page with a canvas: image edits, crop to content, export to every
 // format, OpenRaster and `.skitchcraft` files. Nothing leaves the browser.
 import type { Annotation, EditOp, ExportOptions, Padding, Rect, RegionShape } from '../types';
+import { loadStampIcons } from '../stampIcons';
+import { t } from '../../i18n';
 import { adjustPixels } from '../../edit/layerEdits';
 import { mockEditDims, type EditFailure } from '../../edit/editDims';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, removeFlatBackground, warpPerspective, type Raster } from './pixels';
@@ -157,7 +159,7 @@ export const findContent = (p: Picture): Rect | null => contentBounds(rasterOf(p
  * page shows them (its annotation layer, without the selection and other overlays). The page only draws the picture on
  * screen, so this is the one the annotations belong to.
  */
-export async function flatten(p: Picture, crop: Rect | null, pad: Padding | null, annotations: boolean): Promise<HTMLCanvasElement> {
+export async function flatten(p: Picture, crop: Rect | null, pad: Padding | null, annotations: boolean, warnings?: string[]): Promise<HTMLCanvasElement> {
   const { width: pw, height: ph } = sizeOf(p);
   const m = pad ?? { left: 0, top: 0, right: 0, bottom: 0 };
   const width = Math.max(1, Math.round(crop ? crop.width : pw + m.left + m.right));
@@ -166,16 +168,41 @@ export async function flatten(p: Picture, crop: Rect | null, pad: Padding | null
   const { c, g } = canvas(width, height);
   g.drawImage(p, ox, oy);
   if (annotations) {
-    const layer = await annotationLayer(width, height, ox, oy);
+    const layer = await annotationLayer(width, height, ox, oy, warnings);
     if (layer) g.drawImage(layer, 0, 0);
   }
   return c;
 }
 
-/** The page's annotation layer drawn in picture pixels (offset by `ox`, `oy`), as a picture; null when there is none. */
-export async function annotationLayer(width: number, height: number, ox: number, oy: number): Promise<HTMLImageElement | null> {
+/** How long the page is given to draw its stamps again once the icons are there (or are known to be missing). */
+const REDRAW_TRIES = 40, REDRAW_MS = 25;
+
+/**
+ * Makes the page's stamps show their icons before `layer` (the annotation layer) is copied. A stamp with an icon marks
+ * its disc with `data-stamp-icon` (annotate/AnnotationItem.tsx): `loaded` once the icons are there, `wait` while it
+ * shows an empty disc, `failed` when it shows its built-in symbol because the icons could not be loaded. The icons are
+ * loaded here whatever the state: not asked for yet (a stamp just added), loading, or failed earlier (tried again).
+ * Then the page is given a moment to draw the stamps again; timers, not animation frames, which a hidden tab never
+ * gets. When the icons cannot be loaded, or the page does not follow, a warning is added to `warnings`: the picture is
+ * then exported with the built-in symbols (or bare discs), and says so.
+ */
+export async function stampIconsDrawn(layer: Pick<ParentNode, 'querySelectorAll'>, warnings: string[] = [],
+  load: () => Promise<unknown> = loadStampIcons, pause: () => Promise<void> = () => new Promise((done) => setTimeout(done, REDRAW_MS))): Promise<void> {
+  const marks = () => [...layer.querySelectorAll('[data-stamp-icon]')].map((e) => e.getAttribute('data-stamp-icon'));
+  if (marks().every((m) => m === 'loaded')) return; // no stamp with an icon, or all drawn already
+  const loaded = !!(await load());
+  // loaded: every stamp shows its icon (or its symbol, for a name the set does not have); not loaded: no empty disc is left
+  const drawn = () => marks().every((m) => (loaded ? m === 'loaded' : m !== 'wait'));
+  for (let i = 0; i < REDRAW_TRIES && !drawn(); i++) await pause();
+  if (!loaded || !drawn()) warnings.push(t('The stamp icons could not be loaded: stamps are drawn without their icon.'));
+}
+
+/** The page's annotation layer drawn in picture pixels (offset by `ox`, `oy`), as a picture; null when there is none.
+ * What could not be drawn as on a complete page (stamp icons that do not load) is added to `warnings`. */
+export async function annotationLayer(width: number, height: number, ox: number, oy: number, warnings?: string[]): Promise<HTMLImageElement | null> {
   const layer = document.querySelector<SVGSVGElement>('svg.annot-layer');
   if (!layer) return null;
+  await stampIconsDrawn(layer, warnings);
   const svg = layer.cloneNode(true) as SVGSVGElement;
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height));

@@ -68,6 +68,21 @@ fn white() -> Color {
     Color::WHITE
 }
 
+/// A stamp's `icon` as the interface reads it: a string is a name, anything else (a number, `null`, an object in
+/// a file edited by hand) is no icon, rather than an error that would refuse the whole annotation list.
+fn icon_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Icon {
+        Name(String),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Icon::deserialize(d)? {
+        Icon::Name(name) => Some(name),
+        Icon::Other(_) => None,
+    })
+}
+
 /// How a redaction hides pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -227,8 +242,16 @@ pub enum Annotation {
         id: String,
         /// Disc centre.
         position: Point,
-        /// Symbol.
+        /// Built-in symbol; drawn when `icon` is absent or not a bundled icon.
         symbol: StampSymbol,
+        /// Name of a bundled icon (Fluent UI System Icons, Filled, 24 px: [`crate::icon_ids`]) drawn instead
+        /// of `symbol`. Readers that do not know the field or the name draw `symbol`.
+        #[serde(
+            default,
+            deserialize_with = "icon_name",
+            skip_serializing_if = "Option::is_none"
+        )]
+        icon: Option<String>,
         /// Disc color.
         color: Color,
         /// Disc radius.

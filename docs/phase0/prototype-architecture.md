@@ -111,7 +111,7 @@ type Annotation =
   | { kind: 'ellipse';   id; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color }
   | { kind: 'text';      id; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color }
   | { kind: 'marker';    id; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color }
-  | { kind: 'stamp';     id; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
+  | { kind: 'stamp';     id; position: Point; symbol: StampSymbol; icon?: string; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
   | { kind: 'emoji';     id; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
   | { kind: 'highlight'; id; bounds: Rect; color: Color; rotation?: number }       // color.a = opacity
   | { kind: 'redaction'; id; bounds: Rect; method: 'solid' | 'pixelate' }
@@ -195,6 +195,14 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
 - `heart`: filled path `M 0 0.42 C -0.1 0.34 -0.52 0.08 -0.52 -0.14 C -0.52 -0.38 -0.22 -0.48 0 -0.24 C 0.22 -0.48 0.52 -0.38 0.52 -0.14 C 0.52 0.08 0.1 0.34 0 0.42 Z`.
 - `star`: filled 5-point star, outer radius 0.5, inner radius 0.21, first point straight up.
 - `question` and `exclamation`: glyph `?` or `!`, white bold, font size 1.25·r, centred horizontally, baseline at position.y + 0.43·(1.25·r).
+
+**Stamp icon** (optional `icon`, issue #282). The name of a bundled icon, drawn instead of `symbol`: one of the Fluent UI System Icons, Filled, 24 px, in `assets/icons/fluent-filled-24.json` (see `assets/icons/README.md` for the format, the upstream commit and what is left out). No version bump: a reader that does not know the field, or the name, draws `symbol`, which every stamp keeps.
+
+- The icon's 24 × 24 grid is mapped to the square of side 1.2·r centred on position (`STAMP_ICON_BOX` in `app/src/annotate/geometry.ts`, `BOX` in `crates/sc-annotate/src/icons.rs`), and rotates with the stamp.
+- Each part of the icon's path data (parts are separated by `|`) is filled on its own in white with the non-zero rule. The path data only uses absolute `M L H V C Z`.
+- The interface loads the file on demand and draws nothing in the disc while it loads; the Rust renderer embeds the paths and reports `<id>: unknown icon <name>, built-in symbol drawn` when it falls back.
+- An `icon` that is not a string (a file edited by hand) is no icon on both sides: the interface ignores it (`iconOf`), and the Rust model reads it as absent instead of refusing the annotation list.
+- The web build exports by copying the page's annotation layer, so it first loads the icons and waits for the page to draw them (`stampIconsDrawn` in `app/src/lib/web/canvas.ts`); when they cannot be loaded, the export report carries a warning.
 
 **Stamp label.** When `label` is non-null, it is drawn before the circle.
 

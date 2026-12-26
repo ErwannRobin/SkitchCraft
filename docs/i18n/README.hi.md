@@ -281,4 +281,4 @@ SkitchCraft [Tauri](https://tauri.app/), [pdf.js](https://mozilla.github.io/pdf.
 
 ## लाइसेंस
 
-SkitchCraft [MIT लाइसेंस](../../LICENSE) के तहत जारी किया गया है। साथ आने वाली कलाकृति का अपना लाइसेंस है: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT) और वेबसाइट का [Gabarito फ़ॉन्ट](../../site/public/fonts/OFL.txt) (SIL Open Font License 1.1)।
+SkitchCraft [MIT लाइसेंस](../../LICENSE) के तहत जारी किया गया है। साथ आने वाली कलाकृति का अपना लाइसेंस है: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT), [Fluent UI System Icons](../../assets/icons/LICENSE) (MIT) और वेबसाइट का [Gabarito फ़ॉन्ट](../../site/public/fonts/OFL.txt) (SIL Open Font License 1.1)।

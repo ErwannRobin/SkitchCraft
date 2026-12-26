@@ -49,6 +49,18 @@ describe('recolourAnnotation via restyleAnnotation', () => {
     // a colour without a stamp meaning keeps the symbol
     expect(restyleAnnotation(approved, { r: 255, g: 204, b: 0, a: 255 }, undefined)).toMatchObject({ symbol: 'check' });
   });
+  it('keeps a symbol picked by hand when a stamp is recoloured', () => {
+    // a star picked on a green stamp is not the sign of "green": red does not turn it into a cross
+    const star: Annotation = { ...approved, symbol: 'star' };
+    expect(restyleAnnotation(star, RED, undefined)).toMatchObject({ color: RED, symbol: 'star', label: 'Rejected' });
+    // the same for the fallback symbol under a custom icon
+    const rocket: Annotation = { ...approved, symbol: 'star', icon: 'rocket' };
+    expect(restyleAnnotation(rocket, RED, undefined)).toMatchObject({ color: RED, symbol: 'star', icon: 'rocket' });
+    // a stamp that is still "a kind" follows its colour, with or without an icon
+    expect(restyleAnnotation({ ...approved, icon: 'rocket' }, RED, undefined)).toMatchObject({ symbol: 'cross', icon: 'rocket' });
+    // a check on the colour of "Love" (whose sign is a heart) was not a kind either: its symbol stays
+    expect(restyleAnnotation(check, RED, undefined)).toMatchObject({ color: RED, symbol: 'check' });
+  });
   it('does not mutate the input', () => {
     const before = JSON.stringify(arrow);
     restyleAnnotation(arrow, BLUE, 9);

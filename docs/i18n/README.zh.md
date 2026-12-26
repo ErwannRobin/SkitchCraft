@@ -280,4 +280,4 @@ SkitchCraft 站在 [Tauri](https://tauri.app/)、[pdf.js](https://mozilla.github
 
 ## 许可证
 
-SkitchCraft 以 [MIT 许可证](../../LICENSE)发布。随附的图形素材保留各自的许可证：[Fluent Emoji](../../assets/emoji/LICENSE)（MIT）以及网站使用的 [Gabarito 字体](../../site/public/fonts/OFL.txt)（SIL Open Font License 1.1）。
+SkitchCraft 以 [MIT 许可证](../../LICENSE)发布。随附的图形素材保留各自的许可证：[Fluent Emoji](../../assets/emoji/LICENSE)（MIT）、[Fluent UI System Icons](../../assets/icons/LICENSE)（MIT）以及网站使用的 [Gabarito 字体](../../site/public/fonts/OFL.txt)（SIL Open Font License 1.1）。

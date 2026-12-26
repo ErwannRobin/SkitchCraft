@@ -5,6 +5,7 @@
 use crate::AnnotateError;
 use crate::arrow::{arrow_centreline, arrow_outline};
 use crate::emoji;
+use crate::icons;
 use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol};
 use crate::text::{self, FontSet};
 use tiny_skia as sk;
@@ -907,14 +908,15 @@ fn draw(
             Draw::Done
         }
         Annotation::Stamp {
+            id,
             position,
             symbol,
+            icon,
             color,
             radius,
             label,
             rotation,
             outline,
-            ..
         } => {
             let (Some((px, py)), Some(r)) = (pt(*position), f(*radius).filter(|r| *r > 0.0)) else {
                 return Draw::Skipped("invalid position or radius");
@@ -974,7 +976,25 @@ fn draw(
             if let Some(p) = label_path {
                 cv.fill_path(&p, WHITE);
             }
-            stamp_symbol(cv, *symbol, px, py, r, font, report, warned_font);
+            // the icon's own drawing, or the built-in symbol when this build does not have that icon
+            let parts = icon.as_deref().filter(|n| !n.is_empty()).map(|name| {
+                let parts = icons::paths(name, px, py, r);
+                if parts.is_none() {
+                    report.warnings.push(format!(
+                        "{id}: unknown icon {}, built-in symbol drawn",
+                        printable_name(name)
+                    ));
+                }
+                parts
+            });
+            match parts.flatten() {
+                Some(parts) => {
+                    for p in &parts {
+                        cv.fill_path(p, WHITE);
+                    }
+                }
+                None => stamp_symbol(cv, *symbol, px, py, r, font, report, warned_font),
+            }
             Draw::Done
         }
         Annotation::Emoji {
@@ -1293,6 +1313,16 @@ fn glyphs_centered(
     if let Some(p) = pb.finish() {
         cv.fill_path(&p, WHITE);
     }
+}
+
+/// An icon name as it may appear in a warning: icon names are lower-case words joined by `_`; anything else
+/// (the name comes from the document) is not echoed.
+fn printable_name(name: &str) -> &str {
+    let plain = name.len() <= 64
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
+    if plain { name } else { "(unreadable name)" }
 }
 
 #[allow(clippy::too_many_arguments)]
