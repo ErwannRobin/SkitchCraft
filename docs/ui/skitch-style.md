@@ -52,7 +52,7 @@ The annotation workspace mirrors the layout and interaction model of the classic
   - Right: *Copy* (flattened image to the clipboard), *Export…*, *Clear annotations* (undoable), and the emoji panel toggle.
   - Empty top-bar space drags the window (`data-tauri-drag-region`).
 - **Tool palette** (left, 56 px, vertically centred).
-  - Tools: select, arrow, text, shape◢, pen◢, redact◢, crop. The stamp tool is gone: stickers live in the right panel.
+  - Tools: select, arrow, text, shape◢, pen◢, redact◢, crop, measure (advanced mode only). The stamp tool is gone: stickers live in the right panel.
   - A divider, then colour◢, border◢ and size◢.
   - ◢ marks a button with a popover. Clicking the active tool, or its corner, opens it.
 - **Right panel** ("Stickers", 264 px, collapsible with its toggle or `E`; the state persists per viewer).
@@ -145,6 +145,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 | Pen | P | pen (default), highlighter | `pen` (`highlighter` flag) |
 | Redact | B | pixelate "obscure — not secure" (default), solid "redact — secure" | `redaction`. The live preview while dragging shows the real pixelation. Redactions affect the image only, never other annotations |
 | Crop | C | — | Session crop rect: Enter applies, Esc cancels; used by export and copy |
+| Measure (advanced mode only) | M | — | Nothing in the document: an overlay of the tool, never saved or exported. Drag: a distance (width, height, straight distance; ⇧ keeps it horizontal or vertical). Click: the item under the pointer, its edges found in the picture's pixels (⌥ previews it); tolerance 0–96, default 16. Values in document px (= exported px), and in logical px when the picture has a scale (automatic from an `@2x` name or a capture's resolution, or 1x / 2x / 3x). Arrows move the end point (⇧: 10 px, ⌥: the start point), ↩ copies the size, ⇧↩ stamps it as dimension arrows made of two `arrow`s and a `text` (no new annotation kind), Esc clears then leaves |
 | Step marker | N (or right panel) | — | `marker`, numbered in placement order |
 
 ## Style

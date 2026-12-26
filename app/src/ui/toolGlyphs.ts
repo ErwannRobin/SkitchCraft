@@ -21,6 +21,8 @@ export const GLYPH = {
   ],
   marker: [{ d: circle(12, 12, 8.6), stroke: 2.4 }, { d: 'M10.2 9.6l2.3-1.4v8.1', stroke: 2.6 }],
   crop: [{ d: 'M7 3.2v12.6c0 .6.5 1.1 1.1 1.1h12.7', stroke: 2.7 }, { d: 'M3.2 7h12.7c.6 0 1.1.5 1.1 1.1v12.7', stroke: 2.7 }],
+  // a ruler lying flat, with its marks along the top edge
+  measure: [{ d: rrect(2.6, 7.2, 18.8, 9.6, 2), stroke: 2.4 }, { d: 'M7.3 7.6v3.6M12 7.6v5.2M16.7 7.6v3.6', stroke: 2 }],
 } satisfies Record<string, Glyph>;
 
 export const SHAPE_GLYPH: Record<ShapeVariant, Glyph> = {

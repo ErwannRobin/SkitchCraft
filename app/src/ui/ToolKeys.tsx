@@ -24,6 +24,8 @@ export function toolKeyRows(tool: ToolId, shape: ShapeVariant, selected: boolean
     case 'pen': return pen === 'highlighter' ? [['⇧ + drag', STRAIGHT_LINE], ['Esc', ESC_TOOL]] : [['Esc', ESC_TOOL]];
     case 'redact': return [['⇧ + drag', SNAP_RATIO], ['Esc', ESC_TOOL]];
     case 'crop': return [['⇧ + drag', SNAP_RATIO], ['↩', 'Apply the crop'], ['Esc', 'Cancel']];
+    case 'measure': return [['Drag', 'Measure a distance'], ['⇧ + drag', 'Keep it horizontal or vertical'], ['Click', 'Measure the item under the pointer'], ['⌥', 'Show the item under the pointer'],
+      ['Arrows', 'Move the end point (⇧: 10 px)'], ['⌥ + arrows', 'Move the start point'], ['↩', 'Copy the size'], ['⇧↩', 'Stamp on the picture'], ['Esc', 'Clear, then back to Select']];
     default: return [['Esc', ESC_TOOL]];
   }
 }

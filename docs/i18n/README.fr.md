@@ -75,6 +75,7 @@ La plupart du temps, vous n'avez pas besoin d'un éditeur photo. Vous avez besoi
 - **Texte** avec un halo automatique, pour rester lisible sur les images chargées.
 - **Formes** : rectangles (arrondis ou non) et ellipses, en contour ou pleins.
 - **Stylo et surligneur**, **étapes numérotées** (1, 2, 3…) pour les tutoriels.
+- **Mesure** (mode avancé) : donne une distance en pixels en glissant, ou la largeur et la hauteur d'un élément en cliquant dessus (ses bords sont trouvés automatiquement) ; en pixels logiques aussi pour les captures Retina. Une mesure peut être tamponnée sur l'image sous forme de flèche de cote.
 - **Tampons** : Approuvé, Refusé, Attention, Info, Remarque, J'adore, Confidentiel, En attente, avec des libellés modifiables.
 - **Autocollants emoji** depuis un panneau avec recherche.
 - Déplacez, redimensionnez, pivotez, recolorez, dupliquez et réorganisez n'importe quel objet ; le style suit votre sélection.
@@ -178,7 +179,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Enregistrer le document modifiable | ⌥⌘S | Ctrl+Alt+S |
 | Vue en grille / Inspecteur | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Rechercher dans un PDF | ⌘F | Ctrl+F |
-| Outils : sélection, flèche, texte, forme, stylo, masquer, recadrer, étape | V A T R P B C N | V A T R P B C N |
+| Outils : sélection, flèche, texte, forme, stylo, masquer, recadrer, mesurer, étape | V A T R P B C M N | V A T R P B C M N |
 | Tous les raccourcis | ⌘/ | Ctrl+/ |
 
 <details>

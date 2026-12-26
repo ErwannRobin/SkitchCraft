@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
+import { RulerReadout } from './annotate/RulerOverlay';
+import { pictureScale } from './annotate/ruler';
 import { usePixelOps } from './annotate/usePixelOps';
 import { PixelSelectionBar } from './ui/PixelSelectionBar';
 import { PdfLinkLayer, pdfLinkAtPoint } from './viewer/PdfLinkLayer';
@@ -113,6 +115,8 @@ const nativeMenu = mac && isTauri();
 /** Windows and Linux: the window has no system frame; the app draws its title bar with the menus (TitleBar). */
 const windows = isWindowsPlatform();
 const linux = isLinuxPlatform();
+/** Measure tool: what an arrow key moves a measured point by (document px). */
+const RULER_ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const WHEEL_KEY = 'skitch.wheelMode';
 const PANEL_KEY = 'skitch.stickersOpen';
 const TAB_KEY = 'skitch.panelTab';
@@ -566,6 +570,19 @@ export default function App({ backend }: { backend: Backend }) {
   /** Copy, cut, delete, lift and filters of the pixel selection (pointer tool). */
   const pixel = usePixelOps({ backend, annot, edits: editsRef, notify, fail });
   useEffect(() => { annot.current.setPixelLift((r, shape) => pixel.lift(r, shape)); return () => annot.current.setPixelLift(null); }, [pixel]);
+  // Measure tool: it searches edges in the picture's own tiles
+  useEffect(() => { annot.current.setTileFetch((d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg)); return () => annot.current.setTileFetch(null); }, [backend]);
+  // Measure tool: the picture's scale (physical px per logical px), from the file's name, else from its resolution, which
+  // is read when the tool is picked (a picture made in this session has no file of its own to read)
+  const measuring = ann.tool === 'measure', scalePath = doc?.path ?? null, scaleName = doc?.fileName ?? null;
+  useEffect(() => {
+    const a = annot.current, named = pictureScale(scaleName, null);
+    a.setPictureScale(named);
+    if (!measuring || !scalePath || named !== 1 || origins.current.has(scalePath)) return;
+    let stale = false;
+    backend.imageMetadata(scalePath).then((m) => { if (!stale) a.setPictureScale(pictureScale(scaleName, m.dpi)); }, () => {});
+    return () => { stale = true; };
+  }, [backend, measuring, scalePath, scaleName]);
   /** True (with a toast) while an image edit runs: the document under it must not change. */
   const editBusy = useCallback(() => {
     if (!editsRef.current.busy) return false;
@@ -2033,6 +2050,14 @@ export default function App({ backend }: { backend: Backend }) {
       const hasSel = a.selectedIds.length > 0;
       const sel = keyAllowed('selection', gate);
       /** The grid or a comparison covers the canvas: annotation and zoom keys must not act on the hidden document. */
+      // Measure tool: the arrows move the measured points (⌥: the start point, ⇧: 10 px), ↩ copies the size, ⇧↩ stamps it
+      if (a.tool === 'measure' && !mod && !coveredRef.current && keyAllowed('toolOrNav', gate)) {
+        const step = RULER_ARROWS[e.key];
+        if (step && !ownsArrowKeys(t)) { e.preventDefault(); const n = e.shiftKey ? 10 : 1; a.nudgeRuler(step[0] * n, step[1] * n, e.altKey); return; }
+        if (e.key === 'Enter' && !e.altKey && a.ruler && !t.closest?.('button, a[href], summary, [role=button], [role=radio]')) {
+          e.preventDefault(); if (e.shiftKey) a.stampRuler(); else a.copyRuler(); return;
+        }
+      }
       // PDF pages: PageDown / PageUp, ⌥↓ / ⌥↑
       if (pdfKeysRef.current.shown && !coveredRef.current && !mod && !e.shiftKey
         && (e.key === 'PageDown' || e.key === 'PageUp' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')))) {
@@ -3004,6 +3029,7 @@ export default function App({ backend }: { backend: Backend }) {
     exportImage: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.exportItem(); },
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, captureTimed: platform.captureTimed, openSettings: platform.openSettings,
+    advanced: advancedUi,
     captureSized: advancedUi && platform.sizedWindow ? platform.captureSized : undefined, captureScrolling: advancedUi ? platform.captureScrolling : undefined,
     recordSized: advancedUi && platform.sizedWindow ? platform.recordSized : undefined, clearRecents: () => { void clearRecentHistory(); },
   };
@@ -3086,7 +3112,7 @@ export default function App({ backend }: { backend: Backend }) {
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
-            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
+            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.tool === 'measure' && <RulerReadout annotator={ann} view={view} vp={vp} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned modeOptions={edits.options} />}
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}

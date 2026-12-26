@@ -38,6 +38,20 @@ const SCENES = [
       await p.waitForSelector('.quick-share button:nth-child(3)');
     },
   })),
+  // The Measure tool (advanced mode only): its options and the readout of a distance dragged over the picture.
+  ...['light', 'dark'].map((colorScheme) => ({
+    name: `measure tool, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme },
+    act: async (p) => {
+      await p.click('.adv-switch');
+      await p.keyboard.press('m');
+      const b = await p.locator('.canvas-wrap').boundingBox();
+      await p.mouse.move(b.x + b.width * 0.4, b.y + b.height * 0.4);
+      await p.mouse.down();
+      await p.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.55, { steps: 4 });
+      await p.mouse.up();
+      await p.waitForSelector('button.ruler-readout');
+    },
+  })),
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   ...[['Save As', 's', '.fmt-card'], ['Export', 'e', '.send-tile']].flatMap(([name, key, ready]) => ['light', 'dark'].map((colorScheme) => ({

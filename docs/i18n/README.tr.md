@@ -75,6 +75,7 @@ Ekranını yakala, bir ok çiz, özel bilgileri bulanıklaştır, bir PDF'e not 
 - Kalabalık görsellerde okunaklı kalması için otomatik hale eklenen **metin**.
 - **Şekiller**: dikdörtgenler (yuvarlatılmış veya değil) ve elipsler, çerçeveli veya dolu.
 - **Kalem ve fosforlu kalem**, öğreticiler için **adım numaraları** (1, 2, 3…).
+- **Ölç** (gelişmiş mod): sürükleyerek bir mesafeyi piksel olarak, tıklayarak da bir öğenin genişliğini ve yüksekliğini ölçer (kenarlar otomatik bulunur); Retina yakalamalarında mantıksal piksel olarak da gösterir. Ölçüm, resmin üzerine ölçü oku olarak basılabilir.
 - **Damgalar**: Onaylandı, Reddedildi, Uyarı, Bilgi, Not, Sevgi, Gizli, Beklemede; etiketleri düzenlenebilir.
 - Aranabilir bir panelden **emoji çıkartmaları**.
 - Her nesneyi taşı, boyutlandır, döndür, yeniden renklendir, çoğalt ve sırala; stil seçimini izler.
@@ -178,7 +179,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Düzenlenebilir belgeyi kaydet | ⌥⌘S | Ctrl+Alt+S |
 | Izgara görünümü / Denetçi | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Bir PDF'te bul | ⌘F | Ctrl+F |
-| Araçlar: seç, ok, metin, şekil, kalem, gizle, kırp, adım | V A T R P B C N | V A T R P B C N |
+| Araçlar: seç, ok, metin, şekil, kalem, gizle, kırp, ölç, adım | V A T R P B C M N | V A T R P B C M N |
 | Tüm kısayollar | ⌘/ | Ctrl+/ |
 
 <details>

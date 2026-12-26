@@ -75,6 +75,7 @@ Phần lớn thời gian bạn không cần một trình chỉnh sửa ảnh. B�
 - **Văn bản** có viền sáng tự động, luôn dễ đọc trên cả những bức ảnh rối mắt.
 - **Hình**: hình chữ nhật (bo góc hoặc không) và hình elip, chỉ viền hoặc tô đầy.
 - **Bút và bút dạ quang**, **đánh số bước** (1, 2, 3…) cho các bài hướng dẫn.
+- **Đo** (chế độ nâng cao): đo khoảng cách theo pixel bằng cách kéo, hoặc chiều rộng và chiều cao của một mục bằng cách bấm vào nó (các cạnh được tìm tự động); cả theo pixel logic với ảnh chụp Retina. Số đo có thể được đóng dấu lên ảnh dưới dạng mũi tên kích thước.
 - **Con dấu**: Đã duyệt, Bị từ chối, Cảnh báo, Thông tin, Lưu ý, Yêu thích, Bảo mật, Tạm hoãn, với nhãn có thể sửa.
 - **Nhãn dán emoji** từ một bảng có thể tìm kiếm.
 - Di chuyển, đổi kích thước, xoay, đổi màu, nhân bản và sắp xếp mọi đối tượng; kiểu dáng đi theo vùng bạn chọn.
@@ -178,7 +179,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Lưu tài liệu chỉnh sửa được | ⌥⌘S | Ctrl+Alt+S |
 | Dạng lưới / Bảng thông tin | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Tìm trong PDF | ⌘F | Ctrl+F |
-| Công cụ: chọn, mũi tên, văn bản, hình, bút, che, cắt, bước | V A T R P B C N | V A T R P B C N |
+| Công cụ: chọn, mũi tên, văn bản, hình, bút, che, cắt, đo, bước | V A T R P B C M N | V A T R P B C M N |
 | Tất cả phím tắt | ⌘/ | Ctrl+/ |
 
 <details>
