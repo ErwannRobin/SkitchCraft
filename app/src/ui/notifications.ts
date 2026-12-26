@@ -17,18 +17,23 @@ export interface NotifyTypeInfo {
   defaultPolicy: NotifyPolicy;
   /** False for types that must always be kept (errors). */
   canHide: boolean;
+  /**
+   * True for the result of something just done (saved, captured, copied, shared): a new popup of this type takes the
+   * place of the one on screen, whatever it says. The centre keeps them all.
+   */
+  latestOnly?: boolean;
 }
 
 /** Every type of notification, in the order they are listed in the centre and in Settings. */
 export const NOTIFY_TYPES: readonly NotifyTypeInfo[] = [
-  { id: 'save', label: 'Saved and exported', description: 'A file was saved or exported', defaultPolicy: 'show', canHide: true },
-  { id: 'capture', label: 'Screenshots', description: 'A screenshot was captured or imported', defaultPolicy: 'show', canHide: true },
-  { id: 'clipboard', label: 'Clipboard', description: 'Something was copied or pasted', defaultPolicy: 'show', canHide: true },
+  { id: 'save', label: 'Saved and exported', description: 'A file was saved or exported', defaultPolicy: 'show', canHide: true, latestOnly: true },
+  { id: 'capture', label: 'Screenshots', description: 'A screenshot was captured or imported', defaultPolicy: 'show', canHide: true, latestOnly: true },
+  { id: 'clipboard', label: 'Clipboard', description: 'Something was copied or pasted', defaultPolicy: 'show', canHide: true, latestOnly: true },
   { id: 'edit', label: 'Edits and undo', description: 'An edit was applied, or something can be undone', defaultPolicy: 'show', canHide: true },
   { id: 'file-change', label: 'Changes on disk', description: 'A file changed, moved or was recovered', defaultPolicy: 'show', canHide: true },
   { id: 'pdf', label: 'PDF', description: 'Something about a PDF document', defaultPolicy: 'show', canHide: true },
-  { id: 'share', label: 'Sharing', description: 'An image was shared or handed to another app', defaultPolicy: 'show', canHide: true },
-  { id: 'text', label: 'Text in images', description: 'Text was recognised or copied from an image', defaultPolicy: 'show', canHide: true },
+  { id: 'share', label: 'Sharing', description: 'An image was shared or handed to another app', defaultPolicy: 'show', canHide: true, latestOnly: true },
+  { id: 'text', label: 'Text in images', description: 'Text was recognised or copied from an image', defaultPolicy: 'show', canHide: true, latestOnly: true },
   { id: 'app', label: 'App and system', description: 'Updates, permissions and other app messages', defaultPolicy: 'show', canHide: true },
   { id: 'error', label: 'Errors', description: 'Something went wrong. Can be muted, never hidden', defaultPolicy: 'show', canHide: false },
 ];

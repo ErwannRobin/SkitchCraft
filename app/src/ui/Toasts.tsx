@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t as tr } from '../i18n';
-import { policiesFor, policyOf, record, setPolicy, useNotifications, type NotifyPolicy, type NotifyType } from './notifications';
+import { policiesFor, policyOf, record, setPolicy, typeInfo, useNotifications, type NotifyPolicy, type NotifyType } from './notifications';
 
 export interface ToastAction { label: string; run(): void }
 export interface Toast { id: number; type: NotifyType; kind: 'info' | 'error'; text: string; detail?: string; action?: ToastAction; /** Further buttons after `action`. */ more?: ToastAction[] }
@@ -10,9 +10,15 @@ export const TOAST_MAX = 5;
 /** Older notifications drawn behind the newest one while the stack is collapsed. */
 export const STACK_DEPTH = 2;
 
-/** The list after adding `t`: newest last, at most TOAST_MAX. A toast saying the same thing is replaced, not stacked. */
-export const addToast = (list: Toast[], t: Toast): Toast[] =>
-  [...list.filter((x) => x.type !== t.type || x.text !== t.text || x.detail !== t.detail), t].slice(-TOAST_MAX);
+/**
+ * True when `t` takes the place of `x` on screen: it says the same thing, or both are results of the same type
+ * ("Copied 800×600" then "Copied 640×480"), where only the last one matters. The notification centre keeps both.
+ */
+export const replaces = (t: Toast, x: Toast): boolean =>
+  x.type === t.type && (!!typeInfo(t.type).latestOnly || (x.text === t.text && x.detail === t.detail));
+
+/** The list after adding `t`: newest last, at most TOAST_MAX. A toast that `t` replaces is removed, not stacked. */
+export const addToast = (list: Toast[], t: Toast): Toast[] => [...list.filter((x) => !replaces(t, x)), t].slice(-TOAST_MAX);
 
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -29,7 +35,22 @@ export function useToasts() {
   return { toasts, push, dismiss, clear };
 }
 
-const lifetime = (t: Toast) => (t.kind === 'error' ? 9000 : t.action ? 8000 : 4500);
+/** How long a notification stays, in ms, by what it asks of the reader. */
+export const LIFETIME = { error: 9000, action: 8000, info: 4500, brief: 3000 } as const;
+/** Reading time allowed per character of a message without a button: about 200 words a minute. */
+const MS_PER_CHAR = 60;
+
+/**
+ * How long `t` stays once nobody points at it. An error and a notification with a button keep their full time: there
+ * is something to understand or to do. A plain message only needs the time to read it: short ones ("Copied…") leave
+ * sooner, long ones stay as long as before. All of them stay in the notification centre.
+ */
+export const lifetime = (t: Toast): number => {
+  if (t.kind === 'error') return LIFETIME.error;
+  if (t.action || t.more?.length) return LIFETIME.action;
+  const chars = tr(t.text).length + (t.detail ? tr(t.detail).length : 0);
+  return Math.min(LIFETIME.info, Math.max(LIFETIME.brief, chars * MS_PER_CHAR));
+};
 
 function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number): void; paused: boolean; depth: number }) {
   // its settings are open: it stays until they close, even when the pointer leaves
@@ -62,9 +83,10 @@ function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number)
 /**
  * Notifications, bottom right. One shows in full; when several are waiting they form a compact stack (the newest in
  * front, the older ones as edges behind it, with a count). Pointing at the stack opens it into a list with "Clear all".
- * While the pointer or the focus is on them, notifications stay, so they can be read and their settings changed.
+ * While the pointer or the focus is on them, notifications stay, so they can be read and their settings changed, and
+ * "All notifications" opens the notification centre, which also keeps the ones that were replaced or have gone.
  */
-export function Toasts({ toasts, dismiss, clear }: { toasts: Toast[]; dismiss(id: number): void; clear?(): void }) {
+export function Toasts({ toasts, dismiss, clear, onShowAll }: { toasts: Toast[]; dismiss(id: number): void; clear?(): void; onShowAll?(): void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const many = toasts.length > 1;
@@ -73,7 +95,8 @@ export function Toasts({ toasts, dismiss, clear }: { toasts: Toast[]; dismiss(id
     const el = box.current;
     setOpen(!!el && toasts.length > 0 && (el.matches(':hover') || el.contains(document.activeElement)));
   }, [toasts]);
-  const expanded = open && many;
+  // one notification opens too when there is a complete list to offer
+  const expanded = open && (many || (!!onShowAll && toasts.length > 0));
   // newest first in the DOM so it sits in front of the stack
   const ordered = [...toasts].reverse();
   return (
@@ -82,8 +105,11 @@ export function Toasts({ toasts, dismiss, clear }: { toasts: Toast[]; dismiss(id
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
       {expanded && (
         <div className="toasts-head">
-          <span>{tr('{n} notifications', { n: toasts.length })}</span>
-          <button type="button" className="toasts-clear" onClick={() => { clear ? clear() : toasts.forEach((x) => dismiss(x.id)); setOpen(false); }}>{tr('Clear all')}</button>
+          {many && <span>{tr('{n} notifications', { n: toasts.length })}</span>}
+          <div className="toasts-head-actions">
+            {onShowAll && <button type="button" className="toasts-clear" onClick={onShowAll}>{tr('All notifications')}</button>}
+            {many && <button type="button" className="toasts-clear" onClick={() => { clear ? clear() : toasts.forEach((x) => dismiss(x.id)); setOpen(false); }}>{tr('Clear all')}</button>}
+          </div>
         </div>
       )}
       <div className="toasts-list">

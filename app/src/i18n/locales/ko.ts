@@ -286,6 +286,7 @@ const strings: Record<string, string> = {
   "Dismiss notification": "알림 닫기",
   "{n} notifications": "알림 {n}개",
   "Clear all": "모두 지우기",
+  "All notifications": "모든 알림",
   "Rotation": "회전",
   "Options": "옵션",
   "Crop options": "자르기 옵션",
