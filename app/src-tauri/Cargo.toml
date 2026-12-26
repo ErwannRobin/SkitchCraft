@@ -34,10 +34,10 @@ web-purchase = []
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api", "protocol-asset", "tray-icon", "image-png"] }
+tauri = { version = "2.13", features = ["macos-private-api", "protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-dialog = "2"
 # drag the flattened image out of the window (status-bar tab)
-tauri-plugin-drag = "2.1"
+tauri-plugin-drag = "2.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dunce = "1"
@@ -116,4 +116,4 @@ windows-sys = { version = "0.101", features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # the window fades while a file is dragged out of it (windows.rs, set_drag_faded); the version Tauri uses
-gtk = "0.18"
+gtk = "0.19"
