@@ -393,6 +393,8 @@ export interface Backend {
   feedbackImage(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null): Promise<string>;
   /** Keeps an interface error in the log. */
   logUiError(message: string): Promise<void>;
+  /** Asks the site from the app itself, not the webview: "HTTP 200", or the network error with its causes. */
+  siteCheck(): Promise<string>;
   /** Whether this build can update itself (release build with the updater key). */
   updateSupported(): Promise<boolean>;
   /** Asks the update server for a newer version; null when this is the latest one. */
@@ -785,6 +787,7 @@ class TauriBackend implements Backend {
   takeCrashReport() { return this.inv!<string | null>('take_crash_report', {}); }
   logPath() { return this.inv!<string>('log_path', {}); }
   async logUiError(message: string) { await this.inv!('log_ui_error', { message }); }
+  siteCheck() { return this.inv!<string>('site_check', {}); }
   async feedbackImage(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null) {
     await this.syncEmoji(annotations);
     return this.inv!<string>('feedback_image', { docId, annotations, crop, pad });
@@ -2093,6 +2096,7 @@ class MockBackend implements Backend {
   async takeCrashReport() { return new URLSearchParams(location.search).has('crash') ? 'thread \'main\' panicked at src/mock.rs:1:1:\nmock crash' : null; }
   async logPath() { return '/mock/logs/skitchcraft.log'; }
   async logUiError(message: string) { console.warn('[ui error]', message); }
+  async siteCheck() { return 'not available in the browser'; }
   /** The annotated picture (at most 2000 px) for a real picture; a small stand-in for the mock's. */
   async feedbackImage(docId: number, a: Annotation[], crop: Rect | null, pad: Padding | null): Promise<string> {
     const picture = this.docs.get(docId)?.picture;

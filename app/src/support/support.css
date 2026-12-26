@@ -76,3 +76,6 @@
 /* shared: a button that reads as a link */
 .link-btn { padding: 0; height: auto; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .link-btn:hover { color: var(--text); }
+
+/* The technical reason of a failure: long addresses wrap, and it can be selected to copy it. */
+.support-reason { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
