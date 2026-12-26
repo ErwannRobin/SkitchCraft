@@ -124,7 +124,8 @@ html[data-labels="off"] .lbl { display: none; }
 .pop.side { left: calc(100% + 8px); top: 0; min-width: 0; right: auto; transform-origin: left center; }
 .pop-item { justify-content: flex-start; height: 30px; padding: 0 10px; text-align: left; white-space: nowrap; border-radius: 6px; }
 .pop-item[aria-checked="true"] { background: var(--pressed); }
-.pop-item:focus-visible, .pop-item.active { background: var(--menu-hi); color: #fff; outline: none; }
+/* `button` on purpose: as specific as button:hover above, whose grey would else sit under the white text of a hovered item */
+button.pop-item:focus-visible, button.pop-item.active { background: var(--menu-hi); color: #fff; outline: none; }
 .pop-item:focus-visible kbd, .pop-item.active kbd { color: inherit; opacity: .85; }
 .icon-item { width: auto; height: 40px; min-width: 40px; padding: 0 8px; }
 .size-item, .swatch-item { width: 40px; height: 40px; padding: 0; justify-content: center; }
