@@ -1,11 +1,18 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { localNotes, ReleaseList, noteBlocks, noteItem, parseReleases, publishedNotes, type Release } from './ReleaseNotesSheet';
+import { failureReason, localNotes, ReleaseList, noteBlocks, noteItem, parseReleases, publishedNotes, type Release } from './ReleaseNotesSheet';
 
 const plain = (title: string) => ({ emoji: null, title, details: [] });
 
 describe('release notes', () => {
+  it('says why they could not be loaded, with what the app itself gets from the site', async () => {
+    const e = new TypeError('Failed to fetch');
+    expect(await failureReason(e, async () => 'error sending request: dns error')).toBe('Failed to fetch (error sending request: dns error)');
+    expect(await failureReason(e, () => Promise.reject(new Error('no command')))).toBe('Failed to fetch');
+    expect(await failureReason(e)).toBe('Failed to fetch');
+  });
+
   it('reads the site answer, leaving out what is not a release', () => {
     expect(parseReleases({ releases: [
       { version: '0.1.4', date: '2026-12-07T10:00:00Z', notes: '- a', notes_i18n: { fr: '- b', de: 3, it: ' ' } },

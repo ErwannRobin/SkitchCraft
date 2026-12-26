@@ -3,6 +3,7 @@
 // window and About. Only the newest version opens with its notes; a click on another version's heading shows them.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentLang, t } from '../i18n';
+import { errorMessage } from '../lib/backend';
 import { useModal } from '../ui/useModal';
 import './support.css';
 
@@ -131,19 +132,54 @@ export function ReleaseList({ releases, installed }: { releases: Release[]; inst
   </>);
 }
 
-type State = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; releases: Release[] };
+/** Title of the failure, in the sheet and in its notification. */
+export const NOTES_FAILED = 'The release notes could not be loaded. Check your connection.';
 
-export function ReleaseNotesSheet({ version, onClose, load = fetchReleases }: { version: string; onClose(): void; load?: () => Promise<Release[]> }) {
+/** Why the notes could not be loaded: the webview's own words ("Failed to fetch", whatever the reason), then what the
+ * app gets when it asks the site itself, which names the reason (DNS, certificate, refused connection…). */
+export async function failureReason(e: unknown, siteCheck?: () => Promise<string>): Promise<string> {
+  const { message } = errorMessage(e);
+  const native = await siteCheck?.().catch(() => null);
+  return native ? `${message} (${native})` : message;
+}
+
+type State = { kind: 'loading' } | { kind: 'failed'; reason: string | null } | { kind: 'ready'; releases: Release[] };
+
+interface SheetProps {
+  version: string;
+  onClose(): void;
+  load?: () => Promise<Release[]>;
+  /** Asks the site from the app itself (Backend.siteCheck). */
+  siteCheck?: () => Promise<string>;
+  /** The notes could not be loaded: `reason` says why. */
+  onFailed?(reason: string): void;
+  /** Opens a bug report that quotes the failure. */
+  onReport?(reason: string): void;
+}
+
+export function ReleaseNotesSheet({ version, onClose, load = fetchReleases, siteCheck, onFailed, onReport }: SheetProps) {
   const root = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ kind: 'loading' });
   useModal(root, onClose);
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
+  const cbs = useRef({ siteCheck, onFailed }); cbs.current = { siteCheck, onFailed };
+  /** The load in progress: a late reason of an earlier one is dropped. */
+  const run = useRef(0);
   const fetchNotes = useCallback(() => {
+    const id = ++run.current;
+    const current = () => live.current && run.current === id;
     setState({ kind: 'loading' });
     load().then(
-      (releases) => { if (live.current) setState({ kind: 'ready', releases }); },
-      () => { if (live.current) setState({ kind: 'failed' }); },
+      (releases) => { if (current()) setState({ kind: 'ready', releases }); },
+      async (e) => {
+        if (!current()) return;
+        setState({ kind: 'failed', reason: null }); // the reason may take a while: say at once that it failed
+        const reason = await failureReason(e, cbs.current.siteCheck);
+        if (!current()) return;
+        setState({ kind: 'failed', reason });
+        cbs.current.onFailed?.(reason);
+      },
     );
   }, [load]);
   useEffect(() => { live.current = true; fetchNotes(); }, [fetchNotes]);
@@ -154,7 +190,10 @@ export function ReleaseNotesSheet({ version, onClose, load = fetchReleases }: { 
       <div ref={root} tabIndex={-1} className="about-card support-card notes-card" role="dialog" aria-modal="true" aria-labelledby="notes-title">
         <h2 id="notes-title">{t('Release notes')}</h2>
         {state.kind === 'loading' && <p role="status" className="set-note">{t('Loading release notes…')}</p>}
-        {state.kind === 'failed' && <p role="alert">{t('The release notes could not be loaded. Check your connection.')}</p>}
+        {state.kind === 'failed' && (<>
+          <p role="alert">{t('The release notes could not be loaded. Check your connection.')}</p>
+          {state.reason && <p className="set-note support-reason">{state.reason}</p>}
+        </>)}
         {state.kind === 'ready' && (
           <div className="notes-list">
             {state.releases.length === 0 && <p className="set-note">{t('No release notes yet.')}</p>}
@@ -162,6 +201,7 @@ export function ReleaseNotesSheet({ version, onClose, load = fetchReleases }: { 
           </div>
         )}
         <div className="about-actions">
+          {state.kind === 'failed' && state.reason && onReport && <button type="button" className="ctx-btn" onClick={() => onReport(state.reason!)}>{t('Report this error')}</button>}
           {state.kind === 'failed' && <button type="button" className="ctx-btn" onClick={fetchNotes}>{t('Try Again')}</button>}
           <button type="button" className="ctx-btn primary" onClick={onClose} autoFocus>{t('Close')}</button>
         </div>

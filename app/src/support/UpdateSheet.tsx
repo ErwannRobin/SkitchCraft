@@ -15,6 +15,9 @@ type State =
   | { kind: 'installing'; pct: number | null }
   | { kind: 'failed'; message: string };
 
+/** Title of the failure, in the sheet and in its notification. */
+export const UPDATE_FAILED = 'The update check failed.';
+
 interface Props {
   backend: Backend;
   version: string;
@@ -23,6 +26,10 @@ interface Props {
   /** The release notes sheet sits over this one: it leaves the keyboard to it. */
   behind?: boolean;
   onReleaseNotes?(): void;
+  /** The check or the install failed: `message` says why. */
+  onFailed?(message: string): void;
+  /** Opens a bug report that quotes the failure. */
+  onReport?(message: string): void;
   onClose(): void;
   /** The published notes of every version, with their translations (tests replace it). */
   loadReleases?: () => Promise<Release[]>;
@@ -48,10 +55,16 @@ export function downloadPercent(downloaded: number, total: number | null): numbe
   return Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
 }
 
-export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, onClose, loadReleases = fetchReleases }: Props) {
+export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, onFailed, onReport, onClose, loadReleases = fetchReleases }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>(found ? { kind: 'found', info: found } : { kind: 'checking' });
   const busy = state.kind === 'installing';
+  const onFailedRef = useRef(onFailed); onFailedRef.current = onFailed;
+  const fail = (e: unknown) => {
+    const { message } = errorMessage(e);
+    setState({ kind: 'failed', message });
+    onFailedRef.current?.(message);
+  };
   // an install cannot be stopped half way: Esc and clicks outside do nothing then
   useModal(root, () => { if (!busy) onClose(); }, undefined, !behind);
 
@@ -67,7 +80,7 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
       })
       .then(
         (next: State) => { if (live) setState(next); },
-        (e) => { if (live) setState({ kind: 'failed', message: errorMessage(e).message }); },
+        (e) => { if (live) fail(e); },
       );
     return () => { live = false; };
   }, [backend, found]);
@@ -101,7 +114,7 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
   const install = () => {
     setState({ kind: 'installing', pct: null });
     // on success the app restarts; nothing comes back
-    backend.updateInstall().catch((e) => setState({ kind: 'failed', message: errorMessage(e).message }));
+    backend.updateInstall().catch(fail);
   };
 
   return (
@@ -116,7 +129,7 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
         </>)}
         {state.kind === 'failed' && (<>
           <p role="alert">{t('The update check failed.')}</p>
-          <p className="set-note">{state.message}</p>
+          <p className="set-note support-reason">{state.message}</p>
         </>)}
         {state.kind === 'found' && (<>
           <p role="status"><strong>{t('SkitchCraft {v} is available', { v: state.info.version })}</strong></p>
@@ -135,9 +148,10 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
           {state.kind === 'found' ? (<>
             <button type="button" className="ctx-btn" onClick={onClose}>{t('Later')}</button>
             <button type="button" className="ctx-btn primary" onClick={install} autoFocus>{t('Install and restart')}</button>
-          </>) : (
+          </>) : (<>
+            {state.kind === 'failed' && onReport && <button type="button" className="ctx-btn" onClick={() => onReport(state.message)}>{t('Report this error')}</button>}
             <button type="button" className="ctx-btn primary" onClick={onClose} disabled={busy} autoFocus>{t('Close')}</button>
-          )}
+          </>)}
         </div>
       </div>
     </div>

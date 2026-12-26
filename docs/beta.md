@@ -346,6 +346,9 @@ All of it is in `app/src/support/` and `app/src-tauri/src/support.rs`.
 - **Crash report**: a panic is written to the log and to `last-crash.txt`. At the next start the app offers to send
   it (it opens the feedback window with the report attached). Native crashes (a segfault in a library) are not
   caught.
+- **Failed update check or release notes**: the window shows the network error with its causes (DNS, certificate, refused
+  connection, timeout), and the failure is kept in the log and as an error notification. **Report this error** (in the
+  window, the popup and the notification centre) opens a bug report that quotes it.
 - **Log file**: `skitchcraft.log` in the app's log folder (2 MB, one old file kept). **Show log file** and
   **Copy diagnostics** in the command palette. Interface errors are logged too. Diagnostics replace the home folder
   with `~`.

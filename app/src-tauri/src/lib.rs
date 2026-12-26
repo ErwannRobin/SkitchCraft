@@ -356,6 +356,7 @@ pub fn run() {
             support::take_crash_report,
             support::log_path,
             support::log_ui_error,
+            support::site_check,
             support::update_supported,
             support::update_check,
             support::update_install,

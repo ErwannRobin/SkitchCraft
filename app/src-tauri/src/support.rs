@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 #[cfg(feature = "updater")]
 use std::sync::Mutex;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 #[cfg(feature = "updater")]
 use serde::Serialize;
@@ -174,6 +175,47 @@ pub fn log_ui_error(message: String) {
     log::error!(target: "ui", "{message}");
 }
 
+/// `e` with its causes. The text of a network error alone only names the address ("error sending request for url"); why
+/// it failed (DNS, refused connection, certificate, timeout) is in its sources.
+fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut source = e.source();
+    while let Some(cause) = source {
+        let text = cause.to_string();
+        // some errors already hold the text of their cause
+        if !out.contains(&text) {
+            out.push_str(": ");
+            out.push_str(&text);
+        }
+        source = cause.source();
+    }
+    out
+}
+
+/// What the interface asks the site for at a failed load of the release notes (RELEASES_URL in ReleaseNotesSheet.tsx).
+const SITE_CHECK_URL: &str = "https://skitchcraft.com/download/releases.json";
+/// Shorter than the time the update window waits (CHECK_TIMEOUT_MS in UpdateSheet.tsx), so that the reason gets there.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Asks the site for the release notes from here and says how it went: "HTTP 200", or the network error with its
+/// causes. The webview only says "Failed to fetch", whatever the reason.
+#[tauri::command]
+pub async fn site_check() -> String {
+    let client = match crate::publish::client() {
+        Ok(client) => client,
+        Err(e) => return e.message,
+    };
+    let answer = client
+        .get(SITE_CHECK_URL)
+        .timeout(CHECK_TIMEOUT)
+        .send()
+        .await;
+    match answer {
+        Ok(response) => format!("HTTP {}", response.status().as_u16()),
+        Err(e) => error_chain(&e),
+    }
+}
+
 // ---------------------------------------------------------------- updates
 
 /// The update found by the last check, kept for `update_install`.
@@ -245,7 +287,12 @@ pub async fn update_check(
     if !updates_configured(&app) {
         return Err(updates_unavailable());
     }
-    let updater = app.updater().map_err(update_error)?;
+    // only the check has this limit: the download of the update that it returns has none
+    let updater = app
+        .updater_builder()
+        .timeout(CHECK_TIMEOUT)
+        .build()
+        .map_err(update_error)?;
     let found = match updater.check().await {
         Ok(found) => found,
         // A release built one system at a time (`make release-windows`, then `make release-mac`) is online for the
@@ -313,8 +360,9 @@ fn is_missing_platform(e: &tauri_plugin_updater::Error) -> bool {
 
 #[cfg(feature = "updater")]
 fn update_error(e: tauri_plugin_updater::Error) -> CmdError {
-    log::warn!("update failed: {e}");
-    CmdError::new("unavailable", e.to_string())
+    let message = error_chain(&e);
+    log::warn!("update failed: {message}");
+    CmdError::new("unavailable", message)
 }
 
 #[cfg(not(feature = "updater"))]
@@ -349,6 +397,48 @@ mod tests {
         // a root or empty home would replace every slash
         assert_eq!(anonymize("/a/b", "/"), "/a/b");
         assert_eq!(anonymize("/a/b", ""), "/a/b");
+    }
+
+    #[derive(Debug)]
+    struct Layer(&'static str, Option<Box<Layer>>);
+    impl std::fmt::Display for Layer {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(self.0)
+        }
+    }
+    impl std::error::Error for Layer {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            self.1.as_deref().map(|e| e as _)
+        }
+    }
+
+    #[test]
+    fn error_chain_gives_every_cause_once() {
+        let os = Layer("No such host is known", None);
+        let dns = Layer("dns error: No such host is known", Some(Box::new(os)));
+        let top = Layer("error sending request", Some(Box::new(dns)));
+        assert_eq!(
+            error_chain(&top),
+            "error sending request: dns error: No such host is known"
+        );
+        assert_eq!(error_chain(&Layer("alone", None)), "alone");
+    }
+
+    /// A refused connection, through the updater's error type: the reason is in the message, not only the address.
+    #[cfg(feature = "updater")]
+    #[test]
+    fn a_network_error_says_why() {
+        crate::tls::install_provider();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/latest.json", listener.local_addr().unwrap());
+        drop(listener); // nothing answers there any more
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let error = tauri::async_runtime::block_on(client.get(&url).send()).unwrap_err();
+        let error = tauri_plugin_updater::Error::from(error);
+        let short = error.to_string();
+        let message = update_error(error).message;
+        assert!(message.starts_with(&short), "{message}");
+        assert!(message.contains("os error"), "{message}");
     }
 
     #[cfg(feature = "updater")]
