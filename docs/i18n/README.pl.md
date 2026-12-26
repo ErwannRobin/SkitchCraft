@@ -75,6 +75,7 @@ Najczęściej nie potrzebujesz edytora zdjęć. Potrzebujesz **coś komuś pokaz
 - **Tekst** z automatyczną poświatą, dzięki której pozostaje czytelny na zatłoczonych obrazach.
 - **Kształty**: prostokąty (zaokrąglone lub nie) i elipsy, z samym obrysem lub wypełnione.
 - **Pióro i zakreślacz**, **numery kroków** (1, 2, 3…) do instrukcji.
+- **Reflektor**: przyciemnia wszystko poza jednym lub kilkoma obszarami (prostokąt lub elipsa), z regulowaną siłą.
 - **Pomiar** (tryb zaawansowany): mierzy odległość w pikselach przez przeciągnięcie albo szerokość i wysokość elementu po kliknięciu (krawędzie są wykrywane automatycznie); dla zrzutów Retina także w pikselach logicznych. Pomiar można odbić na obrazie jako strzałkę wymiarową.
 - **Pieczątki**: Zatwierdzone, Odrzucone, Uwaga, Info, Notatka, Uwielbiam, Poufne, Wstrzymane, z edytowalnymi etykietami.
 - **Naklejki z emoji** z panelu z wyszukiwarką.

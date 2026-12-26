@@ -75,6 +75,7 @@ Il più delle volte non serve un editor di foto. Serve **mostrare qualcosa a qua
 - **Testo** con un alone automatico, così resta leggibile anche su immagini piene di dettagli.
 - **Forme**: rettangoli (arrotondati o no) ed ellissi, con solo contorno o riempiti.
 - **Penna ed evidenziatore**, **passaggi numerati** (1, 2, 3…) per i tutorial.
+- **Riflettore**: scurisce tutto tranne una o più aree (rettangolo o ellisse), con intensità regolabile.
 - **Misura** (modalità avanzata): misura una distanza in pixel trascinando, oppure la larghezza e l'altezza di un elemento con un clic (i bordi vengono trovati automaticamente); anche in pixel logici per le catture Retina. Una misura può essere impressa sull'immagine come freccia di quota.
 - **Timbri**: Approvato, Rifiutato, Attenzione, Info, Nota, Adoro, Riservato, In attesa, con etichette modificabili.
 - **Adesivi emoji** da un pannello con ricerca.
