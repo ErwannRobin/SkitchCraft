@@ -105,9 +105,11 @@ objc2-app-kit = "0.3"
 block2 = "0.6"
 
 [target.'cfg(windows)'.dependencies]
-# the device key of SkitchCraft Cloud in the Credential Manager (publish.rs); links opened in the browser (commands.rs)
+# the device key of SkitchCraft Cloud in the Credential Manager (publish.rs); links opened in the browser (commands.rs);
+# the shutter sound (shutter.rs)
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
+    "Win32_Media_Audio",
     "Win32_Security_Credentials",
     "Win32_System_Com",
     "Win32_UI_Shell",
@@ -117,3 +119,5 @@ windows-sys = { version = "0.101", features = [
 [target.'cfg(target_os = "linux")'.dependencies]
 # the window fades while a file is dragged out of it (windows.rs, set_drag_faded); the version Tauri uses
 gtk = "0.19"
+# the shutter sound as a file for the system's player (shutter.rs)
+tempfile = "3"

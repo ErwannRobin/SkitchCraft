@@ -274,6 +274,7 @@ A modal sheet (⌘,, top bar ⋯ menu, ⌘K). Sections:
 - **Capture:**
   - one shortcut recorder per mode: click, press a combination, Esc cancels, ⌫ clears. Accelerator strings use `CommandOrControl` on both OSes.
   - "Hide this window while capturing" (`capture.hideWindow`).
+  - "Play a sound when a screenshot is taken" (`capture.sound`, default true; desktop only). The app plays it (`shutter.rs`) once the picture is taken; not for a bug report's picture of the window.
   - Platform notes from capabilities. Registration errors appear next to the field.
 - **Export:** default format (`export.format`: png | jpeg | webp | tiff | bmp), quality slider 1–100 (`export.quality`, default 90), "WebP lossless" (`export.webpLossless`).
 - **Mouse wheel:** auto / zoom / pan (moved here from ⌘K-only; the existing localStorage key stays).

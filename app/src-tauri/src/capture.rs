@@ -184,6 +184,7 @@ async fn capture_picked(
             Picked::Window { id, rect } => sc_capture::capture_window(id, rect, &cancel),
         }
         .map_err(capture_error)?;
+        crate::shutter::play(&app);
         register(&state, img, "Screenshot")
     })
     .await?;
@@ -260,6 +261,7 @@ pub async fn capture_screen(
     } else {
         let countdown = (!delay.is_zero())
             .then(|| crate::record::open_countdown(&window, None, delay, cancel.clone()));
+        let app = window.app_handle().clone();
         blocking(move || {
             if let Some(countdown) = countdown {
                 run_countdown(countdown, delay, &cancel, || None)?;
@@ -267,7 +269,10 @@ pub async fn capture_screen(
                 std::thread::sleep(HIDE_DELAY);
             }
             match sc_capture::capture(mode, &cancel).map_err(capture_error)? {
-                Some(img) => register(&state, img, "Screenshot").map(Some),
+                Some(img) => {
+                    crate::shutter::play(&app);
+                    register(&state, img, "Screenshot").map(Some)
+                }
                 None => Ok(None),
             }
         })
@@ -338,6 +343,7 @@ pub async fn capture_scrolling(
         let Some(shot) = crate::scroll::run(&app, area.units(), cancel).await? else {
             return Ok(None);
         };
+        crate::shutter::play(&app);
         let complete = shot.complete;
         let summary = blocking(move || register(&state, shot.image, "Scrolling capture")).await?;
         Ok(Some(ScrollCapture { summary, complete }))
@@ -493,6 +499,7 @@ pub async fn capture_window_at_size(
                 None => sc_capture::sized::capture(&target, width, height, restore),
             }
             .map_err(capture_error)?;
+            crate::shutter::play(&app);
             let summary = register(&state, shot.image, "Screenshot")?;
             Ok(Some(SizedCapture {
                 summary,
