@@ -560,6 +560,8 @@ export default function App({ backend }: { backend: Backend }) {
   const revealAction = useCallback((path: string): ToastAction | undefined => (webDemo ? undefined
     : { label: mac ? 'Show in Finder' : 'Show in folder', run: () => { backend.revealInFolder(path).catch(fail); } }), [backend, fail]);
   const support = useSupport({ backend, version: APP_VERSION, notify });
+  /** Called after a successful export, copy or share: a moment to ask for a rating, once in a while (support/rating.ts). */
+  const exported = useRef(support.succeeded); exported.current = support.succeeded;
   const animatedEditRef = useRef<(op: EditOp) => boolean>(() => false);
   const edits = useImageEdits({ backend, annotator: ann, displayDoc, fileDocId: doc?.docId ?? null, onDocCreated, notify, animatedEdit: (op) => animatedEditRef.current(op) });
   const editsRef = useRef(edits); editsRef.current = edits;
@@ -977,7 +979,7 @@ export default function App({ backend }: { backend: Backend }) {
       if (!d || !dd || !snapshot) return null;
       return { key: d.path, fileName: d.fileName, sourcePath: origins.current.has(d.path) || d.derived ? null : d.path, sourceFormat: origins.current.has(d.path) ? null : d.format, snapshot, displayDoc: dd, history: annot.current.snapshot() };
     },
-    markSaved, setBusy: (b) => { setBusy(b); busyRef.current = b; }, isBusy: () => busyRef.current || annot.current.isEditing,
+    markSaved, written: () => exported.current(), setBusy: (b) => { setBusy(b); busyRef.current = b; }, isBusy: () => busyRef.current || annot.current.isEditing,
     replacedOriginal: (k) => later.current.replacedOriginal(k),
     rememberSource: (k) => later.current.rememberSource(k),
     // Save As offers what the document can become: a PDF page its PDF, an animation its own format, any picture an editable document
@@ -1035,6 +1037,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       setBusy(true); busyRef.current = true;
       const r = await backend.copyFlattened(snap.docId, snap.annotations, snap.crop, snap.pad ?? null);
+      exported.current();
       if (!quiet) push('clipboard', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
@@ -1246,6 +1249,7 @@ export default function App({ backend }: { backend: Backend }) {
     setBusy(true); busyRef.current = true;
     try {
       const notes = await backend.exportPdf(info.pdf, specs, target);
+      exported.current();
       const first = !pdf.out || ask;
       pdf.out = target;
       for (const [p, h] of histories) markSaved(p, h);
@@ -1298,6 +1302,7 @@ export default function App({ backend }: { backend: Backend }) {
       await withVideoProgress(d.path, 'Saving video…', async () => backend.exportAnimated(await savedSource(d.path), snap.pictureAnnotations, snap.crop ?? null, out));
       markSaved(nav.path, annot.current.snapshot());
       push('save', t('Saved'), out, revealAction(out));
+      exported.current();
     } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail, withVideoProgress, savedSource, revealAction]);
 
@@ -2483,6 +2488,7 @@ export default function App({ backend }: { backend: Backend }) {
       let clipboard = true;
       await backend.writeClipboardText(r.url).catch(() => { clipboard = false; });
       record('share', !clipboard ? t('Link ready: the clipboard could not be used') : r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied'), r.url);
+      exported.current();
       updateResult(upload, (s) => withDone(s, r, clipboard));
       setResultCopied(clipboard ? 'link' : null);
       void loadFiling(upload, r);
@@ -2562,6 +2568,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       if (service === '@desktop') await backend.setDesktopPicture(f.path);
       else await backend.shareFile(service, f.path);
+      exported.current();
     } catch (e) { fail(e); }
   }, [prepareDragOut, backend, push, fail]);
   /** Share tiles of the Export sheet: copy, system services (macOS), social sites (copy + open the site), cloud folders (handled by useSave). */
@@ -2595,7 +2602,7 @@ export default function App({ backend }: { backend: Backend }) {
     const options: ExportOptions | undefined = picture && !c.extra ? { format: c.format, quality: c.quality, lossless: c.lossless, compress: c.compress } : undefined;
     const f = await prepareDragOut(options);
     if (!f) return false;
-    try { await backend.shareFile(target.title, f.path); return true; } catch (e) { fail(e); return false; }
+    try { await backend.shareFile(target.title, f.path); exported.current(); return true; } catch (e) { fail(e); return false; }
   };
   // Quick share (issue #327): the destinations used most, as one-click buttons next to Share. Nothing until one was used.
   const shareUsage = useShareUsage();
@@ -2977,6 +2984,7 @@ export default function App({ backend }: { backend: Backend }) {
     about: () => setAboutOpen(true), ...(cloud ? { aboutCloud: () => { void aboutCloud(); } } : {}), sendFeedback: () => support.sendFeedback('idea'),
     checkUpdates: () => { setAboutOpen(false); support.checkUpdates(); },
     releaseNotes: () => { setAboutOpen(false); support.showReleaseNotes(); }, openSurvey: () => { void support.openSurvey(); },
+    rateApp: () => { setAboutOpen(false); void support.rate(); }, rateInStore: support.rateInStore,
     copyDiagnostics: () => { void support.copyDiagnostics(); }, showLog: () => { void support.showLog(); }, fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
     showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
@@ -3183,6 +3191,7 @@ export default function App({ backend }: { backend: Backend }) {
       {support.render({
         covered: aboutOpen,
         busy: aboutOpen || overlay != null || platform.modalOpen || platform.capturing || dialogs.open,
+        editing: busy || edits.busy || edits.mode != null || ann.isEditing || linksOpen || accountOpen || plansOpen || resultOpen || codesView != null,
         hasPicture: hasDoc && !media,
         occupied: hasDoc || !!media,
         canCapture: (platform.capabilities?.modes.length ?? 0) > 0 && !!platform.captureWindow,

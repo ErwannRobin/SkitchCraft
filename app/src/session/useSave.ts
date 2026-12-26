@@ -35,6 +35,8 @@ interface Deps {
   mac: boolean;
   current(): SaveItem | null;
   markSaved(key: string, history: History): void;
+  /** A picture file was written (Save, Save As, Export). */
+  written?(): void;
   setBusy(b: boolean): void;
   isBusy(): boolean;
   /** The item's own source file was overwritten: its annotations are now part of the file. */
@@ -114,6 +116,7 @@ export function useSave(d: Deps) {
       const source = overSource ? Promise.resolve() : Promise.resolve().then(() => deps.current.rememberSource?.(item.key)).catch(() => {});
       void source.then(() => backend.recentAdd(r.outPath, { fileType: options.format, width: r.width, height: r.height })).catch(() => {});
       notify('save', `Saved ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'), deps.current.revealAction?.(r.outPath));
+      deps.current.written?.();
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); }
   }, []);

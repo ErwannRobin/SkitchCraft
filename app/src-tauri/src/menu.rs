@@ -532,6 +532,12 @@ mod mac {
                 "Take the Beta Survey\u{2026}",
                 None,
             )?)
+            .item(&item(
+                app,
+                "help.rate",
+                crate::store_review::RATE_MENU_LABEL,
+                None,
+            )?)
             .separator()
             .item(&item(app, "app.about", "About SkitchCraft", None)?);
         let help = if crate::cloud_switch::ENABLED {

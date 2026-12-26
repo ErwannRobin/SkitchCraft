@@ -53,6 +53,36 @@ Transporter still works for a manual upload.
 
 `APP_IDENTITY` and `INSTALLER_IDENTITY` choose other certificates than the defaults.
 
+## Ratings and reviews
+
+The store build asks for a rating with StoreKit instead of the "Star on GitHub" card of the direct download (rules
+and thresholds: "Rating the app" in [beta.md](beta.md)). It is the only build that does:
+`app/src-tauri/src/store_review.rs` compiles the StoreKit call only on macOS without the `web-purchase` feature, which
+`--no-default-features` leaves out, and the command `distribution_channel` tells the UI it runs the `appstore` build.
+
+- **By itself**, a moment after a successful export, copy or share: `+[SKStoreReviewController requestReview]`.
+  Apple decides whether the prompt shows (at most three times in 365 days, never when the person turned off in-app
+  ratings in the App Store settings), and the app is not told. The app counts each call as one ask (three in all,
+  60 days apart).
+- **Help ▸ Rate SkitchCraft…**: opens the review page of the App Store,
+  `macappstore://apps.apple.com/app/id<APP_STORE_ID>?action=write-review`. While `APP_STORE_ID` is empty it asks
+  StoreKit for its prompt instead, which may show nothing.
+- **`APP_STORE_ID` is empty today**: the app has no App Store Connect record in this repository yet. Once the app is
+  created (One-time setup, step 4), copy its "Apple ID" (App Store Connect, App Information: a number such as
+  `1234567890`) into the constant `APP_STORE_ID` of `store_review.rs`. A test refuses anything but digits.
+- **The API.** `SKStoreReviewController` exists since macOS 10.14 and is deprecated since macOS 15 in favour of
+  `AppStore.requestReview(in:)` (macOS 13+), which exists in Swift only: Rust cannot call it without a Swift shim.
+  The Objective-C call still works (checked on macOS 27.2: the class and `+requestReview` are there); the code looks
+  both up at run time, so a system without them gets no prompt instead of a crash. No crate was added: `objc2` sends
+  the message, and StoreKit is linked with a `#[link]` attribute in the store build only.
+- **To check** — **to test.** Apple's documentation says the prompt always shows in a development build, so that
+  it can be tested, and never in a TestFlight build. With `make appstore-local`: set `rating` in the session store to
+  five successes and a first use three days ago (or use the app that long), export a picture, and check that the
+  prompt shows 2.5 seconds later, and not over a sheet. Check Help ▸ Rate SkitchCraft… with and without an
+  `APP_STORE_ID`. Whether the prompt shows for real customers can only be seen in the published app.
+- **Before the first submission**: set `APP_STORE_ID`. Apple asks not to call the prompt from a button or a menu,
+  because it may show nothing; with the id, the Help entry opens the review page instead, as Apple recommends.
+
 ## Open points before the first submission
 
 Check each one on a sandboxed build before submitting. Status: **fixed in code** (still to confirm on a sandboxed

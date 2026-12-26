@@ -355,6 +355,8 @@ All of it is in `app/src/support/` and `app/src-tauri/src/support.rs`.
   with `~`.
 - **Updates**: a check 20 seconds after start, at most once a day (Settings, General, Updates turns it off), and
   **Check for Updates…** at any time. Installing restarts the app; unsaved work is asked about first, as for Quit.
+- **Rating**: after real use, a request to star the repository on GitHub, or to rate the app in the Mac App Store
+  build (see "Rating the app" below).
 
 Nothing is sent without the tester's action, except the daily update check, which only downloads `latest.json`.
 
@@ -431,6 +433,41 @@ used a version without surveys gets only the Week 1 survey, a week after updatin
 opens the survey that fits at any time.
 
 Read the answers in Tally (workspace "My workspace").
+
+## Rating the app
+
+Once in a while the app asks someone who really uses it to rate it (`app/src/support/rating.ts` holds the rules,
+`useRating.tsx` asks):
+
+- **Mac App Store build**: StoreKit's own review prompt (`app/src-tauri/src/store_review.rs`, see
+  [app-store.md](app-store.md)). Apple decides whether it shows; the app is not told.
+- **Other desktop builds** (macOS dmg, Windows, Linux): a small card in a corner of the window, like a survey offer,
+  that offers to star the repository on GitHub. **Star on GitHub** only opens the page in the browser (GitHub has no
+  way to star without signing in); **Not now** closes the card; **Don't ask again** ends the asks.
+- **Online demo**: nothing is asked.
+
+The rules:
+
+| Rule | Value | Constant |
+| --- | --- | --- |
+| Successful exports, copies or shares before the first ask | 5 | `MIN_SUCCESSES` |
+| Days since the first use | 3 | `MIN_AGE_MS` |
+| Asks in all | 3 | `MAX_ASKS` |
+| Pause after an ask | 60 days | `PAUSE_MS` |
+
+- A success is a picture written to a file (Save, Save As, Export), a PDF or a video saved, the picture copied, a
+  share link made, or the picture sent to a system share service. Saving an editable `.skitchcraft` document does not
+  count.
+- The ask comes 2.5 seconds after such a success, and only at a calm moment: no capture, no recording, no edit in
+  progress, no sheet, dialog or menu open, the window visible. Otherwise nothing is asked until the next success.
+- Opening the page (from the card or from the Help menu) or "Don't ask again" ends the asks for good.
+- Beta surveys come first: nothing is asked in a session where a survey was offered, in the two days after a survey
+  offer, or while a survey is due. A survey offer also waits while the card is on screen.
+- **Help ▸ Star on GitHub…** (**Help ▸ Rate SkitchCraft…** in the Mac App Store build) and the same command in the
+  palette work at any time: they open the GitHub page, or the App Store review (app-store.md).
+
+Nothing is counted on a server and nothing is sent: the count of successes (it stops at 5), the first use and the
+asks live in the `rating` preference of the session store, on the computer.
 
 ## Before 1.0
 
