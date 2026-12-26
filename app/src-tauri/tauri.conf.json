@@ -49,7 +49,8 @@
     "windows": {
       "nsis": {
         "installerIcon": "./nsis/installer.ico",
-        "uninstallerIcon": "./icons/icon.ico"
+        "uninstallerIcon": "./icons/icon.ico",
+        "installerHooks": "./nsis/hooks.nsh"
       }
     },
     "fileAssociations": [
