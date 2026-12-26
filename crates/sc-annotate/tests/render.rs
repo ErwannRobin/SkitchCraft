@@ -91,6 +91,7 @@ fn json_shapes() {
 fn rect_stroke_and_fill() {
     let mut b = canvas(30, 30);
     let a = [Annotation::Rect {
+        spotlight: None,
         corner_radius: 0.0,
         id: "r".into(),
         bounds: r(5.0, 5.0, 20.0, 20.0),
@@ -108,6 +109,7 @@ fn rect_stroke_and_fill() {
 
     let mut b = canvas(30, 30);
     let a = [Annotation::Rect {
+        spotlight: None,
         corner_radius: 0.0,
         id: "r".into(),
         bounds: r(5.0, 5.0, 20.0, 20.0),
@@ -125,6 +127,7 @@ fn rect_stroke_and_fill() {
 fn ellipse() {
     let mut b = canvas(40, 40);
     let a = [Annotation::Ellipse {
+        spotlight: None,
         id: "e".into(),
         bounds: r(0.0, 0.0, 40.0, 40.0),
         stroke: None,
@@ -167,6 +170,7 @@ fn halo_is_white_just_outside_stroked_rect() {
     let dark = [20u8, 20, 30, 255];
     let mut b: Vec<u8> = dark.repeat(100 * 100);
     let a = [Annotation::Rect {
+        spotlight: None,
         corner_radius: 0.0,
         id: "r".into(),
         bounds: r(30.0, 30.0, 40.0, 40.0),
@@ -187,6 +191,7 @@ fn halo_is_white_just_outside_stroked_rect() {
 fn shadow_darkens_below_shape() {
     let mut b = canvas(100, 100);
     let a = [Annotation::Rect {
+        spotlight: None,
         corner_radius: 0.0,
         id: "r".into(),
         bounds: r(30.0, 30.0, 40.0, 40.0),
@@ -206,6 +211,7 @@ fn shadow_darkens_below_shape() {
 fn rounded_rect_clips_corner() {
     let mut b = canvas(60, 60);
     let a = [Annotation::Rect {
+        spotlight: None,
         corner_radius: 15.0,
         id: "r".into(),
         bounds: r(10.0, 10.0, 40.0, 40.0),
@@ -466,6 +472,7 @@ fn draw_order() {
             shape: Default::default(),
         },
         Annotation::Rect {
+            spotlight: None,
             corner_radius: 0.0,
             id: "r".into(),
             bounds: r(10.0, 10.0, 10.0, 10.0),
@@ -489,6 +496,7 @@ fn degenerate_inputs_do_not_panic() {
     let big = 1e300;
     let anns = vec![
         Annotation::Rect {
+            spotlight: None,
             corner_radius: 0.0,
             id: "1".into(),
             bounds: r(nan, 0.0, 5.0, 5.0),
@@ -498,6 +506,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Rect {
+            spotlight: None,
             corner_radius: 0.0,
             id: "2".into(),
             bounds: r(-50.0, -50.0, 0.0, 0.0),
@@ -507,6 +516,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Rect {
+            spotlight: None,
             corner_radius: 0.0,
             id: "3".into(),
             bounds: r(0.0, 0.0, -5.0, 5.0),
@@ -516,6 +526,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Ellipse {
+            spotlight: None,
             id: "4".into(),
             bounds: r(0.0, 0.0, 0.0, 0.0),
             stroke: Some(st(RED, 1.0)),
@@ -524,6 +535,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Ellipse {
+            spotlight: None,
             id: "5".into(),
             bounds: r(big, big, big, big),
             stroke: Some(st(RED, big)),
@@ -848,6 +860,7 @@ fn huge_shadow_is_skipped_with_warning() {
     let (w, h) = (4100u32, 4100u32);
     let mut b = canvas(w, h);
     let a = [Annotation::Rect {
+        spotlight: None,
         id: "big".into(),
         bounds: r(10.0, 10.0, 4000.0, 4000.0),
         stroke: Some(st(RED, 4.0)),
@@ -875,6 +888,7 @@ fn translucent_body_hides_halo() {
         v[3] = 255;
     }
     let a = [Annotation::Rect {
+        spotlight: None,
         id: "t".into(),
         bounds: r(20.0, 20.0, 60.0, 60.0),
         stroke: Some(st(c, 10.0)),

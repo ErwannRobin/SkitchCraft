@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
-  OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, paletteTools,
-  type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeVariant, type SizeId, type ToolId,
+  OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, paletteTools, shapeFillOf, shapeFillPatch,
+  type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeFill, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
 import type { Color } from '../lib/types';
 import { TOOL_LABEL } from './commands';
@@ -19,6 +19,7 @@ import { useAdvanced } from './advancedMode';
 const SHAPES: { id: ShapeVariant; label: string }[] = [
   { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
 ];
+const FILLS: { id: ShapeFill; label: string }[] = [{ id: 'outline', label: 'Outline' }, { id: 'filled', label: 'Filled' }, { id: 'spotlight', label: 'Spotlight' }];
 const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }];
 const REDACTS: { id: RedactVariant; label: string }[] = [
   { id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' },
@@ -81,9 +82,12 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
   const endHold = () => window.clearTimeout(hold.current.timer);
   const choose = (patch: StylePatch) => { annot.setStyle(patch); annot.setTool(tool); close(); };
   const fillable = st.shape !== 'highlightBox' && st.shape !== 'line';
-  const chooseFill = (shapeFill: boolean) => {
+  // the spotlight is an advanced option; in simple mode it only shows while it is on, to turn it off
+  const [advanced] = useAdvanced();
+  const fill = shapeFillOf(st), fills = FILLS.filter((f) => f.id !== 'spotlight' || advanced || fill === 'spotlight');
+  const chooseFill = (f: ShapeFill) => {
     if (!fillable) return;
-    annot.setStyle({ shapeFill });
+    annot.setStyle(shapeFillPatch(f));
     if (annot.selectedIds.length === 0) annot.setTool(tool); // keep a selection: switching tool would clear it
     close();
   };
@@ -105,15 +109,15 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
       </button>
       {open && variants && !disabled && (
         <Flyout>
-        <PopList label={`${TOOL_LABEL[tool]} variants`} cols={list.length + (tool === 'shape' ? 2 : 0)} className="side flyout">
+        <PopList label={`${TOOL_LABEL[tool]} variants`} cols={list.length + (tool === 'shape' ? fills.length : 0)} className="side flyout">
           {list.map((v) => (
             <button key={v.id} type="button" data-item role="menuitemradio" aria-checked={v.checked} aria-label={t(v.label)} title={t(v.label)} className="pop-item icon-item" onClick={() => choose(v.patch)}>
               {v.icon}
             </button>
           ))}
-          {tool === 'shape' && [{ id: 'outline' as const, label: 'Outline', on: false }, { id: 'filled' as const, label: 'Filled', on: true }].map((f) => (
-            <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && st.shapeFill === f.on} aria-disabled={!fillable} aria-label={t(f.label)}
-              title={fillable ? f.label : `${f.label} (not for highlight box or line)`} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.on)}>
+          {tool === 'shape' && fills.map((f) => (
+            <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && fill === f.id} aria-disabled={!fillable} aria-label={t(f.label)}
+              title={fillable ? f.label : `${f.label} (not for highlight box or line)`} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.id)}>
               <GlyphIcon g={FILL_GLYPH[f.id]} />
             </button>
           ))}

@@ -22,6 +22,10 @@ export interface ToolStyle {
   shape: ShapeVariant;
   /** P0: rect / round rect / ellipse are filled with `color` (highlightBox ignores it). */
   shapeFill: boolean;
+  /** Rect / round rect / ellipse are spotlights: everything outside them is dimmed (never with `shapeFill`). */
+  shapeSpotlight: boolean;
+  /** Dim strength of the spotlights, 0..1 (the opacity of the black layer around them). */
+  spotlightDim: number;
   pen: PenVariant;
   redact: RedactVariant;
   /** Measure tool: how much a colour channel (0–255) may change before the edge search stops. */
@@ -29,6 +33,14 @@ export interface ToolStyle {
   /** Measure tool: physical px per logical px; 0 = what the picture says (annotate/ruler.ts `pictureScale`). */
   measureScale: number;
 }
+
+/** Dim strength of a new spotlight, and the range the slider offers. */
+export const SPOTLIGHT_DIM = { default: 0.55, min: 0.1, max: 0.9 } as const;
+
+/** What the shape tool's fill choice offers: only the outline, filled, or the outline with everything around it dimmed. */
+export type ShapeFill = 'outline' | 'filled' | 'spotlight';
+export const shapeFillOf = (s: Pick<ToolStyle, 'shapeFill' | 'shapeSpotlight'>): ShapeFill => (s.shapeSpotlight ? 'spotlight' : s.shapeFill ? 'filled' : 'outline');
+export const shapeFillPatch = (f: ShapeFill): Pick<ToolStyle, 'shapeFill' | 'shapeSpotlight'> => ({ shapeFill: f === 'filled', shapeSpotlight: f === 'spotlight' });
 
 /** Crop tool aspect ratio (P0: "free crop and common aspect ratios"). `portrait` swaps width and height. */
 export type CropRatioId = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9';
@@ -80,6 +92,8 @@ export const DEFAULT_STYLE: ToolStyle = {
   size: 'l',
   shape: 'roundRect',
   shapeFill: false,
+  shapeSpotlight: false,
+  spotlightDim: SPOTLIGHT_DIM.default,
   pen: 'pen',
   redact: 'pixelate',
   measureTolerance: TOLERANCE.default,
