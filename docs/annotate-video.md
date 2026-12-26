@@ -34,10 +34,10 @@ Backends, tried in order:
    (`AVAssetReaderTrackOutput` with nil settings → `AVAssetWriterInput` nil settings + `sourceFormatHint`). One thread,
    interleaved: loop appending a video sample when the video input `isReadyForMoreMediaData`, an audio sample when the
    audio input is, short sleep when neither. Poster = first frame from the same reader.
-2. **ffmpeg** (`find_ffmpeg()` in media.rs), any OS: poster via `-frames:v 1 -f rawvideo -pix_fmt rgba pipe:` (+ size from
-   `ffprobe` or from a first PNG); rewrite by piping raw RGBA frames out of one ffmpeg and into a second one
+2. **ffmpeg** (`sc_ffmpeg::find`), any OS: poster via `-frames:v 1 -f image2pipe
+   -c:v pam -pix_fmt rgba pipe:1`; rewrite by piping raw RGBA frames out of one ffmpeg and into a second one
    (`-f rawvideo -pix_fmt rgba -s WxH -r <src fps> -i pipe: -i src -map 0:v -map 1:a? -c:a copy`, `libx264 -crf 18
-   -pix_fmt yuv420p` falling back to `h264_videotoolbox`, `-movflags +faststart`). ffmpeg auto-rotates by default:
+   -pix_fmt yuv420p` or the next encoder of `sc_ffmpeg::Encoder`, `-movflags +faststart`). ffmpeg auto-rotates by default:
    frames come out upright.
 3. Neither: `EngineError::Unsupported("…needs ffmpeg…")`.
 

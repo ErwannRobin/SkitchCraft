@@ -47,7 +47,7 @@ A recording can show an app in full screen, or a screen with a full-screen app o
    | Platform | Recorder | File |
    | --- | --- | --- |
    | macOS | `/usr/sbin/screencapture -v -x -R x,y,w,h` (Screen Recording permission) | `.mov` |
-   | Windows | `ffmpeg -f gdigrab` (ffmpeg on `PATH`) | `.mp4` |
+   | Windows | `ffmpeg -f gdigrab` (the installed one, else the one shipped with the app) | `.mp4` |
    | Linux X11 | `ffmpeg -f x11grab` | `.mp4` |
    | Linux Wayland (wlroots) | `wf-recorder -g <slurp geometry>` | `.mp4` |
 
@@ -79,18 +79,20 @@ otherwise it shows a "Recording…" status with Stop and Discard.
 When no recorder is found (`video_modes` empty), the Region and Screen record buttons and commands stay on and open
 the **Set up video recording** sheet (`platform/RecordSetupSheet.tsx`, data from `sc_capture::record::setup`):
 
-- **Windows:** **Install for me** runs `winget install --id Gyan.FFmpeg -e` (no console window, agreements
-  accepted), when winget exists. The command is also shown with a Copy button.
+- **Windows:** the installer ships `ffmpeg.exe` (decision D25), so this only shows in a development build or when the
+  file is gone (an antivirus). The sheet gives `winget install --id Gyan.FFmpeg -e` with a Copy button; the app never
+  installs anything itself (a hidden winget looked like malware to Avast).
 - **Linux:** the install command for the package manager found (`apt`, `dnf`, `pacman`, `zypper`), with Copy. Fedora
   gets `ffmpeg-free`. Wayland asks for `wf-recorder slurp`. No automatic install: it needs an admin password.
 - A link to the download page, and **Check again**, which reads the capabilities again (no restart). When recording
   works, **Start recording** starts the recording that was asked for.
 
-winget's PATH change only reaches processes started after it, so `find_ffmpeg` (in `sc-capture` and `sc-engine`) also
+winget's PATH change only reaches processes started after it, so `sc_ffmpeg::find` also
 looks in `%LOCALAPPDATA%\Microsoft\WinGet\Links` and the package's own `bin` folder.
 
-Encoder: ffmpeg uses libx264 when its build has it, else libopenh264 (Fedora's `ffmpeg-free` has no libx264), else
-the built-in `mpeg4`.
+Encoder (`sc_ffmpeg::Encoder`): libx264 when the build has it, else Windows' own (`h264_mf`, tried on two frames of the
+recording's size first), the Mac's (`h264_videotoolbox`), libopenh264 (Fedora's `ffmpeg-free` has no libx264), else the
+built-in `mpeg4`.
 
 ## Code
 
@@ -118,4 +120,5 @@ ScreenCaptureKit recorder (`screen_mac`) records a display without it, and the p
 the microphone through PulseAudio were checked by hand with null sinks). Also to check: helper windows over a
 full-screen app's Space on macOS, and the record shortcuts there. To check on a Mac and a
 Windows PC: the stop signal of `screencapture -v`, the region coordinates on HiDPI and mixed-DPI setups, the
-transparent overlay above the macOS menu bar, and gdigrab offsets with display scaling.
+transparent overlay above the macOS menu bar, gdigrab offsets with display scaling, and the
+quality of `h264_mf` with the shipped ffmpeg (Wine has no H.264 encoder to try it with).
