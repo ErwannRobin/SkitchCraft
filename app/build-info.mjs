@@ -19,7 +19,7 @@ export function buildInfo(now = new Date()) {
 
 /** Whether a build offers SkitchCraft Cloud when SKITCHCRAFT_CLOUD is neither 1 nor 0 (same as CLOUD_DEFAULT in
  * src-tauri/src/cloud_switch.rs). */
-export const CLOUD_DEFAULT = false;
+export const CLOUD_DEFAULT = true;
 
 /** SkitchCraft Cloud: SKITCHCRAFT_CLOUD=1 turns it on, 0 off, else CLOUD_DEFAULT (the Rust side reads it too). */
 export function cloudSwitch(env = process.env, fallback = CLOUD_DEFAULT) {
