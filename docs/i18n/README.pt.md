@@ -75,6 +75,7 @@ Na maioria das vezes você não precisa de um editor de fotos. Você precisa **m
 - **Texto** com um halo automático, para continuar legível em imagens carregadas.
 - **Formas**: retângulos (arredondados ou não) e elipses, com contorno ou preenchidos.
 - **Caneta e marca-texto**, **passos numerados** (1, 2, 3…) para tutoriais.
+- **Holofote**: escurece tudo, exceto uma ou mais áreas (retângulo ou elipse), com intensidade ajustável.
 - **Carimbos**: Aprovado, Rejeitado, Atenção, Info, Aviso, Amei, Confidencial, Em espera, com rótulos editáveis.
 - **Adesivos de emoji** a partir de um painel com busca.
 - Mova, redimensione, gire, troque a cor, duplique e organize qualquer objeto; o estilo acompanha a sua seleção.

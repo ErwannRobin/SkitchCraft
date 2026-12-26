@@ -75,6 +75,7 @@ Meistens brauchst du keinen Fotoeditor. Du musst jemandem **etwas zeigen**: eine
 - **Text** mit automatischem Lichthof, damit er auch auf unruhigen Bildern lesbar bleibt.
 - **Formen**: Rechtecke (mit oder ohne abgerundete Ecken) und Ellipsen, als Kontur oder gefüllt.
 - **Stift und Textmarker**, **Schrittnummern** (1, 2, 3…) für Anleitungen.
+- **Spotlight**: dunkelt alles außer einem oder mehreren Bereichen ab (Rechteck oder Ellipse), mit einstellbarer Stärke.
 - **Stempel**: Genehmigt, Abgelehnt, Warnung, Info, Hinweis, Liebe, Vertraulich, Wartend, mit bearbeitbaren Beschriftungen.
 - **Emoji-Sticker** aus einem durchsuchbaren Bedienfeld.
 - Jedes Objekt verschieben, skalieren, drehen, umfärben, duplizieren und anordnen; der Stil folgt deiner Auswahl.

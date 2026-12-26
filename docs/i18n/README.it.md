@@ -75,6 +75,7 @@ Il più delle volte non serve un editor di foto. Serve **mostrare qualcosa a qua
 - **Testo** con un alone automatico, così resta leggibile anche su immagini piene di dettagli.
 - **Forme**: rettangoli (arrotondati o no) ed ellissi, con solo contorno o riempiti.
 - **Penna ed evidenziatore**, **passaggi numerati** (1, 2, 3…) per i tutorial.
+- **Riflettore**: scurisce tutto tranne una o più aree (rettangolo o ellisse), con intensità regolabile.
 - **Timbri**: Approvato, Rifiutato, Attenzione, Info, Nota, Adoro, Riservato, In attesa, con etichette modificabili.
 - **Adesivi emoji** da un pannello con ricerca.
 - Sposta, ridimensiona, ruota, ricolora, duplica e riordina qualsiasi oggetto; lo stile segue la tua selezione.

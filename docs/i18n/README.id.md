@@ -75,6 +75,7 @@ Sering kali Anda tidak butuh editor foto. Anda butuh **menunjukkan sesuatu kepad
 - **Teks** dengan lingkar cahaya otomatis, sehingga tetap terbaca di gambar yang ramai.
 - **Bentuk**: persegi panjang (sudut membulat atau tidak) dan elips, hanya garis tepi atau terisi.
 - **Pena dan stabilo**, **nomor langkah** (1, 2, 3…) untuk tutorial.
+- **Sorotan**: meredupkan semuanya kecuali satu atau beberapa area (persegi panjang atau elips), dengan kekuatan yang bisa diatur.
 - **Cap**: Disetujui, Ditolak, Peringatan, Info, Catatan, Suka, Rahasia, Ditunda, dengan label yang bisa diedit.
 - **Stiker emoji** dari panel yang bisa dicari.
 - Pindahkan, ubah ukuran, putar, ganti warna, duplikasi, dan susun objek apa pun; gayanya mengikuti pilihan Anda.

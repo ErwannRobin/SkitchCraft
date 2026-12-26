@@ -75,6 +75,7 @@ La mayoría de las veces no necesitas un editor de fotos. Necesitas **enseñarle
 - **Texto** con un halo automático, para que se lea bien sobre imágenes cargadas.
 - **Formas**: rectángulos (redondeados o no) y elipses, con contorno o rellenas.
 - **Lápiz y rotulador**, **pasos numerados** (1, 2, 3…) para tutoriales.
+- **Foco**: oscurece todo salvo una o varias zonas (rectángulo o elipse), con intensidad ajustable.
 - **Sellos**: Aprobado, Rechazado, Aviso, Info, Nota, Me encanta, Confidencial, En espera, con etiquetas editables.
 - **Pegatinas de emoji** desde un panel con buscador.
 - Mueve, redimensiona, gira, cambia el color, duplica y ordena cualquier objeto; el estilo sigue a tu selección.
