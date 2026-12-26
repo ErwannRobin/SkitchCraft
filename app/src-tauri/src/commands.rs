@@ -3811,6 +3811,49 @@ fn openable_url(url: &str) -> bool {
             .any(|c| c.is_whitespace() || c.is_control() || c == '"')
 }
 
+/// Opens `url` with the application registered for its scheme. Not through `explorer <url>`: it reads its argument as
+/// a command line of its own, and opens a folder window when it cannot make sense of it (the long address of the
+/// feedback page).
+#[cfg(target_os = "windows")]
+fn shell_open(url: &str) -> std::io::Result<()> {
+    use windows_sys::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    let (verb, target) = (wide("open"), wide(url));
+    // SAFETY: the strings are NUL-terminated and outlive the call; null pointers are allowed for the rest. The shell
+    // may use COM, which is closed on this thread only when this call opened it.
+    let code = unsafe {
+        let com = CoInitializeEx(
+            std::ptr::null(),
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+        );
+        let code = ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        ) as usize;
+        if com >= 0 {
+            CoUninitialize();
+        }
+        code
+    };
+    // Above 32 means started.
+    if code > 32 {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "Windows could not open the link (code {code})"
+        )))
+    }
+}
+
 /// Opens a web or mail link (https, http, mailto) in the default application.
 #[tauri::command]
 pub async fn open_url(url: String) -> Result<(), CmdError> {
@@ -3821,7 +3864,7 @@ pub async fn open_url(url: String) -> Result<(), CmdError> {
         #[cfg(target_os = "macos")]
         let st = std::process::Command::new("open").arg(&url).status();
         #[cfg(target_os = "windows")]
-        let st = std::process::Command::new("explorer").arg(&url).status();
+        let st = shell_open(&url);
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let st = std::process::Command::new("xdg-open").arg(&url).status();
         st.map(|_| ()).map_err(CmdError::from)
