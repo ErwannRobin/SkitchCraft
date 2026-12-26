@@ -46,6 +46,12 @@
         "applicationFolderPosition": { "x": 490, "y": 190 }
       }
     },
+    "windows": {
+      "nsis": {
+        "installerIcon": "./nsis/installer.ico",
+        "uninstallerIcon": "./icons/icon.ico"
+      }
+    },
     "fileAssociations": [
       {
         "ext": ["skitchcraft"],
