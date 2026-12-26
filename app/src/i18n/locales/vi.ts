@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Ảnh và liên kết của bạn vẫn ở trong tài khoản. Thiết bị này sẽ ngừng hiển thị chúng cho đến khi bạn đăng nhập lại.",
   "{n} pictures from this device are now in your account.": "{n} ảnh từ thiết bị này hiện có trong tài khoản của bạn.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} ảnh từ thiết bị này đã được thêm vào {total} ảnh có sẵn trong tài khoản của bạn.",
+  "Save folder": "Thư mục lưu",
+  "No folder: Save asks where to save": "Chưa có thư mục: Lưu sẽ hỏi nơi lưu",
+  "Choose a folder…": "Chọn thư mục…",
+  "Could not change the save folder: {reason}": "Không thể thay đổi thư mục lưu: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} lưu ảnh mới, chẳng hạn ảnh chụp màn hình, vào thư mục này mà không hỏi, với một tên chưa được dùng. Lưu thành sẽ mở tại thư mục này. Ảnh mở từ một tệp được lưu vào chính tệp đó.",
+  "The save folder was not found": "Không tìm thấy thư mục lưu",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft không thể ghi vào thư mục lưu",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Hãy chọn nơi lưu ảnh này. Bạn có thể đổi thư mục lưu trong Cài đặt.",
 };
 export default strings;

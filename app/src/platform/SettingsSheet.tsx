@@ -18,6 +18,7 @@ import { useModal } from '../ui/useModal';
 import { AUTO_UPDATE_PREF } from '../support/useSupport';
 import type { WheelMode } from '../ui/commands';
 import { formatAccelerator, recordKey } from './accelerator';
+import { SAVE_FOLDER_PREF } from '../session/saveFolder';
 import './platform.css';
 
 /** Pref: copy each new screenshot to the system clipboard (absent: on). */
@@ -70,6 +71,9 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const [quality, setQuality] = useState(90);
   const [lossless, setLossless] = useState(false);
   const [compress, setCompress] = useState(false);
+  /** The folder Save writes new pictures to (null: none, Save asks). The section is hidden where the backend has none (the browser). */
+  const [saveFolder, setSaveFolder] = useState<string | null>(null);
+  const [saveFolderError, setSaveFolderError] = useState<string | null>(null);
   const [wheel, setWheel] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
   /** SkitchCraft Cloud: what Share link publishes by default (desktop only: the section is hidden in the browser). */
   const [shareMode, setShareMode] = useState<ShareMode>(shareModePref);
@@ -99,6 +103,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
     void backend.prefGet<number>('export.quality').then((v) => { if (live && typeof v === 'number') setQuality(Math.min(100, Math.max(1, Math.round(v)))); }).catch(() => {});
     void backend.prefGet<boolean>('export.webpLossless').then((v) => { if (live && typeof v === 'boolean') setLossless(v); }).catch(() => {});
     void backend.prefGet<boolean>('export.pngCompress').then((v) => { if (live && typeof v === 'boolean') setCompress(v); }).catch(() => {});
+    void backend.prefGet<string>(SAVE_FOLDER_PREF).then((v) => { if (live && typeof v === 'string' && v.trim()) setSaveFolder(v); }).catch(() => {});
     void backend.traySettings().then((s) => { if (live) setTray(s); }).catch(() => {});
     void backend.updateSupported().then(async (ok) => {
       if (!ok) return;
@@ -155,6 +160,16 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   };
   const setLosslessPref = (v: boolean) => { setLossless(v); void backend.prefSet('export.webpLossless', v).catch(() => {}); };
   const setCompressPref = (v: boolean) => { setCompress(v); void backend.prefSet('export.pngCompress', v).catch(() => {}); };
+  const storeSaveFolder = async (path: string | null) => {
+    setSaveFolderError(null);
+    try { await backend.setSaveFolder?.(path); setSaveFolder(path); }
+    catch (e) { setSaveFolderError(t('Could not change the save folder: {reason}', { reason: errorMessage(e).message })); }
+  };
+  const chooseSaveFolder = async () => {
+    setSaveFolderError(null);
+    try { const picked = await backend.pickFolder(); if (picked) await storeSaveFolder(picked); }
+    catch (e) { setSaveFolderError(t('Could not change the save folder: {reason}', { reason: errorMessage(e).message })); }
+  };
   const setAutoUpdatePref = (v: boolean) => { setAutoUpdate(v); void backend.prefSet(AUTO_UPDATE_PREF, v).catch(() => {}); };
   const setTrayPref = (change: Partial<TraySettings>) => {
     if (!tray) return;
@@ -244,6 +259,20 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             <label className="set-check"><input type="checkbox" checked={compress} onChange={(e) => setCompressPref(e.target.checked)} />{t('Compress PNG (at most 256 colours)')}</label>
             <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
           </section>
+          {backend.setSaveFolder && (
+          <section aria-labelledby="set-save-folder">
+            <h3 id="set-save-folder">{t('Save folder')}</h3>
+            <div className="set-folder">
+              <span id="set-save-folder-path" className={saveFolder ? 'set-folder-path' : 'set-folder-path none'} title={saveFolder ?? undefined}>
+                {saveFolder ? <bdi>{saveFolder}</bdi> : t('No folder: Save asks where to save')}
+              </span>
+              <button type="button" className="set-reset" aria-describedby="set-save-folder-path" onClick={() => void chooseSaveFolder()}>{t('Choose a folder…')}</button>
+              {saveFolder && <button type="button" className="set-reset" aria-describedby="set-save-folder-path" onClick={() => void storeSaveFolder(null)}>{t('Clear')}</button>}
+            </div>
+            {saveFolderError && <p className="set-error" role="alert">{saveFolderError}</p>}
+            <p className="set-note">{t('{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.', { keys: mac ? '⌘S' : 'Ctrl+S' })}</p>
+          </section>
+          )}
           {CLOUD_ENABLED && backend.cloudPublish && (
           <section aria-labelledby="set-share">
             <h3 id="set-share">{t('Share link')}</h3>

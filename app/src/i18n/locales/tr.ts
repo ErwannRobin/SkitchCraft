@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Görselleriniz ve bağlantılarınız hesabınızda kalır. Yeniden oturum açana kadar bu cihaz onları göstermez.",
   "{n} pictures from this device are now in your account.": "Bu cihazdaki {n} görsel artık hesabınızda.",
   "{n} pictures from this device joined the {total} already in your account.": "Bu cihazdaki {n} görsel, hesabınızdaki {total} görsele eklendi.",
+  "Save folder": "Kaydetme klasörü",
+  "No folder: Save asks where to save": "Klasör yok: Kaydet nereye kaydedileceğini sorar",
+  "Choose a folder…": "Klasör seç…",
+  "Could not change the save folder: {reason}": "Kaydetme klasörü değiştirilemedi: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys}, ekran görüntüsü gibi yeni bir resmi sormadan bu klasöre, henüz kullanılmayan bir adla kaydeder. Farklı Kaydet bu klasörde açılır. Bir dosyadan açılan resim kendi dosyasına kaydedilir.",
+  "The save folder was not found": "Kaydetme klasörü bulunamadı",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft kaydetme klasörüne yazamıyor",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Bu resmin nereye kaydedileceğini seçin. Kaydetme klasörünü Ayarlar’dan değiştirebilirsiniz.",
 };
 export default strings;

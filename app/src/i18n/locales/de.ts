@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Deine Bilder und Links bleiben in deinem Konto. Dieses Gerät zeigt sie erst wieder, wenn du dich neu anmeldest.",
   "{n} pictures from this device are now in your account.": "{n} Bilder von diesem Gerät sind jetzt in deinem Konto.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} Bilder von diesem Gerät sind zu den {total} in deinem Konto hinzugekommen.",
+  "Save folder": "Speicherordner",
+  "No folder: Save asks where to save": "Kein Ordner: „Sichern“ fragt nach dem Speicherort",
+  "Choose a folder…": "Ordner auswählen…",
+  "Could not change the save folder: {reason}": "Der Speicherordner konnte nicht geändert werden: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} sichert ein neues Bild, zum Beispiel ein Bildschirmfoto, ohne Nachfrage in diesem Ordner, unter einem noch freien Namen. „Sichern unter“ öffnet sich in diesem Ordner. Ein aus einer Datei geöffnetes Bild wird in seiner eigenen Datei gesichert.",
+  "The save folder was not found": "Der Speicherordner wurde nicht gefunden",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft kann nicht in den Speicherordner schreiben",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Wähle aus, wo dieses Bild gesichert werden soll. Den Speicherordner kannst du in den Einstellungen ändern.",
 };
 export default strings;

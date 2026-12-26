@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "تبقى صورك وروابطك في حسابك. يتوقف هذا الجهاز عن عرضها حتى تسجّل الدخول من جديد.",
   "{n} pictures from this device are now in your account.": "الصور من هذا الجهاز التي أصبحت في حسابك: {n}.",
   "{n} pictures from this device joined the {total} already in your account.": "الصور المضافة من هذا الجهاز إلى حسابك: {n}. كان فيه من قبل: {total}.",
+  "Save folder": "مجلد الحفظ",
+  "No folder: Save asks where to save": "لا يوجد مجلد: يسأل «حفظ» عن مكان الحفظ",
+  "Choose a folder…": "اختيار مجلد…",
+  "Could not change the save folder: {reason}": "تعذّر تغيير مجلد الحفظ: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "يحفظ {keys} الصورة الجديدة، مثل لقطة الشاشة، في هذا المجلد دون سؤال، وباسم غير مستخدم بعد. يفتح «حفظ باسم» في هذا المجلد. الصورة المفتوحة من ملف تُحفظ في ملفها نفسه.",
+  "The save folder was not found": "تعذّر العثور على مجلد الحفظ",
+  "SkitchCraft cannot write in the save folder": "لا يستطيع SkitchCraft الكتابة في مجلد الحفظ",
+  "Choose where to save this picture. You can change the save folder in Settings.": "اختر مكان حفظ هذه الصورة. يمكنك تغيير مجلد الحفظ من الإعدادات.",
 };
 export default strings;

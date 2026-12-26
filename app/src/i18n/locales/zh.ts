@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "你的图片和链接会保留在账户中。在你重新登录之前，此设备不再显示它们。",
   "{n} pictures from this device are now in your account.": "此设备上的 {n} 张图片现已在你的账户中。",
   "{n} pictures from this device joined the {total} already in your account.": "此设备上的 {n} 张图片已加入你账户中原有的 {total} 张图片。",
+  "Save folder": "保存文件夹",
+  "No folder: Save asks where to save": "未设置文件夹：保存时会询问保存位置",
+  "Choose a folder…": "选取文件夹…",
+  "Could not change the save folder: {reason}": "无法更改保存文件夹：{reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} 会将新图片（例如截图）直接保存到此文件夹，不再询问，并使用尚未占用的名称。“存储为”会在此文件夹中打开。从文件打开的图片会保存到它自己的文件。",
+  "The save folder was not found": "找不到保存文件夹",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft 无法写入保存文件夹",
+  "Choose where to save this picture. You can change the save folder in Settings.": "请选取此图片的保存位置。你可以在“设置”中更改保存文件夹。",
 };
 export default strings;

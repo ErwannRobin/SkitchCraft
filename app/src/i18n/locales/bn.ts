@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "আপনার ছবি ও লিংক আপনার অ্যাকাউন্টে থাকবে। আবার সাইন ইন না করা পর্যন্ত এই ডিভাইসে সেগুলো দেখা যাবে না।",
   "{n} pictures from this device are now in your account.": "এই ডিভাইসের {n}টি ছবি এখন আপনার অ্যাকাউন্টে আছে।",
   "{n} pictures from this device joined the {total} already in your account.": "এই ডিভাইসের {n}টি ছবি আপনার অ্যাকাউন্টে আগে থেকে থাকা {total}টি ছবির সঙ্গে যোগ হয়েছে।",
+  "Save folder": "সংরক্ষণের ফোল্ডার",
+  "No folder: Save asks where to save": "কোনো ফোল্ডার নেই: সংরক্ষণ করুন জিজ্ঞাসা করে কোথায় সংরক্ষণ করতে হবে",
+  "Choose a folder…": "ফোল্ডার বেছে নিন…",
+  "Could not change the save folder: {reason}": "সংরক্ষণের ফোল্ডার পরিবর্তন করা যায়নি: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} একটি নতুন ছবি, যেমন স্ক্রিনশট, জিজ্ঞাসা না করেই এই ফোল্ডারে এমন নামে সংরক্ষণ করে যা এখনও ব্যবহৃত হয়নি। এভাবে সংরক্ষণ করুন এই ফোল্ডারেই খোলে। কোনো ফাইল থেকে খোলা ছবি তার নিজের ফাইলেই সংরক্ষিত হয়।",
+  "The save folder was not found": "সংরক্ষণের ফোল্ডারটি পাওয়া যায়নি",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft সংরক্ষণের ফোল্ডারে লিখতে পারছে না",
+  "Choose where to save this picture. You can change the save folder in Settings.": "এই ছবিটি কোথায় সংরক্ষণ করবেন তা বেছে নিন। আপনি সেটিংসে সংরক্ষণের ফোল্ডার পরিবর্তন করতে পারেন।",
 };
 export default strings;
