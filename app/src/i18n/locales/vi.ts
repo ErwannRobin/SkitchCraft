@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "Ẩn cửa sổ này khi chụp",
   "Choose what to capture with the system’s own tool": "Chọn nội dung cần chụp bằng công cụ của hệ thống",
   "Copy each screenshot to the clipboard": "Sao chép mỗi ảnh chụp màn hình vào bảng nhớ tạm",
+  "Play a sound when a screenshot is taken": "Phát âm thanh khi chụp màn hình",
   "Copied to the clipboard": "Đã sao chép vào bảng nhớ tạm",
   "{w} × {h}, copied to the clipboard": "{w} × {h}, đã sao chép vào bảng nhớ tạm",
   "Export defaults": "Mặc định khi xuất",

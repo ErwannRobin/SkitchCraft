@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "Ukrywaj to okno podczas zrzutu",
   "Choose what to capture with the system’s own tool": "Wybieraj, co przechwycić, narzędziem systemowym",
   "Copy each screenshot to the clipboard": "Kopiuj każdy zrzut ekranu do schowka",
+  "Play a sound when a screenshot is taken": "Odtwarzaj dźwięk przy robieniu zrzutu ekranu",
   "Copied to the clipboard": "Skopiowano do schowka",
   "{w} × {h}, copied to the clipboard": "{w} × {h}, skopiowano do schowka",
   "Export defaults": "Domyślny eksport",

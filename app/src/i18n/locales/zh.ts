@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "截图时隐藏此窗口",
   "Choose what to capture with the system’s own tool": "使用系统自带工具选择截取内容",
   "Copy each screenshot to the clipboard": "将每张截图复制到剪贴板",
+  "Play a sound when a screenshot is taken": "截图时播放声音",
   "Copied to the clipboard": "已复制到剪贴板",
   "{w} × {h}, copied to the clipboard": "{w} × {h}，已复制到剪贴板",
   "Export defaults": "默认导出",

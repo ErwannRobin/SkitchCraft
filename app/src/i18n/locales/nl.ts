@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "Dit venster verbergen tijdens de opname",
   "Choose what to capture with the system’s own tool": "Met het hulpmiddel van het systeem kiezen wat wordt vastgelegd",
   "Copy each screenshot to the clipboard": "Elke schermafbeelding naar het klembord kopiëren",
+  "Play a sound when a screenshot is taken": "Een geluid afspelen bij het maken van een schermafbeelding",
   "Copied to the clipboard": "Naar het klembord gekopieerd",
   "{w} × {h}, copied to the clipboard": "{w} × {h}, naar het klembord gekopieerd",
   "Export defaults": "Standaardexport",

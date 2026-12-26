@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "Yakalarken bu pencereyi gizle",
   "Choose what to capture with the system’s own tool": "Neyin yakalanacağını sistemin kendi aracıyla seç",
   "Copy each screenshot to the clipboard": "Her ekran görüntüsünü panoya kopyala",
+  "Play a sound when a screenshot is taken": "Ekran görüntüsü alınırken ses çal",
   "Copied to the clipboard": "Panoya kopyalandı",
   "{w} × {h}, copied to the clipboard": "{w} × {h}, panoya kopyalandı",
   "Export defaults": "Dışa aktarma varsayılanları",

@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "कैप्चर के दौरान यह विंडो छिपाएँ",
   "Choose what to capture with the system’s own tool": "क्या कैप्चर करना है, यह सिस्टम के अपने टूल से चुनें",
   "Copy each screenshot to the clipboard": "हर स्क्रीनशॉट को क्लिपबोर्ड पर कॉपी करें",
+  "Play a sound when a screenshot is taken": "स्क्रीनशॉट लेने पर ध्वनि चलाएँ",
   "Copied to the clipboard": "क्लिपबोर्ड पर कॉपी किया गया",
   "{w} × {h}, copied to the clipboard": "{w} × {h}, क्लिपबोर्ड पर कॉपी किया गया",
   "Export defaults": "डिफ़ॉल्ट निर्यात",

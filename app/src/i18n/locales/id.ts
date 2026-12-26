@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "Sembunyikan jendela ini saat menangkap",
   "Choose what to capture with the system’s own tool": "Pilih yang akan ditangkap dengan alat bawaan sistem",
   "Copy each screenshot to the clipboard": "Salin setiap tangkapan layar ke papan klip",
+  "Play a sound when a screenshot is taken": "Putar suara saat tangkapan layar diambil",
   "Copied to the clipboard": "Disalin ke papan klip",
   "{w} × {h}, copied to the clipboard": "{w} × {h}, disalin ke papan klip",
   "Export defaults": "Ekspor bawaan",

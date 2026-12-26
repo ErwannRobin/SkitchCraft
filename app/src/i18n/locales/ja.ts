@@ -89,6 +89,7 @@ const strings: Record<string, string> = {
   "Hide this window while capturing": "キャプチャ中はこのウインドウを隠す",
   "Choose what to capture with the system’s own tool": "キャプチャする対象をシステム標準のツールで選ぶ",
   "Copy each screenshot to the clipboard": "スクリーンショットを毎回クリップボードにコピー",
+  "Play a sound when a screenshot is taken": "スクリーンショットの撮影時に音を鳴らす",
   "Copied to the clipboard": "クリップボードにコピーしました",
   "{w} × {h}, copied to the clipboard": "{w} × {h}、クリップボードにコピーしました",
   "Export defaults": "書き出しのデフォルト",
