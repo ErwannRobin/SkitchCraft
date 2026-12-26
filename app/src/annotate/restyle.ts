@@ -2,6 +2,7 @@ import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH, roundedCornerRadius } from './geometry';
 import { SIZE_FACTORS, STAMPS, stepSizeId, type SizeId, type ToolStyle } from './toolState';
 import { t } from '../i18n';
+import { clampDim, isSpotlight } from './spotlight';
 
 const sameRgb = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b;
 
@@ -48,6 +49,17 @@ export function fillAnnotation(a: Annotation, filled: boolean): Annotation {
   return a.stroke ? { ...a, fill: null } : a;
 }
 
+/**
+ * Turn a rect / ellipse into a spotlight of strength `dim` (an outline: a fill would cover the area to show), or back.
+ * Other kinds, and shapes without a stroke, are untouched.
+ */
+export function spotlightAnnotation(a: Annotation, on: boolean, dim: number): Annotation {
+  if ((a.kind !== 'rect' && a.kind !== 'ellipse') || on === isSpotlight(a)) return a;
+  if (on) return a.stroke ? { ...a, fill: null, spotlight: dim } : a;
+  const { spotlight: _, ...rest } = a;
+  return rest;
+}
+
 /** Resize one annotation to the size step whose base width is `w` (same mapping as new annotations). */
 export function resizeAnnotation(a: Annotation, w: number): Annotation {
   switch (a.kind) {
@@ -78,7 +90,7 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
     case 'arrow': out.color = a.stroke.color; w = a.stroke.width / (a.head === false ? 1 : ARROW_WIDTH); break;
     case 'rect': case 'ellipse': {
       const c = a.stroke?.color ?? a.fill; if (c) out.color = { ...c, a: 255 };
-      out.shapeFill = a.fill != null; w = a.stroke?.width ?? null; break;
+      out.shapeFill = a.fill != null; out.shapeSpotlight = isSpotlight(a); if (isSpotlight(a)) out.spotlightDim = clampDim(a.spotlight); w = a.stroke?.width ?? null; break;
     }
     case 'pen': out.color = { ...a.stroke.color, a: 255 }; w = a.stroke.width / (a.highlighter ? 6 : 1); break;
     case 'text': out.color = a.color; w = a.size / 8; break;
@@ -154,7 +166,7 @@ export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotat
   const stroke = box.kind === 'highlight' ? { color: colour, width: w } : box.stroke;
   const fill = box.kind === 'highlight' ? null : box.fill;
   const outline = box.kind === 'highlight' ? undefined : box.outline;
-  const halo = outline ? { outline } : {};
+  const halo = { ...(outline ? { outline } : {}), ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}) };
   if (to === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, ...halo, ...turn };
   const cornerRadius = to === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, stroke?.width ?? w) : 0;
   return { kind: 'rect', id, bounds, stroke, fill, cornerRadius, ...halo, ...turn };

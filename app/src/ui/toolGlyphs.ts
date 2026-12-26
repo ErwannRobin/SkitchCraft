@@ -1,6 +1,6 @@
 // Tool glyphs drawn for this project (24x24 grid). One source for the left tool strip (React) and the
 // floating tool badge on the canvas cursor (an SVG data URL), so both always look the same.
-import type { PenVariant, RedactVariant, ShapeVariant, ToolId } from '../annotate/toolState';
+import type { PenVariant, RedactVariant, ShapeFill, ShapeVariant, ToolId } from '../annotate/toolState';
 import type { StampSymbol } from '../lib/types';
 
 /** One shape of a glyph: filled (default) or stroked with `stroke` width. */
@@ -63,9 +63,12 @@ export const REDACT_GLYPH: Record<RedactVariant, Glyph> = {
 const BUCKET = 'M3.6 11.2l7-7c.4-.4 1-.4 1.4 0l6.4 6.4c.4.4.4 1 0 1.4l-7 7c-.4.4-1 .4-1.4 0l-6.4-6.4c-.4-.4-.4-1 0-1.4z';
 const HANDLE = 'M7.2 7.6C5.6 5 6.6 2.6 8.8 2.9c1.6.2 3.2 1.8 4.4 3.6';
 const DROP = 'M19.8 14.4c1.3 1.7 2 2.9 2 3.8a2 2 0 0 1-4 0c0-.9.7-2.1 2-3.8z';
-export const FILL_GLYPH: Record<'outline' | 'filled', Glyph> = {
+// spotlight: a dimmed picture with a clear hole in it (the hole is wound the other way, so it stays empty), outlined
+const HOLE = 'M7.6 8.6v6.8h8.8v-6.8z';
+export const FILL_GLYPH: Record<ShapeFill, Glyph> = {
   outline: [{ d: BUCKET, stroke: 2 }, { d: HANDLE, stroke: 1.8 }, { d: DROP, stroke: 1.4 }],
   filled: [{ d: BUCKET }, { d: HANDLE, stroke: 1.8 }, { d: DROP }],
+  spotlight: [{ d: rrect(2.6, 4.2, 18.8, 15.6, 2.6) + HOLE, opacity: 0.5 }, { d: HOLE, stroke: 1.8 }],
 };
 
 export function toolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, redact: RedactVariant): Glyph {
