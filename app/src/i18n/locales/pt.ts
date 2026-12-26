@@ -787,6 +787,7 @@ const strings: Record<string, string> = {
   "Checking for updates…": "Procurando atualizações…",
   "SkitchCraft is up to date ({v}).": "O SkitchCraft está atualizado ({v}).",
   "The update check failed.": "A busca por atualizações falhou.",
+  "The date of this computer looks wrong. Correct it, then try again.": "A data deste computador parece incorreta. Corrija-a e tente novamente.",
   "SkitchCraft {v} is available": "SkitchCraft {v} está disponível",
   "You have {v}.": "Você tem a versão {v}.",
   "SkitchCraft restarts to finish. You are asked about unsaved work first.": "O SkitchCraft reinicia para concluir. Antes, você é consultado sobre o trabalho não salvo.",
