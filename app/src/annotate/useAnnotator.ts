@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Annotation, Color, ImageSummary, PdfLine, Point, Rect, RegionShape } from '../lib/types';
+import type { Annotation, Backdrop, Color, ImageSummary, PdfLine, Point, Rect, RegionShape } from '../lib/types';
 import type { PdfLineHit } from '../viewer/pdfLine';
 import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -12,7 +12,7 @@ import {
   translateAnnotation, type HandleId,
 } from './geometry';
 import {
-  EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
+  EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, historyUndoImageEdit, isRedoOf, type History,
 } from './history';
 import { measureText } from './measure';
 import { nextStepNumber, normalizeSteps, setNextStep as shiftToNextStep, setStepNumber as renumberStep, MIN_STEP, MAX_STEP } from './steps';
@@ -63,7 +63,7 @@ const editorText = (ed: TextEditorState): Annotation =>
   ({ kind: 'text', id: ed.id ?? '', position: ed.at, content: ed.content, color: ed.color, size: ed.size, background: null });
 
 /** One state of the history: the annotations, the crop and the edited image (null: the file's own picture). */
-export interface HistoryState { list: Annotation[]; crop: Rect | null; image: ImageSummary | null }
+export interface HistoryState { list: Annotation[]; crop: Rect | null; image: ImageSummary | null; backdrop?: Backdrop | null }
 /** Asked before a change that would drop `dropped` later steps: go on, put things back, or fork (the new state goes
  * elsewhere and this history is left as it was). */
 export type FutureGuard = (q: { dropped: number; proceed(): void; cancel(): void; fork(): HistoryState }) => void;
@@ -190,14 +190,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const cur = hR.current;
     const n = fn(cur);
     if (n === cur) return;
-    const redo = n.past.length === cur.past.length + 1 && cur.future.length > 0 && n.list === cur.future[0];
+    const redo = isRedoOf(cur, n);
     if (guardR.current && jumpedR.current && !steppingR.current && cur.future.length > 0 && n.future.length === 0 && !redo) {
-      const before: History = { ...cur, list: n.past[n.past.length - 1] ?? cur.list, crop: n.pastCrop[n.pastCrop.length - 1] ?? null, image: n.pastImage[n.pastImage.length - 1] ?? null };
+      const before: History = { ...cur, list: n.past[n.past.length - 1] ?? cur.list, crop: n.pastCrop[n.pastCrop.length - 1] ?? null, image: n.pastImage[n.pastImage.length - 1] ?? null, backdrop: n.pastBackdrop[n.pastBackdrop.length - 1] ?? null };
       guardR.current({
         dropped: cur.future.length,
         proceed: () => { hR.current = n; setH(n); },
         cancel: () => { hR.current = before; setH(before); },
-        fork: () => { hR.current = before; setH(before); return { list: n.list, crop: n.crop, image: n.image }; },
+        fork: () => { hR.current = before; setH(before); return { list: n.list, crop: n.crop, image: n.image, backdrop: n.backdrop }; },
       });
       return;
     }
@@ -729,6 +729,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (cd && d) setCropDraft(refitToRatio(cd, ratioValue(r, d)));
   }, []);
   const clearCrop = useCallback(() => commit((s) => historySetCrop(s, null)), [commit]);
+  /** Sets, changes or removes (null) the document's backdrop: one undo step. */
+  const setBackdrop = useCallback((b: Backdrop | null) => commit((s) => historySetBackdrop(s, b)), [commit]);
   /** Removes the applied crop (one undo step); the crop tool's box then covers the whole picture. */
   const restoreCrop = useCallback(() => {
     const d = docR.current; if (!d) return;
@@ -1051,16 +1053,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     },
     setStepNumber: (id: string, v: number) => { const l = hR.current.list, next = renumberStep(l, id, v); if (next !== l) push(() => next); },
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place, stampItem, armStamp, emojiPlacedSize, insertAnnotations,
-    crop: h.crop, clearCrop, restoreCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
+    crop: h.crop, clearCrop, restoreCrop, backdrop: h.backdrop, setBackdrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, updateAnnotations, selectionStyle,
     setTextLayer: (t: TextLayerHooks | null) => { textLayerR.current = t; },
     /** Every state of the history, oldest first, and the index of the current one. */
     timeline: (): { states: HistoryState[]; cursor: number } => {
       const s = hR.current;
       const states: HistoryState[] = [
-        ...s.past.map((list, i) => ({ list, crop: s.pastCrop[i] ?? null, image: s.pastImage[i] ?? null })),
-        { list: s.list, crop: s.crop, image: s.image },
-        ...s.future.map((list, i) => ({ list, crop: s.futureCrop[i] ?? null, image: s.futureImage[i] ?? null })),
+        ...s.past.map((list, i) => ({ list, crop: s.pastCrop[i] ?? null, image: s.pastImage[i] ?? null, backdrop: s.pastBackdrop[i] ?? null })),
+        { list: s.list, crop: s.crop, image: s.image, backdrop: s.backdrop },
+        ...s.future.map((list, i) => ({ list, crop: s.futureCrop[i] ?? null, image: s.futureImage[i] ?? null, backdrop: s.futureBackdrop[i] ?? null })),
       ];
       return { states, cursor: s.past.length };
     },

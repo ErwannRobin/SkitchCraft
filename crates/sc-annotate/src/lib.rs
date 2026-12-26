@@ -7,12 +7,18 @@
 //! every other annotation is then drawn in array order.
 
 mod arrow;
+mod backdrop;
 mod emoji;
 mod model;
 mod raster;
 mod text;
 
 pub use arrow::{arrow_centreline, arrow_outline};
+pub use backdrop::{
+    Backdrop, BackdropFill, BackdropGeometry, BackdropLayout, MAX_BACKDROP_PERCENT, PictureBox,
+    apply_backdrop, apply_backdrop_around, backdrop_layer, backdrop_layer_around, round_corners,
+    round_corners_in,
+};
 pub use emoji::{emoji_ids, set_native_emoji};
 pub use model::{
     Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol, Stroke,

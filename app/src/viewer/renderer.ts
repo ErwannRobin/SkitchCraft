@@ -26,6 +26,7 @@ uniform bool uAdjOn;
 uniform vec4 uAdj;  // x: exposure gain 2^(E/50), y: temperature 0.2*T/100, z: brightness gamma 2^(-B/100), w: contrast 2^(C/50)
 uniform float uSat; // 1 + S/100
 uniform bool uPaper; // the grown canvas around the picture: the transparency checkerboard only
+uniform bool uBare;  // on a backdrop: no checkerboard, the page behind shows through transparent pixels
 out vec4 outColor;
 vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 toSrgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
@@ -50,7 +51,7 @@ void main() {
   vec3 pre = c.rgb * c.a;                    // premultiply in shader
   vec2 q = floor(gl_FragCoord.xy / 8.0);
   float chk = mod(q.x + q.y, 2.0) < 1.0 ? 0.80 : 0.62;
-  outColor = vec4(pre + vec3(chk) * (1.0 - c.a), 1.0);  // composited over checkerboard, no GPU blending
+  outColor = uBare ? vec4(pre, c.a) : vec4(pre + vec3(chk) * (1.0 - c.a), 1.0);  // composited over checkerboard, no GPU blending
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string) {
@@ -75,7 +76,7 @@ export class TileRenderer {
   private vao!: WebGLVertexArrayObject;
   private samplers!: { linear: WebGLSampler; nearest: WebGLSampler };
   private uRect!: WebGLUniformLocation; private uCanvas!: WebGLUniformLocation;
-  private uPaper!: WebGLUniformLocation; private uAdjOn!: WebGLUniformLocation; private uAdj!: WebGLUniformLocation; private uSat!: WebGLUniformLocation;
+  private uPaper!: WebGLUniformLocation; private uBare!: WebGLUniformLocation; private uAdjOn!: WebGLUniformLocation; private uAdj!: WebGLUniformLocation; private uSat!: WebGLUniformLocation;
   private adjust: Adjustments | null = null;
   private cache: TileCache<WebGLTexture>;
   private loader: TileLoader;
@@ -89,6 +90,9 @@ export class TileRenderer {
   hideImage = false;
   /** The grown canvas (document px, may reach past the picture on any side): the part outside the picture is drawn as paper. */
   extent: Rect | null = null;
+  /** The picture sits on a backdrop drawn by the page under the canvas: transparent pixels (and the grown canvas) stay
+   * transparent instead of showing the checkerboard, as the export puts the backdrop behind them. */
+  bare = false;
   bg: [number, number, number] = [0.576, 0.576, 0.588]; // #939396 (light --canvas); ImageCanvas sets it from the theme
   onInvalidate: () => void = () => {};
   onError: (msg: string) => void = () => {};
@@ -118,7 +122,7 @@ export class TileRenderer {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link error');
     this.prog = p;
     this.uRect = gl.getUniformLocation(p, 'uRect')!; this.uCanvas = gl.getUniformLocation(p, 'uCanvas')!;
-    this.uPaper = gl.getUniformLocation(p, 'uPaper')!; this.uAdjOn = gl.getUniformLocation(p, 'uAdjOn')!; this.uAdj = gl.getUniformLocation(p, 'uAdj')!; this.uSat = gl.getUniformLocation(p, 'uSat')!;
+    this.uPaper = gl.getUniformLocation(p, 'uPaper')!; this.uBare = gl.getUniformLocation(p, 'uBare')!; this.uAdjOn = gl.getUniformLocation(p, 'uAdjOn')!; this.uAdj = gl.getUniformLocation(p, 'uAdj')!; this.uSat = gl.getUniformLocation(p, 'uSat')!;
     this.vao = gl.createVertexArray()!; gl.bindVertexArray(this.vao); this.res.vao = this.vao;
     const buf = gl.createBuffer()!; this.res.bufs.push(buf); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -181,7 +185,7 @@ export class TileRenderer {
     gl.viewport(0, 0, cw, ch);
     // transparent outside the picture: the stage background (and its hint text) shows through; pixels drawn are opaque
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    if (doc && this.extent) this.drawPaper(view, vp, dpr, doc, this.extent, cw, ch);
+    if (doc && this.extent && !this.bare) this.drawPaper(view, vp, dpr, doc, this.extent, cw, ch);
     // an animation plays in the page above the canvas: draw only the backdrop under it
     if (!doc || this.hideImage) return info;
 
@@ -205,6 +209,7 @@ export class TileRenderer {
     gl.uniform2f(this.uCanvas, cw, ch);
     const adj = this.adjust;
     gl.uniform1i(this.uAdjOn, adj ? 1 : 0);
+    gl.uniform1i(this.uBare, this.bare ? 1 : 0);
     if (adj) {
       gl.uniform4f(this.uAdj, 2 ** (adj.exposure / 50), (0.2 * adj.temperature) / 100, 2 ** (-adj.brightness / 100), 2 ** (adj.contrast / 50));
       gl.uniform1f(this.uSat, 1 + adj.saturation / 100);
@@ -300,7 +305,9 @@ export class TileRenderer {
 
   /**
    * The colour the picture shows at viewport point (x, y) (CSS px), read right after a draw in the same task, or null
-   * when that point is outside the picture (or nothing can be read). Opaque: a see-through pixel shows over the backdrop.
+   * when that point is outside the picture (or nothing can be read). Opaque: a see-through pixel shows over the
+   * checkerboard. But on a backdrop (`bare`), where the page behind shows through: the pixel then comes as drawn, its
+   * colour multiplied by its alpha, with that alpha, and the caller puts it over what lies behind (ImageCanvas).
    */
   samplePixel(view: View, vp: Size, dpr: number, x: number, y: number): Color | null {
     const doc = this.doc;
@@ -310,7 +317,7 @@ export class TileRenderer {
     const ch = this.canvas.height, cw = this.canvas.width;
     const px = new Uint8Array(4);
     gl.readPixels(Math.min(cw - 1, Math.max(0, Math.floor(x * dpr))), ch - 1 - Math.min(ch - 1, Math.max(0, Math.floor(y * dpr))), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    return { r: px[0], g: px[1], b: px[2], a: 255 };
+    return { r: px[0], g: px[1], b: px[2], a: this.bare ? px[3] : 255 };
   }
 
   dispose() {

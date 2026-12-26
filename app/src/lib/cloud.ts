@@ -778,10 +778,11 @@ export function keepVisible(o: SidecarAnnotation, width: number, height: number)
 /**
  * What each annotation is, where, its colour and text, in drawing order, in the published picture's coordinates.
  * It holds no pixels, and a redaction keeps only its place and method: never anything about what it hides. Link notes
- * (invisible), pasted pictures' data and PDF line edits are left out.
+ * (invisible), pasted pictures' data and PDF line edits are left out. `offset`: how far a backdrop moves the picture
+ * right and down in the published picture (`width` x `height` then count the backdrop).
  */
-export function buildSidecar(annotations: Annotation[], crop: Rect | null, width: number, height: number): Sidecar {
-  const dx = -(crop?.x ?? 0), dy = -(crop?.y ?? 0);
+export function buildSidecar(annotations: Annotation[], crop: Rect | null, width: number, height: number, offset = 0): Sidecar {
+  const dx = offset - (crop?.x ?? 0), dy = offset - (crop?.y ?? 0);
   const box = (b: Rect) => ({ x: r2(b.x + dx), y: r2(b.y + dy), width: r2(b.width), height: r2(b.height) });
   const at = (x: number, y: number) => ({ x: r2(x + dx), y: r2(y + dy) });
   const out: SidecarAnnotation[] = [];

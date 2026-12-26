@@ -130,7 +130,20 @@ export interface ImageLayerData { dataUrl: string; width: number; height: number
 /** An edit of an image annotation's pixels. */
 export interface LayerEditResult { layer: ImageLayerData; notes: string[] }
 /** Transparent pixels added around the base image before annotations are drawn (canvas grown by annotations). */
-export interface Padding { left: number; top: number; right: number; bottom: number }
+/** What fills a backdrop: one colour, or a gradient as CSS `linear-gradient(<angle>deg, from, to)` (0 runs to the top, 90 to the right). */
+export type BackdropFill = { kind: 'color'; color: Color } | { kind: 'gradient'; from: Color; to: Color; angle: number };
+/**
+ * The backdrop of a document: the picture (as it is after the crop and with the canvas grown by annotations) set on a
+ * larger background, with rounded corners and a drop shadow. A property of the document, never burned into its picture.
+ * `padding` and `radius` are percents of the picture's shorter side (0..50), `shadow` a strength from 0 (none) to 100:
+ * see `backdrop/backdrop.ts` and `crates/sc-annotate/src/backdrop.rs` for what they are in pixels.
+ */
+export interface Backdrop { fill: BackdropFill; padding: number; radius: number; shadow: number }
+/**
+ * What makes an export larger than the picture: transparent margins around the base image (the canvas grown by
+ * annotations), and the document's backdrop, put around the result last.
+ */
+export interface Padding { left: number; top: number; right: number; bottom: number; backdrop?: Backdrop | null }
 
 export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp' | 'ora';
 /** `quality` 1..100 applies to jpeg and lossy webp; `lossless` applies to webp only; `compress` (at most 256 colours, like TinyPNG) to png only. */
@@ -241,6 +254,7 @@ export interface RecoveryItem {
   fileName: string;
   annotations: Annotation[];
   crop: Rect | null;
+  backdrop?: Backdrop | null;
   /** Document whose pixels must be preserved (an edited, captured or pasted image); null = the source file as is. */
   imageDocId: number | null;
   sourceModifiedMs: number | null;
@@ -252,7 +266,7 @@ export interface RecoverySession {
 }
 export interface RecoveredItem {
   key: string; sourcePath: string | null; fileName: string;
-  annotations: Annotation[]; crop: Rect | null;
+  annotations: Annotation[]; crop: Rect | null; backdrop?: Backdrop | null;
   /** The preserved pixels, re-opened as a derived document; null when the item used the source file as is. */
   image: ImageSummary | null;
   /** The source file changed on disk since the snapshot. */
@@ -333,7 +347,7 @@ export interface PdfLineEdit {
   tracking?: number;
 }
 /** An editable `.skitchcraft` document opened: its picture (a temporary file) and the annotations and crop saved with it. */
-export interface OpenedDocument { sourcePath: string; annotations: Annotation[]; crop: Rect | null }
+export interface OpenedDocument { sourcePath: string; annotations: Annotation[]; crop: Rect | null; backdrop?: Backdrop | null }
 /** An animation decoded for playback; frame `i` is raw RGBA at frameWidth x frameHeight. */
 export interface AnimationInfo { id: number; width: number; height: number; frameWidth: number; frameHeight: number; delays: number[] }
 export interface MediaInfo extends MediaProbe { path: string; fileName: string; fileSize: number; /** URL the web view plays. */ url: string }

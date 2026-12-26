@@ -1,35 +1,53 @@
 import { measureText } from '../annotate/measure';
 import { canvasExtent, padFor, shiftForExport } from '../annotate/extent';
 import type { Measure } from '../annotate/geometry';
-import type { Annotation, Padding, Rect } from './types';
+import { backdropGeometry, snapPicture } from '../backdrop/backdrop';
+import type { Annotation, Backdrop, Padding, Rect } from './types';
 
 /**
  * Everything an export/copy needs, captured together so an await cannot mix image A with image B's state.
  * When the canvas has grown past the picture (no crop), `annotations` are moved by `(+pad.left, +pad.top)` and `pad` says
  * how much transparent margin the base image gets, ready for exportFlattened / copyFlattened / prepareDrag. Everything
  * that keeps picture coordinates (PDF pages, animations, `.skitchcraft`) reads `pictureAnnotations` instead.
+ * The document's backdrop travels in `pad` too (`pad.backdrop`): the export puts it around the result, after the crop
+ * and the grown canvas; `backdrop` is the same value for what keeps it as a property (`.skitchcraft`).
  */
 export interface ExportSnapshot {
   docId: number; annotations: Annotation[]; crop: Rect | null; pad?: Padding | null;
   /** The annotations as they are in the picture (never moved). */
   pictureAnnotations: Annotation[];
-  /** Size of the exported picture before any format rules (the crop, the grown canvas, or the picture). */
+  /** Size of the exported picture before any format rules (the crop, the grown canvas, or the picture; with the backdrop around it). */
   size?: { width: number; height: number };
+  /** The document's backdrop (absent: none). */
+  backdrop?: Backdrop;
+  /** With a backdrop: how far it moves the picture right and down in the export, px. */
+  backdropPad?: number;
 }
 
-/** `opts.grow: false` (PDF pages, animations): annotations past the picture never pad the export. */
+const NO_MARGIN = { left: 0, top: 0, right: 0, bottom: 0 };
+
+/** `opts.grow: false` (PDF pages, animations): annotations past the picture never pad the export, and there is no backdrop. */
 export function snapshotForExport(
-  doc: { docId: number; width?: number; height?: number } | null, ann: { annotations: Annotation[]; crop?: Rect | null }, measure: Measure = measureText,
+  doc: { docId: number; width?: number; height?: number } | null, ann: { annotations: Annotation[]; crop?: Rect | null; backdrop?: Backdrop | null }, measure: Measure = measureText,
   opts: { grow?: boolean } = {},
 ): ExportSnapshot | null {
   if (!doc) return null;
   const crop = ann.crop ?? null, picture = ann.annotations;
   const base = { docId: doc.docId, pictureAnnotations: picture };
+  let snap: ExportSnapshot = { ...base, annotations: picture, crop, pad: null };
   if (!crop && opts.grow !== false && doc.width && doc.height) {
     const ext = canvasExtent(doc.width, doc.height, picture, null, measure), pad = padFor(ext, doc.width, doc.height);
-    if (pad) return { ...base, ...shiftForExport(picture, null, pad), pad, size: { width: ext.width, height: ext.height } };
+    if (pad) snap = { ...base, ...shiftForExport(picture, null, pad), pad, size: { width: ext.width, height: ext.height } };
   }
-  return { ...base, annotations: picture, crop, pad: null };
+  const backdrop = opts.grow !== false ? ann.backdrop ?? null : null;
+  if (!backdrop) return snap;
+  const pad: Padding = { ...(snap.pad ?? NO_MARGIN), backdrop };
+  // the picture the backdrop belongs to: the crop (snapped as the export cuts it), or the picture itself; a canvas
+  // grown by annotations keeps the picture's corners, shadow and lengths, and gets the padding around it
+  const inner = crop ? snapPicture(crop) : doc.width && doc.height ? { width: doc.width, height: doc.height } : null;
+  if (!inner) return { ...snap, pad, backdrop };
+  const g = backdropGeometry(backdrop, inner.width, inner.height), around = snap.size ?? inner;
+  return { ...snap, pad, backdrop, backdropPad: g.pad, size: { width: around.width + 2 * g.pad, height: around.height + 2 * g.pad } };
 }
 
 /**

@@ -23,6 +23,13 @@ const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'erro
 /** Known problems: an axe rule and a pattern of the failing element's selector. Fix them, then delete the entry. */
 const KNOWN = [];
 
+/** Opens the Backdrop panel with the keyboard: command palette, its name, Enter. */
+async function openBackdrop(p) {
+  await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0');
+  await p.keyboard.type('Backdrop'); await p.keyboard.press('Enter');
+  await p.waitForSelector('.backdrop-bar');
+}
+
 /** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it. */
 const SCENES = [
   { name: 'empty window, light', url: '', ready: '.empty-brand' },
@@ -31,6 +38,24 @@ const SCENES = [
   { name: 'picture open', url: IMAGE, ready: '.gl-canvas' },
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
+  // The Backdrop panel, opened from the command palette like a keyboard user does; then with a colour picker open.
+  ...['light', 'dark'].map((colorScheme) => ({
+    name: `backdrop panel, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme }, act: openBackdrop,
+  })),
+  { name: 'backdrop panel, colour picker', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await openBackdrop(p); await p.click('.backdrop-bar .ctx-sw'); await p.waitForSelector('.backdrop-bar .cp-pop'); } },
+  { name: 'backdrop panel, Arabic', url: IMAGE, ready: '.gl-canvas', context: { locale: 'ar' }, act: openBackdrop },
+  // Enter right after the panel opens applies what it shows: the focus starts where Enter does that (the preset in use,
+  // else the padding slider), never on a button that would first change the look. The panel closes, the backdrop stays.
+  { name: 'backdrop applied with Enter', url: IMAGE, ready: '.gl-canvas', act: async (p) => {
+    await openBackdrop(p);
+    const look = () => p.evaluate(() => document.querySelector('.backdrop-frame')?.style.background ?? null);
+    const shown = await look();
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('.backdrop-bar', { state: 'detached' });
+    await p.waitForSelector('.backdrop-frame');
+    const kept = await look();
+    if (!shown || kept !== shown) throw new Error(`Enter applied "${kept}" instead of the backdrop shown, "${shown}"`);
+  } },
   ...[['Save As', 's', '.fmt-card'], ['Export', 'e', '.send-tile']].flatMap(([name, key, ready]) => ['light', 'dark'].map((colorScheme) => ({
     name: `${name} sheet, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme },
     act: async (p) => { await p.keyboard.press(`Control+Shift+${key}`); await p.waitForSelector(ready); },
