@@ -1,9 +1,11 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
-// selected elements (colour, fill or background, width, border, a stamp's text, a step's number, an obscured area's shape).
+// selected elements (colour, fill or background, width, border, a stamp's text, a step's number, an obscured area's shape,
+// the strength of the spotlights' dim layer).
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, shapeFillOf, shapeFillPatch, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
+import { dimLayer, dimSlider } from '../annotate/spotlight';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -385,7 +387,7 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
       {image && <ImageOpacity annot={annot} image={image} />}
       {items.some((a) => a.kind === 'stamp') && <StampKinds annot={annot} stamps={items.filter((a): a is Extract<Annotation, { kind: 'stamp' }> => a.kind === 'stamp')} />}
       {!simple && [...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
-      {boxes.length > 0 && <BoxShapes annot={annot} value={boxShape} fill={shapes ? !!st.shapeFill : null} />}
+      {boxes.length > 0 && <BoxShapes annot={annot} value={boxShape} fill={shapes ? shapeFillOf(st) : null} />}
       {text && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={text.background}
         onPick={(c) => annot.updateSelected((a) => (a.kind === 'text' ? { ...a, background: c } : a))} />}
       {!simple && sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
@@ -419,9 +421,31 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
 
 const SHAPE_LABEL: Record<BoxShape, string> = { roundRect: 'Rounded rectangle', rect: 'Rectangle', ellipse: 'Ellipse', highlightBox: 'Highlight box' };
 
-/** A box's shape (rounded rectangle, rectangle, ellipse, highlight box) and, `fill` not null, outline or filled. Picking a
+const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', spotlight: 'Spotlight' };
+
+/**
+ * The strength of the spotlights' dim layer. The picture has one layer whatever the number of spotlights, so the strength
+ * shown is the layer's and a change goes to every spotlight; without one yet, it is the strength the next one gets.
+ */
+function DimStrength({ annot }: { annot: AnnotatorApi }) {
+  const pct = Math.round((dimLayer(annot.annotations)?.dim ?? annot.style.spotlightDim) * 100);
+  const range = dimSlider(pct); // the real value, also when a file has one outside 10–90 % or off the 5 % steps
+  return (
+    <label className="ctx-group" title={t('Dimming')}>
+      <span className="ctx-cap">{t('Dimming')}</span>
+      <input type="range" className="ctx-range" min={range.min} max={range.max} step={range.step} value={pct} aria-label={t('Dimming')} aria-valuetext={`${pct} %`}
+        onChange={(e) => annot.setStyle({ spotlightDim: Number(e.target.value) / 100 })} />
+      <span className="ctx-cap" aria-hidden="true">{pct} %</span>
+    </label>
+  );
+}
+
+/** A box's shape (rounded rectangle, rectangle, ellipse, highlight box) and, `fill` not null, outline, filled or spotlight. Picking a
  * shape switches the selected boxes and the shape tool to it. */
-function BoxShapes({ annot, value, fill }: { annot: AnnotatorApi; value: BoxShape | null; fill: boolean | null }) {
+function BoxShapes({ annot, value, fill }: { annot: AnnotatorApi; value: BoxShape | null; fill: ShapeFill | null }) {
+  // the spotlight is an advanced option; in simple mode it only shows while it is on, to turn it off
+  const [advanced] = useAdvanced();
+  const fills = (['outline', 'filled', 'spotlight'] as const).filter((f) => f !== 'spotlight' || advanced || fill === 'spotlight');
   return (
     <>
       <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
@@ -432,12 +456,13 @@ function BoxShapes({ annot, value, fill }: { annot: AnnotatorApi; value: BoxShap
       </div>
       {fill !== null && (
         <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
-          {(['outline', 'filled'] as const).map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={(f === 'filled') === fill} className="ctx-icon" title={t(f === 'filled' ? 'Filled' : 'Outline')} aria-label={t(f === 'filled' ? 'Filled' : 'Outline')}
-              onClick={() => annot.setStyle({ shapeFill: f === 'filled' })}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
+          {fills.map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={f === fill} className="ctx-icon" title={t(FILL_LABEL[f])} aria-label={t(FILL_LABEL[f])}
+              onClick={() => annot.setStyle(shapeFillPatch(f))}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
           ))}
         </div>
       )}
+      {fill === 'spotlight' && <DimStrength annot={annot} />}
     </>
   );
 }
@@ -445,7 +470,7 @@ function BoxShapes({ annot, value, fill }: { annot: AnnotatorApi; value: BoxShap
 /** The shape tool's shape and fill (a highlight box and a line have no fill). */
 function ShapeToolChoices({ annot }: { annot: AnnotatorApi }) {
   const sh = annot.style.shape;
-  return <BoxShapes annot={annot} value={sh === 'line' ? null : sh} fill={sh === 'line' || sh === 'highlightBox' ? null : annot.style.shapeFill} />;
+  return <BoxShapes annot={annot} value={sh === 'line' ? null : sh} fill={sh === 'line' || sh === 'highlightBox' ? null : shapeFillOf(annot.style)} />;
 }
 
 interface Pos { x: number; y: number }

@@ -215,6 +215,8 @@ const strings: Record<string, string> = {
   "Highlight": "Sorotan",
   "Drawing": "Gambar tangan",
   "Obscured area": "Area disamarkan",
+  "Spotlight": "Sorotan",
+  "Dimming": "Peredupan",
   "Select": "Pilih",
   "Redact": "Samarkan",
   "Step marker": "Nomor langkah",

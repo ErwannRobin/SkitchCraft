@@ -215,6 +215,8 @@ const strings: Record<string, string> = {
   "Highlight": "Destaque",
   "Drawing": "Desenho",
   "Obscured area": "Área oculta",
+  "Spotlight": "Holofote",
+  "Dimming": "Escurecimento",
   "Select": "Selecionar",
   "Redact": "Ocultar",
   "Step marker": "Número do passo",

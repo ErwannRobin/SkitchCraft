@@ -163,6 +163,13 @@ pub enum Annotation {
         /// Halo colour.
         #[serde(default = "white")]
         outline: Color,
+        /// Spotlight: the dim strength 0..=1 of everything outside the shape; absent = no spotlight.
+        ///
+        /// All the spotlights of a picture share one dim layer (black at that opacity) with one hole each, so nothing is
+        /// darkened twice. The layer is drawn just under the first shape that has one (it darkens the picture and the
+        /// annotations before it; that shape and those after it stay bright) and takes its strength.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spotlight: Option<f64>,
     },
     /// Ellipse inscribed in `bounds`.
     Ellipse {
@@ -180,6 +187,9 @@ pub enum Annotation {
         /// Halo colour.
         #[serde(default = "white")]
         outline: Color,
+        /// Spotlight, as for a rectangle.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spotlight: Option<f64>,
     },
     /// Text block.
     Text {

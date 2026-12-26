@@ -107,8 +107,8 @@ type Stroke = { color: Color; width: number };                        // width i
 type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation';
 type Annotation =
   | { kind: 'arrow';     id; start: Point; end: Point; stroke: Stroke; via?: Point | null; outline?: Color }
-  | { kind: 'rect';      id; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color }
-  | { kind: 'ellipse';   id; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color }
+  | { kind: 'rect';      id; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color; spotlight?: number }
+  | { kind: 'ellipse';   id; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color; spotlight?: number }
   | { kind: 'text';      id; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color }
   | { kind: 'marker';    id; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color }
   | { kind: 'stamp';     id; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
@@ -125,6 +125,8 @@ Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rot
 Both renderers follow these rules, so the screen matches the export. All lengths are document px.
 
 **Render order.** First the redactions, applied to the base image only: every `pixelate` (array order), then every `solid` (array order), then the solids are verified. Then every other annotation, in array order. Solid always wins over pixelate. A redaction therefore never alters an annotation, whatever its position in the array; on screen, redaction previews are drawn below all other annotations.
+
+**Spotlight** (rect, ellipse; `spotlight` = strength 0..1, absent = off). All the spotlights of a picture share **one** dim layer: black at that opacity, over the whole canvas, with one hole per spotlight (its shape with its corner radius, rotated around its centre). The holes are cut from a single mask, so two spotlights never darken the picture twice. The layer is drawn just under the first spotlight of the list and takes its strength (clamped; the app keeps every spotlight at the same value): the picture and the annotations before it are darkened, that shape and those after it stay bright. Edited lines of a PDF page's own text are page content: always under the layer. Non-finite bounds, rotation or strength, or a negative size: that shape is no hole and is neither the place nor the strength of the layer (`dimLayer` in `spotlight.ts`, `dim_layer_at` in `raster.rs`). An older app ignores the field and draws the plain shape, so the `.skitchcraft` version stays 1.
 
 **Rotation** (rect, ellipse, highlight, text, marker, stamp, emoji). `rotation` is in degrees, clockwise on screen (y points down), the same convention as SVG `rotate(θ px py)` and tiny-skia `Transform::from_rotate_at(θ, px, py)`. Pivots, from model data only:
 

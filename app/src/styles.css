@@ -240,6 +240,8 @@ button.pop-item:focus-visible, button.pop-item.active { background: var(--menu-h
 .stage-band .ctx-band .ctx-num, .stage-band .ctx-band .corr-btn { background: transparent; }
 .stage-band .ctx-band .ctx-chip:not([aria-checked="true"]) { border-color: transparent; box-shadow: none; }
 .stage-band .ctx-band .ctx-num { border-color: color-mix(in srgb, var(--muted) 35%, transparent); }
+/* a caption in the band lies on the canvas colour, where the muted grey is too faint to read */
+.stage-band:not(.on) .ctx-band .ctx-cap { color: inherit; }
 .stage-band .cmd-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }
 .canvas-wrap { position: absolute; inset: var(--dock-h, 0px) 0 0 0; overflow: hidden; touch-action: none; }
 .gl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

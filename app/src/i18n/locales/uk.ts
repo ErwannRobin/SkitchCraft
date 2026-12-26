@@ -215,6 +215,8 @@ const strings: Record<string, string> = {
   "Highlight": "Виділення",
   "Drawing": "Малюнок",
   "Obscured area": "Прихована область",
+  "Spotlight": "Прожектор",
+  "Dimming": "Затемнення",
   "Select": "Вибір",
   "Redact": "Приховати",
   "Step marker": "Номер кроку",

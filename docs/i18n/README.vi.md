@@ -75,6 +75,7 @@ Phần lớn thời gian bạn không cần một trình chỉnh sửa ảnh. B�
 - **Văn bản** có viền sáng tự động, luôn dễ đọc trên cả những bức ảnh rối mắt.
 - **Hình**: hình chữ nhật (bo góc hoặc không) và hình elip, chỉ viền hoặc tô đầy.
 - **Bút và bút dạ quang**, **đánh số bước** (1, 2, 3…) cho các bài hướng dẫn.
+- **Tiêu điểm**: làm tối mọi thứ trừ một hoặc nhiều vùng (hình chữ nhật hoặc elip), với độ tối điều chỉnh được.
 - **Con dấu**: Đã duyệt, Bị từ chối, Cảnh báo, Thông tin, Lưu ý, Yêu thích, Bảo mật, Tạm hoãn, với nhãn có thể sửa.
 - **Nhãn dán emoji** từ một bảng có thể tìm kiếm.
 - Di chuyển, đổi kích thước, xoay, đổi màu, nhân bản và sắp xếp mọi đối tượng; kiểu dáng đi theo vùng bạn chọn.

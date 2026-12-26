@@ -17,7 +17,7 @@ pub use emoji::{emoji_ids, set_native_emoji};
 pub use model::{
     Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol, Stroke,
 };
-pub use raster::{MAX_ANNOTATIONS, RenderReport, render};
+pub use raster::{MAX_ANNOTATIONS, RenderReport, dim_layer_at, render};
 pub use text::FontSet;
 
 /// Errors returned by this crate.

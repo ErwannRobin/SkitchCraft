@@ -75,6 +75,7 @@ Ekranını yakala, bir ok çiz, özel bilgileri bulanıklaştır, bir PDF'e not 
 - Kalabalık görsellerde okunaklı kalması için otomatik hale eklenen **metin**.
 - **Şekiller**: dikdörtgenler (yuvarlatılmış veya değil) ve elipsler, çerçeveli veya dolu.
 - **Kalem ve fosforlu kalem**, öğreticiler için **adım numaraları** (1, 2, 3…).
+- **Spot ışığı**: bir veya birkaç alan (dikdörtgen veya elips) dışındaki her şeyi karartır; gücü ayarlanabilir.
 - **Damgalar**: Onaylandı, Reddedildi, Uyarı, Bilgi, Not, Sevgi, Gizli, Beklemede; etiketleri düzenlenebilir.
 - Aranabilir bir panelden **emoji çıkartmaları**.
 - Her nesneyi taşı, boyutlandır, döndür, yeniden renklendir, çoğalt ve sırala; stil seçimini izler.

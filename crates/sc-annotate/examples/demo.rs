@@ -66,6 +66,7 @@ fn main() {
             shape: Default::default(),
         },
         Annotation::Rect {
+            spotlight: None,
             id: "rect".into(),
             bounds: r(100.0, 120.0, 760.0, 250.0),
             stroke: Some(st(pink, 7.0)),
@@ -165,6 +166,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Ellipse {
+            spotlight: None,
             id: "e".into(),
             bounds: r(1300.0, 100.0, 180.0, 110.0),
             stroke: Some(st(c(60, 140, 255, 255), 6.0)),
