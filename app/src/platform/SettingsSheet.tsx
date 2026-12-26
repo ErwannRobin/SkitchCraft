@@ -11,6 +11,7 @@ import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
 import { setShareModePref, shareModePref, type ShareMode } from '../lib/cloud';
+import { setShareUsageOn, shareUsageOn } from '../session/shareUsage';
 import { CLOUD_ENABLED } from '../lib/cloudSwitch';
 import { setThemePref, themePref, type ThemePref } from '../ui/theme';
 import { ShortcutList } from '../ui/ShortcutsSheet';
@@ -77,6 +78,8 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const [wheel, setWheel] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
   /** SkitchCraft Cloud: what Share link publishes by default (desktop only: the section is hidden in the browser). */
   const [shareMode, setShareMode] = useState<ShareMode>(shareModePref);
+  /** The share destinations used most become buttons next to Share and come first in the export sheet. */
+  const [usedFirst, setUsedFirst] = useState(shareUsageOn);
   /** null: no menu icon here (the browser demo): the section is hidden. */
   const [tray, setTray] = useState<TraySettings | null>(null);
   const [trayError, setTrayError] = useState<string | null>(null);
@@ -258,6 +261,8 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />{t('WebP lossless')}</label>
             <label className="set-check"><input type="checkbox" checked={compress} onChange={(e) => setCompressPref(e.target.checked)} />{t('Compress PNG (at most 256 colours)')}</label>
             <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
+            <label className="set-check"><input type="checkbox" checked={usedFirst} onChange={(e) => { setUsedFirst(e.target.checked); setShareUsageOn(e.target.checked); }} />{t('Put my most used share destinations first')}</label>
+            <p className="set-note">{t('They become buttons next to Share and come first in the export sheet. The counts stay on this device.')}</p>
           </section>
           {backend.setSaveFolder && (
           <section aria-labelledby="set-save-folder">

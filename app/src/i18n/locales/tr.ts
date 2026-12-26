@@ -1344,5 +1344,9 @@ const strings: Record<string, string> = {
   "The save folder was not found": "Kaydetme klasörü bulunamadı",
   "SkitchCraft cannot write in the save folder": "SkitchCraft kaydetme klasörüne yazamıyor",
   "Choose where to save this picture. You can change the save folder in Settings.": "Bu resmin nereye kaydedileceğini seçin. Kaydetme klasörünü Ayarlar’dan değiştirebilirsiniz.",
+  "Most used share destinations": "En çok kullanılan paylaşım hedefleri",
+  "Share to {name}": "{name} ile paylaş",
+  "Put my most used share destinations first": "En çok kullandığım paylaşım hedeflerini başa al",
+  "They become buttons next to Share and come first in the export sheet. The counts stay on this device.": "Paylaş düğmesinin yanında düğme olurlar ve dışa aktarma sayfasında ilk sırada yer alırlar. Sayımlar bu cihazda kalır.",
 };
 export default strings;

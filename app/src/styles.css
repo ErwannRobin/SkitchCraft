@@ -96,6 +96,17 @@ html[data-labels="off"] .lbl { display: none; }
 .split-main { padding: 0 12px; border-radius: 5px 0 0 5px !important; font-weight: 500; }
 .split-arrow { width: 24px; border-left: 1px solid var(--bezel-border) !important; border-radius: 0 5px 5px 0 !important; }
 .capture-split .split-main svg { color: var(--accent); }
+/* quick share (issue #327): the destinations used most, one click each; TopBar drops them one by one in a narrow window.
+   Sizes: QUICK_BUTTON_PX and QUICK_GROUP_PX of session/shareUsage.ts (32 px a button; 2 px of border + 4 px of gap). */
+.quick-share { margin-inline-start: -4px; }
+.quick-share button { flex: none; width: 32px; padding: 0; }
+.quick-share button:first-child { border-start-start-radius: 5px; border-end-start-radius: 5px; }
+.quick-share button:last-child { border-start-end-radius: 5px; border-end-end-radius: 5px; }
+.quick-share .send-icon { width: 18px; height: 18px; border-radius: 4px; }
+.quick-share .send-mono { font-size: 10px; }
+.quick-share .send-mono svg { width: 12px; height: 12px; }
+.quick-share .send-mono.copy { background: none; border: 0; color: inherit; }
+.quick-share .send-mono.copy svg { width: 16px; height: 16px; }
 .cmd-btn { height: 30px; padding: 0 8px; color: var(--chrome-text); white-space: nowrap; border: 1px solid transparent; }
 .cmd-btn span { font-weight: 500; }
 .cmd-btn:hover:not(:disabled), .topbar .icon-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }

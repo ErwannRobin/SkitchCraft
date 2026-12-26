@@ -11,6 +11,7 @@ import type { Dialogs } from './Dialogs';
 import type { ExportChoice, ExportExtra } from './exportChoice';
 import { parseSendId, type SendTarget } from './sendTargets';
 import { folderSaveTarget, saveDialogFolder, unusableFolderMessage } from './saveFolder';
+import { noteShareUse } from './shareUsage';
 import {
   buildExportOptions, directSaveFormat, normalizeExportPrefs, outputSize, overwriteDecision, recommendedDestination, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
 } from './save';
@@ -68,6 +69,28 @@ const fmtBytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB
 const SELF_WRITE_MS = 3000;
 /** `name` inside `dir`, with the separator the folder path already uses. */
 const joinPath = (dir: string, name: string): string => (/[\\/]$/.test(dir) ? `${dir}${name}` : `${dir}${dir.includes('\\') && !dir.includes('/') ? '\\' : '/'}${name}`);
+
+/** The stored export options (Settings, "Export defaults"): what the Export sheet starts from. */
+async function storedExportPrefs(backend: Backend): Promise<Required<ExportOptions>> {
+  const [format, quality, lossless, compress] = await Promise.all([
+    backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
+    backend.prefGet('export.pngCompress').catch(() => null),
+  ]);
+  return normalizeExportPrefs(format, quality, lossless, compress);
+}
+
+/** Counts a share that really happened (the most used destinations become quick buttons); passes `ok` through. */
+const counted = (id: string, ok: boolean): boolean => { if (ok) noteShareUse(id); return ok; };
+
+/** One page of a PDF with several pages is about to be written as a picture: asks first. */
+async function confirmOnePage(dialogs: Dialogs, dest: { page: number; count: number }): Promise<boolean> {
+  const r = await dialogs.confirm({
+    title: t('Export only this page?'),
+    message: t('Only page {page} of {count} is exported as a picture. To keep every page, export a PDF.', { page: dest.page, count: dest.count }),
+    buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'export', label: 'Export page', kind: 'primary' }], cancelId: 'cancel',
+  });
+  return r === 'export';
+}
 
 export function useSave(d: Deps) {
   const deps = useRef(d); deps.current = d;
@@ -127,17 +150,13 @@ export function useSave(d: Deps) {
       if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.'),
         estimate: async () => (await backend.estimateExport(item.snapshot.docId, item.snapshot.annotations, item.snapshot.crop, { format: 'ora' }, item.snapshot.pad ?? null)) + (await sourceBytes()) });
       const onePage = dest.kind === 'pdf' && dest.count > 1;
-      const [format, quality, lossless, compress] = await Promise.all([
-        backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
-        backend.prefGet('export.pngCompress').catch(() => null),
-      ]);
+      const prefs = await storedExportPrefs(backend);
       // The tiles load while the sheet is already open (it fills them in when ready); a failure means no tiles.
       let send: Promise<SendTarget[]> | undefined;
       try { send = mode === 'export' && deps.current.sendTargets ? deps.current.sendTargets().catch(() => []) : undefined; } catch { send = undefined; }
       const size = item.snapshot.size ?? outputSize(item.displayDoc, item.snapshot.crop);
       const hasAlpha = item.displayDoc.hasAlpha || !!item.snapshot.pad;
       const simple = deps.current.advanced ? !deps.current.advanced() : false;
-      const prefs = normalizeExportPrefs(format, quality, lossless, compress);
       // Simple mode: the one recommended destination is pre-selected (an extra via `initial`, a picture via `defaults.format`)
       const rec = simple ? recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha }) : null;
       const chosen = await dialogs.exportSheet({
@@ -164,22 +183,41 @@ export function useSave(d: Deps) {
         });
         if (r !== 'go') return false;
       }
-      if (chosen.send && sent?.kind !== 'cloud') return (await deps.current.send?.(chosen)) ?? false;
+      if (chosen.send && sent?.kind !== 'cloud') return counted(chosen.send, (await deps.current.send?.(chosen)) ?? false);
       const cloudDir = sent?.kind === 'cloud' ? sent.path : null;
       if (cloudDir && chosen.extra) return false;
       if (chosen.extra === 'skitchcraft') return (await deps.current.saveDocument?.()) ?? false;
       if (chosen.extra === 'pdf') return (await deps.current.savePdf?.()) ?? false;
       if (chosen.extra === 'animation') return (await deps.current.saveAnimated?.()) ?? false;
-      if (onePage) {
-        const r = await dialogs.confirm({
-          title: t('Export only this page?'),
-          message: t('Only page {page} of {count} is exported as a picture. To keep every page, export a PDF.', { page: dest.page, count: dest.count }),
-          buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'export', label: 'Export page', kind: 'primary' }], cancelId: 'cancel',
-        });
-        if (r !== 'export') return false;
-      }
+      if (dest.kind === 'pdf' && onePage && !(await confirmOnePage(dialogs, dest))) return false;
       const { send: _s, extra: _x, ...picked } = chosen;
-      return await pickAndWrite(item, picked, cloudDir);
+      const ok = await pickAndWrite(item, picked, cloudDir);
+      return cloudDir && chosen.send ? counted(chosen.send, ok) : ok;
+    } catch (e) { fail(e); return false; }
+  }, [pickAndWrite]);
+
+  /**
+   * A quick button of the top bar (issue #327): sends to the destination `id` without the Export sheet, with the
+   * options the sheet opens with (the stored ones, the recommended picture format in simple mode). A social site skips
+   * its explanation: the button only exists once the destination was used, so it was read at least once.
+   */
+  const quickSend = useCallback(async (id: string): Promise<boolean> => {
+    const sent = parseSendId(id);
+    if (!sent || deps.current.isBusy()) return false;
+    const { backend, dialogs, fail } = deps.current;
+    // no item: a video in the player, which only a system service takes (as the file it is)
+    const item = deps.current.current();
+    try {
+      const dest = item ? deps.current.destination?.(item.key) ?? { kind: 'picture' as const } : null;
+      const prefs = await storedExportPrefs(backend);
+      const simple = deps.current.advanced ? !deps.current.advanced() : false;
+      const rec = simple && item && dest ? recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha: item.displayDoc.hasAlpha || !!item.snapshot.pad }) : null;
+      const picked = buildExportOptions(rec?.kind === 'picture' ? { ...prefs, format: rec.format } : prefs);
+      if (sent.kind !== 'cloud') return counted(id, (await deps.current.send?.({ ...picked, send: id })) ?? false);
+      // a cloud folder takes a picture file: never an animation, and one page of a PDF only after asking
+      if (!item || !dest || dest.kind === 'animation') return false;
+      if (dest.kind === 'pdf' && dest.count > 1 && !(await confirmOnePage(dialogs, dest))) return false;
+      return counted(id, await pickAndWrite(item, picked, sent.path));
     } catch (e) { fail(e); return false; }
   }, [pickAndWrite]);
 
@@ -251,5 +289,5 @@ export function useSave(d: Deps) {
   /** The file this item was last saved to (Save writes there again), or null. */
   const targetPath = useCallback((key: string): string | null => targets.current.get(key)?.path ?? null, []);
 
-  return { save, saveAs, exportItem, recentlyWritten, forget, targetPath };
+  return { save, saveAs, exportItem, quickSend, recentlyWritten, forget, targetPath };
 }

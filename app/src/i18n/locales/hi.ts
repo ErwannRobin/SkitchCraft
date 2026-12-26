@@ -1344,5 +1344,9 @@ const strings: Record<string, string> = {
   "The save folder was not found": "सहेजने का फ़ोल्डर नहीं मिला",
   "SkitchCraft cannot write in the save folder": "SkitchCraft सहेजने के फ़ोल्डर में लिख नहीं सकता",
   "Choose where to save this picture. You can change the save folder in Settings.": "चुनें कि यह तस्वीर कहाँ सहेजनी है। आप सेटिंग्स में सहेजने का फ़ोल्डर बदल सकते हैं।",
+  "Most used share destinations": "सबसे ज़्यादा इस्तेमाल किए गए शेयर गंतव्य",
+  "Share to {name}": "{name} पर शेयर करें",
+  "Put my most used share destinations first": "मेरे सबसे ज़्यादा इस्तेमाल किए गए शेयर गंतव्य पहले रखें",
+  "They become buttons next to Share and come first in the export sheet. The counts stay on this device.": "ये «शेयर करें» के बगल में बटन बन जाते हैं और निर्यात शीट में सबसे पहले आते हैं। गिनती इसी डिवाइस पर रहती है।",
 };
 export default strings;

@@ -303,6 +303,14 @@ Preferences live in the DB through `prefGet` / `prefSet` (keys above). UI-only c
   menu in the title bar, and Save… does the same as Save As.
 - In simple mode both sheets pre-select the recommended format and hide the picture options; Save As shows PNG, JPEG and
   the documents, and "More formats…" shows everything.
+- **Quick share buttons (issue #327):** each share that really happened is counted per destination, on this device only
+  (`localStorage` `sc.shareUsage`, never sent anywhere). The 1 to 3 most used destinations show as one-click buttons
+  next to Share (most used first; equal counts: the most recent first), and the used ones come first in the Export
+  sheet. A quick button sends without the sheet, with the options the sheet opens with; a social site skips its
+  explanation. Share link is never a quick button (it has its own). No button before a first use. A
+  destination that is not offered here is left out; one that cannot take the picture shown, or any of them with no
+  picture open, is disabled. In a narrow window the quick buttons go first, the least used one first. Settings,
+  "Export defaults": "Put my most used share destinations first" (off: no buttons, no counting; the counts are kept).
 - **After a successful export:** the item's save target = that path, with `{size, mtime}` from `fileStat`. The item becomes clean. Add the target to recents.
 - Copy (⌘C) does not change saved state.
 

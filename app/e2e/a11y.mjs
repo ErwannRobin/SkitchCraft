@@ -29,6 +29,15 @@ const SCENES = [
   { name: 'empty window, dark', url: '', ready: '.empty-brand', context: { colorScheme: 'dark' } },
   { name: 'empty window, Arabic', url: '', ready: '.empty-brand', context: { locale: 'ar' } },
   { name: 'picture open', url: IMAGE, ready: '.gl-canvas' },
+  // The quick share buttons of the top bar only show once a destination was used: count some uses, then open again.
+  ...['light', 'dark'].map((colorScheme) => ({
+    name: `picture open, quick share buttons, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme },
+    act: async (p) => {
+      await p.evaluate(() => localStorage.setItem('sc.shareUsage', JSON.stringify({ 'system:Photos': { n: 3, at: 3 }, copy: { n: 2, at: 2 }, 'social:x': { n: 1, at: 1 } })));
+      await p.reload();
+      await p.waitForSelector('.quick-share button:nth-child(3)');
+    },
+  })),
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   ...[['Save As', 's', '.fmt-card'], ['Export', 'e', '.send-tile']].flatMap(([name, key, ready]) => ['light', 'dark'].map((colorScheme) => ({
