@@ -787,6 +787,7 @@ const strings: Record<string, string> = {
   "Checking for updates…": "Đang kiểm tra bản cập nhật…",
   "SkitchCraft is up to date ({v}).": "SkitchCraft đã là bản mới nhất ({v}).",
   "The update check failed.": "Kiểm tra bản cập nhật thất bại.",
+  "The date of this computer looks wrong. Correct it, then try again.": "Ngày của máy tính này có vẻ không đúng. Hãy chỉnh lại rồi thử lại.",
   "SkitchCraft {v} is available": "Đã có SkitchCraft {v}",
   "You have {v}.": "Bạn đang dùng phiên bản {v}.",
   "SkitchCraft restarts to finish. You are asked about unsaved work first.": "SkitchCraft sẽ khởi động lại để hoàn tất. Bạn sẽ được hỏi về công việc chưa lưu trước.",

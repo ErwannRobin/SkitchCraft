@@ -787,6 +787,7 @@ const strings: Record<string, string> = {
   "Checking for updates…": "업데이트 확인 중…",
   "SkitchCraft is up to date ({v}).": "SkitchCraft가 최신 버전입니다({v}).",
   "The update check failed.": "업데이트를 확인하지 못했습니다.",
+  "The date of this computer looks wrong. Correct it, then try again.": "이 컴퓨터의 날짜가 잘못된 것 같습니다. 날짜를 바로잡은 후 다시 시도하세요.",
   "SkitchCraft {v} is available": "SkitchCraft {v} 버전을 사용할 수 있습니다",
   "You have {v}.": "현재 버전은 {v}입니다.",
   "SkitchCraft restarts to finish. You are asked about unsaved work first.": "완료하려면 SkitchCraft가 다시 시작됩니다. 저장하지 않은 작업이 있으면 먼저 묻습니다.",

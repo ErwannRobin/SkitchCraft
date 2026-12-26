@@ -8,7 +8,7 @@ import type { ImageSummary, UpdateInfo } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import type { ToastAction } from '../ui/Toasts';
 import { FeedbackSheet, ScreenshotBar, newDraft, type FeedbackDraftState } from './FeedbackSheet';
-import { NOTES_FAILED, ReleaseNotesSheet } from './ReleaseNotesSheet';
+import { failureTitle, NOTES_FAILED, ReleaseNotesSheet } from './ReleaseNotesSheet';
 import { UPDATE_FAILED, UpdateSheet } from './UpdateSheet';
 import { useSurveys } from './useSurveys';
 import { appendOnce, errorReportMessage, withBuild, type FeedbackKind } from './feedback';
@@ -201,12 +201,12 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   /** Opens the bug report over the sheets of a failure, which close. */
   const reportFailure = useCallback((title: string, reason: string) => {
     setNotesOpen(false); setUpdate(null);
-    reportError(title, reason);
+    reportError(failureTitle(title, reason), reason);
   }, [reportError]);
   /** A failure shown in a sheet is kept as a notification too, so it can still be reported once the sheet is closed. */
   const notifyFailure = useCallback((title: string, reason: string) => {
     void backend.logUiError(`${title} ${reason}`).catch(() => {});
-    notifyRef.current('error', title, reason, { label: 'Report this error', run: () => reportFailure(title, reason) });
+    notifyRef.current('error', failureTitle(title, reason), reason, { label: 'Report this error', run: () => reportFailure(title, reason) });
   }, [backend, reportFailure]);
 
   // a report handed over by another window: show its screenshot here, to annotate

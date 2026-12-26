@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { errorMessage, type Backend } from '../lib/backend';
 import type { UpdateInfo } from '../lib/types';
 import { useModal } from '../ui/useModal';
-import { fetchReleases, publishedNotes, ReleaseNotesBody, type Release } from './ReleaseNotesSheet';
+import { failureTitle, fetchReleases, publishedNotes, ReleaseNotesBody, type Release } from './ReleaseNotesSheet';
 import './support.css';
 
 type State =
@@ -128,7 +128,7 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
           <p className="set-note">{t('Get new versions where you installed it: skitchcraft.com, an app store, Flatpak or your package manager.')}</p>
         </>)}
         {state.kind === 'failed' && (<>
-          <p role="alert">{t('The update check failed.')}</p>
+          <p role="alert">{t(failureTitle(UPDATE_FAILED, state.message))}</p>
           <p className="set-note support-reason">{state.message}</p>
         </>)}
         {state.kind === 'found' && (<>

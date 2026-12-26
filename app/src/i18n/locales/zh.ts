@@ -787,6 +787,7 @@ const strings: Record<string, string> = {
   "Checking for updates…": "正在检查更新…",
   "SkitchCraft is up to date ({v}).": "SkitchCraft 已是最新版本（{v}）。",
   "The update check failed.": "检查更新失败。",
+  "The date of this computer looks wrong. Correct it, then try again.": "此电脑的日期似乎不正确。请更正后重试。",
   "SkitchCraft {v} is available": "SkitchCraft {v} 现已推出",
   "You have {v}.": "你当前的版本是 {v}。",
   "SkitchCraft restarts to finish. You are asked about unsaved work first.": "SkitchCraft 将重新启动以完成更新。会先询问你如何处理未存储的工作。",
