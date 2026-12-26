@@ -164,7 +164,7 @@ of the browser tab, install the page as an app (Chrome or Edge: "Install app") o
 
 | System | Installer |
 |---|---|
-| macOS (Apple silicon and Intel) | `.dmg` |
+| macOS (Apple silicon and Intel) | `.dmg`, or `brew install --cask skitchcraft/tap/skitchcraft` |
 | Windows | `.exe` |
 | Linux (x86_64, ARM64) | `.AppImage`, `.deb`, `.rpm` or Flatpak, or `curl -fsSL https://skitchcraft.com/install.sh \| sh` |
 
