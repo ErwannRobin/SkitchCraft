@@ -1335,5 +1335,14 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "画像とリンクはアカウントに残ります。もう一度サインインするまで、このデバイスには表示されません。",
   "{n} pictures from this device are now in your account.": "このデバイスの画像 {n} 枚がアカウントに入りました。",
   "{n} pictures from this device joined the {total} already in your account.": "このデバイスの画像 {n} 枚が、アカウントにあった {total} 枚に加わりました。",
+  "Pin to screen": "画面に固定",
+  "Pin to Screen": "画面に固定",
+  "Pinned picture": "固定した画像",
+  "Pinned picture: {name}": "固定した画像：{name}",
+  "Size {n}%": "サイズ {n}%",
+  "Opacity {n}%": "不透明度 {n}%",
+  "Larger": "大きくする",
+  "Smaller": "小さくする",
+  "Move (⇧: 50 px)": "移動（⇧：50 px）",
 };
 export default strings;

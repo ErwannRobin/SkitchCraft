@@ -1335,5 +1335,14 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Suas imagens e links continuam na sua conta. Este dispositivo deixa de mostrá-los até você entrar de novo.",
   "{n} pictures from this device are now in your account.": "{n} imagens deste dispositivo agora estão na sua conta.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} imagens deste dispositivo se juntaram às {total} que já estavam na sua conta.",
+  "Pin to screen": "Fixar na tela",
+  "Pin to Screen": "Fixar na tela",
+  "Pinned picture": "Imagem fixada",
+  "Pinned picture: {name}": "Imagem fixada: {name}",
+  "Size {n}%": "Tamanho {n}%",
+  "Opacity {n}%": "Opacidade {n}%",
+  "Larger": "Maior",
+  "Smaller": "Menor",
+  "Move (⇧: 50 px)": "Mover (⇧: 50 px)",
 };
 export default strings;

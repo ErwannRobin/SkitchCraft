@@ -208,6 +208,12 @@ pub fn focused_window(app: &AppHandle) -> Option<WebviewWindow> {
         .or_else(|| windows.values().find(workspace).cloned())
 }
 
+/// Windows the user drags from a screen to another: the workspaces, and the pinned pictures (see-through too). The
+/// recording helpers stay where they open.
+fn changes_screen(label: &str) -> bool {
+    !crate::record::is_helper(label) || crate::pin::is_pin(label)
+}
+
 /// Window events (`Builder::on_window_event` in `lib.rs`): focus tracking and cleanup.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     let Some(state) = window.try_state::<WindowsState>() else {
@@ -224,12 +230,12 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         }
         // a transparent web view moved to a screen of another scale can stay blank (the window looks gone) until
         // it is laid out again: a one-point size nudge makes it paint at the new scale
-        WindowEvent::ScaleFactorChanged { .. } if !crate::record::is_helper(window.label()) => {
+        WindowEvent::ScaleFactorChanged { .. } if changes_screen(window.label()) => {
             nudge_size(window);
         }
         // the same on any other screen, even one of the same scale. While it is dragged over two screens or onto
         // another one, the window is opaque: the transparent window left trails of old frames there.
-        WindowEvent::Moved(_) if !crate::record::is_helper(window.label()) => {
+        WindowEvent::Moved(_) if changes_screen(window.label()) => {
             let Some(here) = screen_of(window) else {
                 return;
             };
@@ -288,6 +294,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             state.forget(window.label());
             forget_full_screen(window.app_handle(), window.label());
             crate::files::drop_window(window.app_handle(), window.label());
+            crate::pin::forget(window.app_handle(), window.label());
             if !crate::record::is_helper(window.label())
                 && !crate::record::busy(window.app_handle())
             {
@@ -438,12 +445,13 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
             }
             open_paths_in_focused(app, paths);
         }
-        // the Dock icon clicked, or the app opened again from the Finder, with no window on screen
+        // the Dock icon clicked, or the app opened again from the Finder, with no window on screen (pinned pictures
+        // are not windows to come back to)
         #[cfg(target_os = "macos")]
         RunEvent::Reopen {
-            has_visible_windows: false,
+            has_visible_windows,
             ..
-        } => crate::tray::open(app),
+        } if !*has_visible_windows || crate::pin::only_pins_visible(app) => crate::tray::open(app),
         // the last window closed: background mode keeps the app running (menu icon, global shortcuts)
         RunEvent::ExitRequested {
             api, code: None, ..
@@ -576,6 +584,12 @@ mod tests {
         assert_eq!(clamp_top(10.0, 800.0, Some(25.0)), (25.0, 785.0));
         assert_eq!(clamp_top(40.0, 800.0, Some(25.0)), (40.0, 800.0));
         assert_eq!(clamp_top(-50.0, 800.0, None), (-50.0, 800.0));
+    }
+
+    #[test]
+    fn workspaces_and_pins_are_repainted_on_another_screen() {
+        assert!(changes_screen("main") && changes_screen("w2") && changes_screen("pin-1"));
+        assert!(!changes_screen("rec-bar") && !changes_screen("rec-camera"));
     }
 
     #[test]

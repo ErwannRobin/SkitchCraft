@@ -65,10 +65,10 @@ export const isWindowsPlatform = (): boolean => typeof navigator !== 'undefined'
 export const isLinuxPlatform = (): boolean => typeof navigator !== 'undefined' && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 
 /** File and window shortcuts handled by App (docs/p0-completion.md "Keyboard"). */
-export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'export' | 'saveDocument' | 'shareLink' | 'paste' | 'pasteReplace' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
+export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'export' | 'saveDocument' | 'shareLink' | 'pin' | 'paste' | 'pasteReplace' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
 export const SESSION_KEY_CATEGORY: Record<SessionKeyAction, KeyCategory> = {
   open: 'global', openFolder: 'global', settings: 'global', newWindow: 'global', closeImage: 'global', closeWindow: 'global',
-  save: 'export', saveAs: 'export', export: 'export', saveDocument: 'export', shareLink: 'export', paste: 'export', pasteReplace: 'export',
+  save: 'export', saveAs: 'export', export: 'export', saveDocument: 'export', shareLink: 'export', pin: 'export', paste: 'export', pasteReplace: 'export',
 };
 export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; /** Physical key ("KeyU"): ⌥ changes `key` on a Mac (⌥U is a dead key). */ code?: string }
 
@@ -100,6 +100,8 @@ export function sessionKeyAction(e: KeyLike, nativeMenu: boolean): SessionKeyAct
     case 'v': return e.shiftKey ? 'pasteReplace' : 'paste';
     // ⇧⌘U: publish the picture and copy its skitchcraft.com link
     case 'u': return e.shiftKey ? 'shareLink' : null;
+    // ⇧⌘P: pin the picture above the other windows
+    case 'p': return e.shiftKey ? 'pin' : null;
     case ',': return e.shiftKey ? null : 'settings';
     case 'n': return e.shiftKey ? null : 'newWindow';
     case 'w': return nativeMenu ? null : e.shiftKey ? 'closeWindow' : 'closeImage';

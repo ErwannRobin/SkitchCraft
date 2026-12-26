@@ -835,7 +835,7 @@ pub async fn copy_flattened(
 }
 
 /// Puts the pixels on the system clipboard as an image.
-fn write_clipboard(raster: Raster) -> Result<(), CmdError> {
+pub(crate) fn write_clipboard(raster: Raster) -> Result<(), CmdError> {
     let mut clipboard = arboard::Clipboard::new()
         .map_err(|e| CmdError::new("io", format!("clipboard unavailable: {e}")))?;
     clipboard

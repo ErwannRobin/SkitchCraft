@@ -282,6 +282,12 @@ mod mac {
                 "file.saveDocument",
                 "Save Editable Document\u{2026}",
                 Some("CmdOrCtrl+Alt+S"),
+            )?)
+            .item(&item(
+                app,
+                "file.pin",
+                "Pin to Screen",
+                Some("CmdOrCtrl+Shift+P"),
             )?);
         let file = if crate::cloud_switch::ENABLED {
             file.separator()
@@ -570,6 +576,10 @@ mod mac {
             }
             // ⌘Z / ⇧⌘Z while drawing on a recording undo the drawing, not a hidden workspace
             if crate::record::studio_menu_command(app, id) {
+                return;
+            }
+            // a pinned picture has the keyboard: Close and Save are its own, not a workspace's behind it
+            if crate::pin::menu_command(app, id) {
                 return;
             }
             if let Some(w) = crate::windows::focused_window(app) {

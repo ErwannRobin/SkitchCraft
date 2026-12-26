@@ -38,6 +38,16 @@ describe('Windows menu bar', () => {
     ]);
   });
 
+  it('offers Pin to Screen in File, after the save and export items, where the command exists', () => {
+    const ids = ['file.export', 'file.saveDocument', 'file.pin'];
+    const lines = menuLines(menu('File'), ids.map((id) => cmd(id)), []).filter((l) => !('separator' in l) && ids.includes(l.key));
+    expect(lines.map((l) => !('separator' in l) && [l.label, l.shortcut])).toEqual([
+      ['Export…', 'Ctrl+Shift+E'], ['Save Editable Document…', 'Alt+Ctrl+S'], ['Pin to Screen', 'Ctrl+Shift+P'],
+    ]);
+    // a build without the command (the browser) has no such line
+    expect(menuLines(menu('File'), [cmd('file.export')], []).some((l) => !('separator' in l) && l.key === 'file.pin')).toBe(false);
+  });
+
   it('asks which screen to record when there are several', () => {
     expect(labels(menuLines(windowsMenus(true)[4], [cmd('record.screen')], []))).toEqual(['Record screen…']);
   });

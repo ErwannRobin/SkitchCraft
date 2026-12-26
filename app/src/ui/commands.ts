@@ -94,6 +94,8 @@ export interface CommandHost {
   share(service: string): void;
   /** SkitchCraft Cloud (desktop only): publish and copy a link; the list of this device's links. */
   shareLink?(): void; sharedLinks?(): void;
+  /** Pin to screen (desktop only; absent: no command): the picture, as it is now, in a small window above the other windows. */
+  pinToScreen?(): void;
   /** Share link in a given mode, whatever the default of Settings: the picture only, or with its editable copy. */
   shareLinkPicture?(): void; shareLinkFull?(): void;
   newWindow(): void;
@@ -218,6 +220,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.saveAs', 'Save As…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['format', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
     c('file.export', 'Export…', 'File', h.exportImage, { shortcut: '⇧⌘E', keywords: ['share', 'send', 'airdrop', 'mail', 'photos', 'social', 'png', 'jpg'], disabled: onDoc }),
     c('file.saveDocument', 'Save editable document…', 'File', h.saveDocument, { shortcut: '⌥⌘S', keywords: ['skitchcraft', 'project', 'layers', 'editable', 'keep objects', 'document'], disabled: onDoc }),
+    ...(h.pinToScreen ? [c('file.pin', 'Pin to screen', 'File', h.pinToScreen, { shortcut: '⇧⌘P', keywords: ['pin', 'float', 'always on top', 'stay on top', 'keep visible', 'reference', 'overlay', 'sticky'], disabled: onDoc ?? (h.hasMedia ? 'Not available for animations and videos' : null) })] : []),
     c('app.about', 'About SkitchCraft', 'Help', h.about, { keywords: ['version', 'credits', 'repository', 'source', 'github'] }),
     ...(h.aboutCloud ? [c('app.aboutCloud', 'About SkitchCraft Cloud', 'Help', h.aboutCloud, { keywords: ['share link', 'public', 'upload', 'limits', 'privacy', 'skitchcraft.com'] })] : []),
     c('window.fill', 'Zoom', 'Window', h.fillScreen, { keywords: ['fill screen', 'maximize', 'expand', 'whole screen'] }),

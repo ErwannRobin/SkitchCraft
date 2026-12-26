@@ -49,6 +49,15 @@ export interface Backend {
   copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null, pad?: Padding | null): Promise<CopyReport>;
   /** Writes the flattened image to a temporary file for dragging out (desktop only). */
   prepareDrag?(docId: number, annotations: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null): Promise<DragFile>;
+  /**
+   * Pin to screen (desktop only): the flattened picture, as it is now, in a small window without a frame that stays above
+   * the other windows. `name`: the picture's file name; `title`: the window's title, in the interface language.
+   */
+  pinToScreen?(docId: number, annotations: Annotation[], name: string, title: string, crop?: Rect | null, pad?: Padding | null): Promise<void>;
+  /** For a pin window (src/pin): its picture; copy it; save it (asks where; false when cancelled). */
+  pinInfo?(): Promise<PinInfo>;
+  pinCopy?(): Promise<void>;
+  pinSave?(defaultName: string): Promise<boolean>;
   /** Estimated size in bytes of `exportFlattened` with these arguments (encodes a reduced copy and scales; exact for BMP). */
   estimateExport(docId: number, annotations: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null): Promise<number>;
   /** The clipboard image as PNG data for an image annotation; null when the clipboard holds no image. */
@@ -438,6 +447,8 @@ export function errorMessage(e: unknown): { code: string; message: string } {
 }
 
 export interface DragFile { path: string; icon: string }
+/** A pinned picture, for its window: where its PNG is (`url`), its size in pixels, the name Save offers, the window's title; `seeThrough`: its opacity can change. */
+export interface PinInfo { id: number; url: string; name: string; title: string; width: number; height: number; seeThrough: boolean }
 
 /** After this long, a window faded for a drag out comes back even if the end of the drag was never reported. */
 /** A service answer the Rust layer could not give in full: an error, as for any unreadable answer. */
@@ -486,6 +497,21 @@ class TauriBackend implements Backend {
   async prepareDrag(docId: number, annotations: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null) {
     await this.syncEmoji(annotations);
     return this.inv!<DragFile>('prepare_drag', { docId, annotations, crop: crop ?? null, fileName, options: options ?? null, pad: pad ?? null });
+  }
+  async pinToScreen(docId: number, annotations: Annotation[], name: string, title: string, crop?: Rect | null, pad?: Padding | null) {
+    await this.syncEmoji(annotations);
+    await this.inv!('pin_to_screen', { docId, annotations, crop: crop ?? null, pad: pad ?? null, name, title });
+  }
+  async pinInfo(): Promise<PinInfo> {
+    const info = await this.inv!<Omit<PinInfo, 'url'>>('pin_info', {});
+    return { ...info, url: `${this.base}/pin/${info.id}` };
+  }
+  async pinCopy() { await this.inv!('pin_copy', {}); }
+  async pinSave(defaultName: string) {
+    const path = await this.dialog!.save({ defaultPath: defaultName, filters: [{ name: 'PNG', extensions: ['png'] }] });
+    if (!path) return false;
+    await this.inv!('pin_save', { path });
+    return true;
   }
   async estimateExport(docId: number, annotations: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null) {
     await this.syncEmoji(annotations);

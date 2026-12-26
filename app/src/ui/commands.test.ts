@@ -278,6 +278,24 @@ describe('Read QR codes and barcodes', () => {
   });
 });
 
+describe('Pin to screen', () => {
+  it('is listed only where the app can open a window for it (not in the browser or the online demo)', () => {
+    expect(buildCommands(host()).some((c) => c.id === 'file.pin')).toBe(false);
+    const pin = buildCommands(host({ pinToScreen: () => {} })).find((c) => c.id === 'file.pin');
+    expect(pin).toMatchObject({ title: 'Pin to screen', shortcut: '⇧⌘P', group: 'File', disabled: null });
+  });
+  it('needs a picture: not without one, under the grid or a comparison, or on an animation or a video', () => {
+    const pin = (over: Partial<CommandHost>) => buildCommands(host({ pinToScreen: () => {}, ...over })).find((c) => c.id === 'file.pin')?.disabled;
+    expect(pin({ hasDoc: false })).toBe('Open an image first');
+    expect(pin({ covered: COVERED_REASON })).toBe(COVERED_REASON);
+    expect(pin({ hasMedia: true })).toBe('Not available for animations and videos');
+  });
+  it('is found by what it does', () => {
+    const cmds = buildCommands(host({ pinToScreen: () => {} }));
+    for (const q of ['pin', 'always on top', 'float', 'stay on top']) expect(rankCommands(cmds, q)[0]?.id, q).toBe('file.pin');
+  });
+});
+
 describe('SkitchCraft Cloud commands', () => {
   it('are listed only where the app can publish', () => {
     expect(buildCommands(host()).some((c) => c.id === 'file.shareLink')).toBe(false);

@@ -17,6 +17,7 @@ const RESULT = 'e2e/result-popover.html';
 const CHIP = 'e2e/shared-chip.html';
 const LIBRARY = 'e2e/library.html';
 const ACCOUNT = 'e2e/account.html';
+const PIN = 'e2e/pin.html';
 const CHIP_STATES = ['shared', 'open', 'loading', 'changed', 'offline', 'offline-changed', 'deleting'];
 const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'error', 'upgrade', 'revoked', 'rate', 'offline', 'quota', 'free', 'free-off'];
 
@@ -43,6 +44,13 @@ const SCENES = [
     name: `settings, ${tab}, dark`, url: '', ready: '.empty-brand', context: { colorScheme: 'dark' },
     act: async (p) => { await p.keyboard.press('Control+,'); await p.click(`#set-tab-${tab}`); },
   })),
+  // A pinned picture (Pin to screen), drawn by its harness: the window needs the desktop app. Its buttons show with the
+  // keyboard on them; a message ("Opacity 90%") shows after a key.
+  { name: 'pinned picture', url: PIN, ready: '.pin-picture' },
+  { name: 'pinned picture, Arabic', url: `${PIN}?lang=ar`, ready: '.pin-picture' },
+  { name: 'pinned picture, window not see-through', url: `${PIN}?opaque`, ready: '.pin-picture' },
+  { name: 'pinned picture, buttons and message', url: PIN, ready: '.pin-picture',
+    act: async (p) => { await p.keyboard.press('Tab'); await p.keyboard.press('['); await p.waitForSelector('.pin-note-on'); } },
   // The first-share sheet (cloud), drawn by its harness: the share flow needs the desktop backend.
   ...['ready', 'loading', 'error', 'offline', 'pro'].flatMap((state) => ['light', 'dark'].map((theme) => ({
     name: `first-share sheet, ${state}, ${theme}`, url: `${FIRST_SHARE}?state=${state}&theme=${theme}`, ready: '.sc-sheet',

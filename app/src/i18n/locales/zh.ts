@@ -1335,5 +1335,14 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "你的图片和链接会保留在账户中。在你重新登录之前，此设备不再显示它们。",
   "{n} pictures from this device are now in your account.": "此设备上的 {n} 张图片现已在你的账户中。",
   "{n} pictures from this device joined the {total} already in your account.": "此设备上的 {n} 张图片已加入你账户中原有的 {total} 张图片。",
+  "Pin to screen": "钉在屏幕上",
+  "Pin to Screen": "钉在屏幕上",
+  "Pinned picture": "已钉住的图片",
+  "Pinned picture: {name}": "已钉住的图片：{name}",
+  "Size {n}%": "大小 {n}%",
+  "Opacity {n}%": "不透明度 {n}%",
+  "Larger": "变大",
+  "Smaller": "变小",
+  "Move (⇧: 50 px)": "移动（⇧：50 像素）",
 };
 export default strings;

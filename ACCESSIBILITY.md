@@ -45,7 +45,7 @@ These are real gaps. Help to fix them is very welcome.
 
 - **Automatic check in CI.** [`app/e2e/a11y.mjs`](app/e2e/a11y.mjs) opens the interface in Chromium with the browser
   mock, runs [axe-core](https://github.com/dequelabs/axe-core) (WCAG 2.2 A and AA rules) on the main screens (empty
-  window in light, dark and Arabic, an open picture, the command palette and Settings in light and dark), checks that the focus comes
+  window in light, dark and Arabic, an open picture, the command palette and Settings in light and dark, a pinned picture), checks that the focus comes
   back when a dialog closes, and fails on any problem that is not already listed. The [Accessibility workflow](.github/workflows/a11y.yml) runs it on every pull
   request that changes `app/`.
 - **The same for the site.** [`app/e2e/site-a11y.mjs`](app/e2e/site-a11y.mjs) runs the site with made-up data and checks
