@@ -54,7 +54,7 @@ function Swatches({ label, caption, choices, value, onPick }: {
         ))}
         <span className="ctx-pop" ref={pop.root}>
           <button type="button" data-trigger role="radio" aria-checked={custom} className="ctx-sw" title={customTitle} aria-label={hex ? `${t('Custom colour…')} ${hex}` : t('Custom colour…')}
-            aria-haspopup="dialog" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
+            aria-haspopup="dialog" onClick={() => pop.setOpen(!pop.open)}>
             <span className={`swatch${custom ? '' : ' swatch-custom'}`} style={custom && value ? { background: rgb(value) } : undefined} />
           </button>
           {pop.open && (

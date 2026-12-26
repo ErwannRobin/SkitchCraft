@@ -496,6 +496,7 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .ctx-dock .ctx-btn:not(.primary), .ctx-dock .ctx-num, .ctx-dock .corr-btn { background: transparent; }
 .ctx-dock .ctx-btn:not(.primary), .ctx-dock .ctx-chip:not([aria-checked="true"]) { border-color: transparent; box-shadow: none; }
 .ctx-dock .ctx-num { border-color: color-mix(in srgb, var(--muted) 35%, transparent); }
+.ctx-dock .ctx-cap { color: var(--canvas-ink); } /* straight on the canvas background, where --muted is too faint */
 .ctx-row { flex-basis: 100%; display: flex; justify-content: center; align-items: center; gap: 14px; padding-top: 6px; border-top: 1px solid var(--pop-border); }
 /* straighten ruler (slides under a fixed mark) */
 .tilt-dial { display: flex; flex-direction: column; align-items: center; cursor: ew-resize; user-select: none; touch-action: none; border-radius: 8px; outline: none; }
