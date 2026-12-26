@@ -79,6 +79,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Text** with an automatic halo, so it stays readable on busy pictures.
 - **Shapes**: rectangles (rounded or not) and ellipses, outlined or filled.
 - **Pen and highlighter**, **step numbers** (1, 2, 3…) for tutorials.
+- **Measure** (advanced mode): reads a distance in pixels by dragging, or the width and height of an item by clicking it (its edges are found automatically); in logical pixels too for Retina captures. A measurement can be stamped on the picture as a dimension arrow.
 - **Stamps**: Approved, Rejected, Warning, Info, Notice, Love, Confidential, On hold, with editable labels.
 - **Emoji stickers** from a searchable panel.
 - Move, resize, rotate, recolour, duplicate and arrange any object; the style follows your selection.
@@ -183,7 +184,7 @@ The app updates itself (the Flatpak excepted). To build it from source, see the 
 | Save editable document | ⌥⌘S | Ctrl+Alt+S |
 | Grid view / Inspector | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Find in a PDF | ⌘F | Ctrl+F |
-| Tools: select, arrow, text, shape, pen, redact, crop, step | V A T R P B C N | V A T R P B C N |
+| Tools: select, arrow, text, shape, pen, redact, crop, measure, step | V A T R P B C M N | V A T R P B C M N |
 | All shortcuts | ⌘/ | Ctrl+/ |
 
 

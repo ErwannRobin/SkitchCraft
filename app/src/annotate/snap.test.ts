@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Rect } from '../lib/types';
-import { movingBox, pictureCentre, scaleBox, snapGuides, snapMove, snapResize, snapScale, snapTargets } from './snap';
+import { movingBox, pictureCentre, pointTargets, scaleBox, snapGuides, snapMove, snapPoint, snapResize, snapScale, snapTargets } from './snap';
 
 const BLACK = { r: 0, g: 0, b: 0, a: 255 };
 const rect = (id: string, x: number, y: number, width = 100, height = 50, rotation?: number): Annotation =>
@@ -118,5 +118,26 @@ describe('snapGuides', () => {
   it('a guide spans every box that lines up', () => {
     const g = snapGuides({ x: 0, y: 100, width: 10, height: 10 }, T({ x: 0, y: 0, width: 5, height: 5 }, { x: -5, y: 300, width: 10, height: 10 }));
     expect(g).toEqual([{ axis: 'x', at: 0, from: 0, to: 310 }, { axis: 'x', at: 5, from: 0, to: 310 }]);
+  });
+});
+
+describe('the points of the Measure tool', () => {
+  it('snap to unrotated elements of every kind, and to the centre lines of the picture', () => {
+    const redaction = { kind: 'redaction', id: 'r', bounds: { x: 5, y: 6, width: 7, height: 8 } } as unknown as Annotation;
+    const picture = { x: 0, y: 0, width: 800, height: 600 };
+    expect(pointTargets([rect('a', 200, 0), arrow('x'), redaction, rect('d', 400, 0, 10, 10, 30)], measure, picture)).toEqual([
+      ...T({ x: 200, y: 0, width: 100, height: 50 }, { x: 0, y: 0, width: 50, height: 50 }, { x: 5, y: 6, width: 7, height: 8 }),
+      ...pictureCentre(picture),
+    ]);
+  });
+  const targets = T({ x: 100, y: 100, width: 100, height: 50 });
+  it('go to the nearest edge or centre within the tolerance, one guide per axis', () => {
+    expect(snapPoint({ x: 204, y: 121 }, targets, 6)).toEqual({ p: { x: 200, y: 125 }, guides: [{ axis: 'x', at: 200, from: 100, to: 150 }, { axis: 'y', at: 125, from: 100, to: 200 }] });
+    expect(snapPoint({ x: 207, y: 300 }, targets, 6)).toEqual({ p: { x: 207, y: 300 }, guides: [] });
+  });
+  it('move along one axis only when the line is kept level', () => {
+    const r = snapPoint({ x: 204, y: 121 }, targets, 6, 'x');
+    expect(r.p).toEqual({ x: 200, y: 121 });
+    expect(r.guides.map((g) => g.axis)).toEqual(['x']);
   });
 });

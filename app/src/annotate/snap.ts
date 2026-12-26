@@ -1,9 +1,10 @@
 // Snapping of dragged and resized elements to the others nearby (advanced mode; pure, no React).
 // Texts, rectangles, ellipses, step numbers, stamps and emoji snap to one another, whatever their kind: the edges and
 // centres of the moving box line up with those of the others, and guide lines show what lined up. Any element or
-// selection also snaps its centre or edges to the centre lines of the picture.
+// selection also snaps its centre or edges to the centre lines of the picture. The points of the Measure tool snap to
+// every kind of element.
 import type { Annotation, AnnotationKind, Point, Rect } from '../lib/types';
-import { annotationBounds, frameBox, rotationOf, type HandleId, type Measure } from './geometry';
+import { annotationBounds, boundsOfPoints, frameBox, rotationOf, type HandleId, type Measure } from './geometry';
 
 /** How close (screen px) an edge or centre must come to another one to snap to it. */
 export const SNAP_TOLERANCE_PX = 6;
@@ -35,6 +36,13 @@ export function snapTargets(list: Annotation[], moving: ReadonlySet<string>, mea
   const centre = picture ? pictureCentre(picture) : [];
   if (!mv.every(snappable)) return centre;
   return [...list.filter((a) => !moving.has(a.id) && snappable(a)).map((a) => ({ box: frameBox(a, measure) })), ...centre];
+}
+
+/** What a measured point can snap to: every unrotated element, whatever its kind (an arrow by its two ends and their
+ * middle), and the centre lines of the picture. */
+export function pointTargets(list: Annotation[], measure: Measure, picture: Rect | null): SnapTarget[] {
+  const box = (a: Annotation): Rect => (a.kind === 'arrow' ? boundsOfPoints([a.start, a.end]) : frameBox(a, measure));
+  return [...list.filter((a) => !rotationOf(a)).map((a) => ({ box: box(a) })), ...(picture ? pictureCentre(picture) : [])];
 }
 
 /** The box around the moving elements (the upright bounds of a rotated one), or null when there are none. */
@@ -111,6 +119,18 @@ export function snapResize(box: Rect, h: HandleId, p: Point, targets: SnapTarget
   const dragged = (g: SnapGuide) => (g.axis === 'x' ? same(g.at, q.x) && (h.includes('w') || h.includes('e'))
     : same(g.at, q.y) && (h.includes('n') || h.includes('s')));
   return { p: q, guides: snapGuides(nb, targets).filter(dragged) };
+}
+
+/** The point `p`, moved onto the edges and centre lines of the targets that come within `tol`; with `only`, along that
+ * axis alone. The guides are those of the lines it snapped to. */
+export function snapPoint(p: Point, targets: SnapTarget[], tol: number, only?: 'x' | 'y'): { p: Point; guides: SnapGuide[] } {
+  const q = { ...p }, guides: SnapGuide[] = [];
+  for (const axis of ['x', 'y'] as const) if (!only || only === axis) q[axis] += nearestShift([p[axis]], allLines(targets, axis), tol);
+  for (const g of snapGuides({ ...q, width: 0, height: 0 }, targets)) {
+    // a point has one line per axis, not two edges and a centre
+    if ((!only || only === g.axis) && !guides.some((o) => o.axis === g.axis)) guides.push(g);
+  }
+  return { p: q, guides };
 }
 
 /** `box` scaled by `k` around `c`. */
