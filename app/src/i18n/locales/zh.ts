@@ -240,6 +240,8 @@ const strings: Record<string, string> = {
   "Picture scale": "图片缩放比例",
   "Scale:": "缩放比例：",
   "Automatic ({scale}x)": "自动（{scale}x）",
+  "Spotlight": "聚光灯",
+  "Dimming": "变暗程度",
   "Select": "选择",
   "Redact": "遮挡",
   "Step marker": "步骤编号",

@@ -240,6 +240,8 @@ const strings: Record<string, string> = {
   "Picture scale": "画像の倍率",
   "Scale:": "倍率：",
   "Automatic ({scale}x)": "自動（{scale}x）",
+  "Spotlight": "スポットライト",
+  "Dimming": "暗さ",
   "Select": "選択",
   "Redact": "隠す",
   "Step marker": "手順番号",
