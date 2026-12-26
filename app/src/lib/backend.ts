@@ -333,8 +333,6 @@ export interface Backend {
   onRecordPointer(cb: (at: PointerAt) => void): Promise<() => void>;
   /** What is missing for screen recording here, and how to install it. */
   recordSetup(): Promise<RecordSetup>;
-  /** Installs the missing recording tools where the app can (`canInstall`: Windows with winget). */
-  installRecordTools(): Promise<void>;
   /** What is missing for screenshots here (Linux: the desktop's screenshot tool), and how to install it. */
   captureSetup(): Promise<RecordSetup>;
   /** The clipboard image as a derived document; null when the clipboard holds no image. */
@@ -761,7 +759,6 @@ class TauriBackend implements Backend {
   onRecordHover(cb: (index: number) => void) { return this.listenAll<number>('record-hover', cb); }
   onRecordPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('record-pointer', cb); }
   recordSetup() { return this.inv!<RecordSetup>('record_setup', {}); }
-  async installRecordTools() { await this.inv!('install_record_tools', {}); }
   captureSetup() { return this.inv!<RecordSetup>('capture_setup', {}); }
   pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
   captureShortcuts() { return this.inv!<ShortcutState>('capture_shortcuts', {}); }
@@ -2000,17 +1997,16 @@ class MockBackend implements Backend {
   onRecordPointer(cb: (at: PointerAt) => void) { return this.on<PointerAt>('record-pointer', cb); }
   /** Mock: set `localStorage['sc.mock.noRecorder'] = 'true'` to see the setup sheet. */
   async recordSetup(): Promise<RecordSetup> {
-    if (webHost()) return { missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false };
+    if (webHost()) return { missing: [], command: null, downloadUrl: null, blocked: false };
     return this.store.get('noRecorder', false)
-      ? { missing: ['ffmpeg'], command: 'winget install --id Gyan.FFmpeg -e', canInstall: true, downloadUrl: 'https://ffmpeg.org/download.html', blocked: false }
-      : { missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false };
+      ? { missing: ['ffmpeg'], command: 'winget install --id Gyan.FFmpeg -e', downloadUrl: 'https://ffmpeg.org/download.html', blocked: false }
+      : { missing: [], command: null, downloadUrl: null, blocked: false };
   }
-  async installRecordTools() { await sleep(1500); this.store.set('noRecorder', false); }
   /** Mock: set `localStorage['sc.mock.noCapturer'] = 'true'` to see Linux without a screenshot tool. */
   async captureSetup(): Promise<RecordSetup> {
     return this.store.get('noCapturer', false)
-      ? { missing: ['grim', 'slurp'], command: 'sudo apt install grim slurp', canInstall: false, downloadUrl: null, blocked: false }
-      : { missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false };
+      ? { missing: ['grim', 'slurp'], command: 'sudo apt install grim slurp', downloadUrl: null, blocked: false }
+      : { missing: [], command: null, downloadUrl: null, blocked: false };
   }
   async pasteImage(): Promise<ImageSummary | null> {
     await sleep(80);

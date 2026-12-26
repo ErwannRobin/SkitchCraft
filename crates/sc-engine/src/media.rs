@@ -4,17 +4,18 @@
 //! transformed copy:
 //! - GIF, APNG and animated WebP are re-encoded frame by frame;
 //! - MP4 / MOV / M4V are rotated and flipped losslessly by rewriting the video track's display matrix;
-//! - anything else (WebM, MKV, AVIF...) goes through `ffmpeg` when it is installed.
+//! - anything else (WebM, MKV, AVIF...) goes through `ffmpeg` when it is installed (the one shipped with the Windows app is too small for it).
 
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::codecs::png::PngDecoder;
 use image::{AnimationDecoder, Frame, RgbaImage};
 use serde::Serialize;
+
+use sc_ffmpeg::find_installed;
 
 use crate::EngineError;
 
@@ -96,7 +97,8 @@ fn gif_is_animated(path: &Path) -> bool {
 /// Decides whether `path` opens in the media viewer, or `None` (the image engine opens it).
 pub fn probe_media(path: &Path) -> Option<MediaProbe> {
     let ext = ext_of(path);
-    let ffmpeg = find_ffmpeg().is_some();
+    // the ffmpeg shipped with the Windows app does not write these formats
+    let ffmpeg = find_installed().is_some();
     if VIDEO_EXT.contains(&ext.as_str()) {
         let save = match ext.as_str() {
             "mp4" | "m4v" | "mov" | "3gp" => Some("matrix"),
@@ -644,46 +646,9 @@ fn mp4_matrix(src: &Path, dst: &Path, t: MediaTransform) -> Result<(), EngineErr
 
 // ---------------------------------------------------------------- ffmpeg
 
-/// The `ffmpeg` program, from PATH or the usual install folders.
-pub fn find_ffmpeg() -> Option<PathBuf> {
-    let exe = if cfg!(windows) {
-        "ffmpeg.exe"
-    } else {
-        "ffmpeg"
-    };
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).collect())
-        .unwrap_or_default();
-    dirs.extend(
-        [
-            "/opt/homebrew/bin",
-            "/usr/local/bin",
-            "/usr/bin",
-            "/opt/local/bin",
-        ]
-        .map(PathBuf::from),
-    );
-    // where `winget install Gyan.FFmpeg` puts it (its PATH change only reaches processes started after it);
-    // keep in sync with `sc_capture::record::find_ffmpeg`
-    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        let winget = local.join("Microsoft").join("WinGet");
-        dirs.push(winget.join("Links"));
-        if let Ok(pkgs) = std::fs::read_dir(winget.join("Packages")) {
-            for pkg in pkgs.flatten() {
-                if !pkg.file_name().to_string_lossy().starts_with("Gyan.FFmpeg") {
-                    continue;
-                }
-                if let Ok(builds) = std::fs::read_dir(pkg.path()) {
-                    dirs.extend(builds.flatten().map(|b| b.path().join("bin")));
-                }
-            }
-        }
-    }
-    dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
-}
-
 fn ffmpeg(src: &Path, dst: &Path, t: MediaTransform) -> Result<(), EngineError> {
-    let bin = find_ffmpeg().ok_or_else(|| EngineError::Unsupported("ffmpeg not found".into()))?;
+    let bin =
+        find_installed().ok_or_else(|| EngineError::Unsupported("ffmpeg not found".into()))?;
     let mut filters: Vec<&str> = Vec::new();
     if t.flip {
         filters.push("hflip");
@@ -694,7 +659,7 @@ fn ffmpeg(src: &Path, dst: &Path, t: MediaTransform) -> Result<(), EngineError> 
         270 => filters.push("transpose=2"),
         _ => {}
     }
-    let out = Command::new(bin)
+    let out = sc_ffmpeg::command(&bin)
         .args(["-nostdin", "-loglevel", "error", "-y", "-i"])
         .arg(src)
         .args([

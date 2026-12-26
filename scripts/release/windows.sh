@@ -101,20 +101,25 @@ if [ -z "$(node -p "require('./$conf').bundle?.windows?.signCommand ?? ''")" ]; 
   warn "no bundle.windows.signCommand in $conf: the installer is not code-signed, Windows warns testers (docs/beta.md, step 5)"
 fi
 
+# The ffmpeg.exe that ships next to the app (app/src-tauri/tauri.ffmpeg.conf.json)
+scripts/release/ffmpeg-windows.sh
+
 # Build
 echo '{"bundle":{"createUpdaterArtifacts":true}}' > "$work/config.json"
 if [ "$cross" = 1 ]; then
   echo "Cross-building for Windows (experimental; the first build downloads Microsoft's CRT and Windows SDK)."
-  (cd app && npm run tauri -- build --runner cargo-xwin --target "$TARGET" --bundles nsis --config "../$work/config.json")
+  (cd app && npm run tauri -- build --runner cargo-xwin --target "$TARGET" --bundles nsis --config src-tauri/tauri.ffmpeg.conf.json --config "../$work/config.json")
   bundle=${CARGO_TARGET_DIR:-target}/$TARGET/release/bundle
 else
-  (cd app && npm run tauri -- build --bundles nsis --config "../$work/config.json")
+  (cd app && npm run tauri -- build --bundles nsis --config src-tauri/tauri.ffmpeg.conf.json --config "../$work/config.json")
   bundle=${CARGO_TARGET_DIR:-target}/release/bundle
 fi
 
 # Only this version's installer: the folder keeps those of earlier builds.
 cp "$bundle"/nsis/*_"$version"_*-setup.exe "$bundle"/nsis/*_"$version"_*-setup.exe.sig "$out/windows/" ||
   die "no signed installer of $version in $bundle/nsis"
+# the source code of the ffmpeg inside, offered next to the installer as its licence asks
+cp target/ffmpeg-windows/dist/source/*-source.tar "$out/windows/"
 
 # Manifest, keeping the other systems' download links of the release online now
 previous=$work/previous.json

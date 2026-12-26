@@ -282,7 +282,6 @@ pub(crate) fn setup() -> crate::record::Setup {
     let mut s = crate::record::Setup {
         missing: Vec::new(),
         command: None,
-        can_install: false,
         download_url: None,
         blocked: false,
     };

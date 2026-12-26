@@ -4792,6 +4792,7 @@ dependencies = [
  "sc-db",
  "sc-edit",
  "sc-engine",
+ "sc-ffmpeg",
  "sc-folder",
  "sc-meta",
  "sc-ora",
@@ -4844,6 +4845,7 @@ dependencies = [
  "objc2-core-media",
  "objc2-foundation",
  "objc2-screen-capture-kit",
+ "sc-ffmpeg",
  "serde",
  "serde_json",
  "tempfile",
@@ -4908,6 +4910,7 @@ dependencies = [
  "psd",
  "rayon",
  "resvg",
+ "sc-ffmpeg",
  "sc-ora",
  "sc-oscodec",
  "sc-savefile",
@@ -4917,6 +4920,13 @@ dependencies = [
  "thiserror 2.0.21",
  "webp",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "sc-ffmpeg"
+version = "0.2.1"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]
