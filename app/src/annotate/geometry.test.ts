@@ -1,49 +1,67 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Point } from '../lib/types';
 import {
-  annotationBounds, arrowOutline, bodyBox, arrowPoint, hitTopmost, paintOrder, pivotOf, rotatePoint, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout,
+  annotationBounds, arrowCurve, arrowOutline, straightenArrow, bodyBox, arrowPoint, hitTopmost, paintOrder, pivotOf, rotatePoint, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout,
   resizeRect, snapRect, stampLabelLayout, stampSymbol, starPoints, textLayout, translateAnnotation,
 } from './geometry';
 
 describe('arrowOutline', () => {
   const O = { x: 0, y: 0 };
   it('draws nothing when shorter than 1 or not finite', () => {
-    expect(arrowOutline(O, { x: 0.5, y: 0.5 }, null, 4)).toBeNull();
-    expect(arrowOutline(O, { x: NaN, y: 5 }, null, 4)).toBeNull();
-    expect(arrowOutline(O, { x: 50, y: 0 }, { x: Infinity, y: 0 }, 4)).toBeNull();
+    expect(arrowOutline(O, { x: 0.5, y: 0.5 }, null, null, 4)).toBeNull();
+    expect(arrowOutline(O, { x: NaN, y: 5 }, null, null, 4)).toBeNull();
+    expect(arrowOutline(O, { x: 50, y: 0 }, { x: Infinity, y: 0 }, null, 4)).toBeNull();
   });
   it('is one 102-point polygon with the tip on the end point', () => {
-    const p = arrowOutline(O, { x: 100, y: 0 }, null, 10)!;
+    const p = arrowOutline(O, { x: 100, y: 0 }, null, null, 10)!;
     expect(p).toHaveLength(102);
     expect(p[48].x).toBeCloseTo(100); expect(p[48].y).toBeCloseTo(0);
     // tail starts on the +normal side at half-width t0 = max(0.5, 0.15 w) = 1.5
     expect(p[0].x).toBeCloseTo(0); expect(p[0].y).toBeCloseTo(1.5);
   });
   it('head length and half-width follow 3.6 w (min 12, max 0.6 L) and 0.48 h', () => {
-    const p = arrowOutline(O, { x: 100, y: 0 }, null, 10)!; // h = 36, hw = 17.28, barbs at s = 64
+    const p = arrowOutline(O, { x: 100, y: 0 }, null, null, 10)!; // h = 36, hw = 17.28, barbs at s = 64
     const barb = p[32 + 8];
     expect(barb.x).toBeCloseTo(64); expect(Math.abs(barb.y)).toBeCloseTo(17.28);
-    const short = arrowOutline(O, { x: 10, y: 0 }, null, 10)!; // h = 0.6 L = 6
+    const short = arrowOutline(O, { x: 10, y: 0 }, null, null, 10)!; // h = 0.6 L = 6
     expect(short[40].x).toBeCloseTo(4);
   });
   it('a bend passes the centerline through via', () => {
     const via = { x: 50, y: -40 };
-    const bent = arrowOutline(O, { x: 100, y: 0 }, via, 6)!;
-    const straight = arrowOutline(O, { x: 100, y: 0 }, null, 6)!;
+    const bent = arrowOutline(O, { x: 100, y: 0 }, via, null, 6)!;
+    const straight = arrowOutline(O, { x: 100, y: 0 }, null, null, 6)!;
     expect(Math.min(...bent.map((q) => q.y))).toBeLessThan(-30);
     expect(Math.min(...straight.map((q) => q.y))).toBeGreaterThan(-20);
     const mid = arrowPoint(O, { x: 100, y: 0 }, via, 0.5);
     expect(mid.x).toBeCloseTo(via.x, 6); expect(mid.y).toBeCloseTo(via.y, 6);
   });
+  it('two bends pass through both points, with a continuous direction and exact ends', () => {
+    const e = { x: 300, y: 0 }, v = { x: 70, y: -60 }, v2 = { x: 220, y: 50 };
+    const c = arrowCurve(O, e, v, v2, 2000);
+    expect(c[0]).toEqual(O); expect(c[2000]).toEqual(e);
+    for (const q of [v, v2]) expect(Math.min(...c.map((p) => Math.hypot(p.x - q.x, p.y - q.y)))).toBeLessThan(0.2);
+    for (let i = 2; i < c.length; i++) {
+      const a = Math.atan2(c[i - 1].y - c[i - 2].y, c[i - 1].x - c[i - 2].x), b = Math.atan2(c[i].y - c[i - 1].y, c[i].x - c[i - 1].x);
+      expect(Math.abs(b - a)).toBeLessThan(0.02);
+    }
+    expect(arrowCurve(O, e, null, v2)).toEqual(arrowCurve(O, e, null)); // no second bend without a first
+    expect(arrowOutline(O, e, v, { x: NaN, y: 0 }, 4)).toBeNull();
+    expect(arrowOutline(O, e, O, O, 4)!.every((p) => Number.isFinite(p.x + p.y))).toBe(true);
+  });
+  it('straightening removes both bends', () => {
+    const a = { kind: 'arrow' as const, id: 'a', start: O, end: { x: 9, y: 9 }, via: { x: 1, y: 5 }, via2: { x: 5, y: 1 }, stroke: { color: { r: 0, g: 0, b: 0, a: 255 }, width: 4 } };
+    const s = straightenArrow(a);
+    expect(s.via).toBeNull(); expect('via2' in s).toBe(false);
+  });
   // Written by the Rust test (UPDATE_FIXTURES=1); absent until generated.
   const fixtures = import.meta.glob('../../../crates/sc-annotate/tests/fixtures/arrow_outline.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
   const fixture = Object.values(fixtures)[0];
   it.skipIf(!fixture)('matches the Rust fixture within 1e-6', () => {
-    type Case = { name: string; start: Point; end: Point; via: Point | null; width: number; outline: [number, number][] | null };
+    type Case = { name: string; start: Point; end: Point; via: Point | null; via2?: Point | null; width: number; outline: [number, number][] | null };
     const cases = JSON.parse(fixture) as Case[];
     expect(cases.length).toBeGreaterThan(0);
     for (const c of cases) {
-      const got = arrowOutline(c.start, c.end, c.via, c.width);
+      const got = arrowOutline(c.start, c.end, c.via, c.via2, c.width);
       if (!c.outline) { expect(got, c.name).toBeNull(); continue; }
       expect(got, c.name).toHaveLength(c.outline.length);
       c.outline.forEach(([x, y], i) => {

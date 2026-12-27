@@ -216,6 +216,7 @@ fn redactions_apply_before_annotations_whatever_the_array_order() {
             width: 10.0,
         },
         via: None,
+        via2: None,
         head: true,
         outline: Color::WHITE,
     };
@@ -249,16 +250,27 @@ fn solid_redaction_under_a_later_rect_is_still_verified() {
     assert_eq!(px(&b, 50, 20, 20), [0, 0, 255, 255]); // the rect is drawn above
 }
 
-fn cases() -> Vec<(&'static str, Point, Point, Option<Point>, f64)> {
+/// Name, start, end, via, via2, width.
+type ArrowCase = (
+    &'static str,
+    Point,
+    Point,
+    Option<Point>,
+    Option<Point>,
+    f64,
+);
+
+fn cases() -> Vec<ArrowCase> {
     vec![
-        ("straight", p(0.0, 0.0), p(200.0, 0.0), None, 10.0),
-        ("diagonal", p(10.0, 20.0), p(310.0, 220.0), None, 8.8),
-        ("short", p(0.0, 0.0), p(30.0, 0.0), None, 10.0),
+        ("straight", p(0.0, 0.0), p(200.0, 0.0), None, None, 10.0),
+        ("diagonal", p(10.0, 20.0), p(310.0, 220.0), None, None, 8.8),
+        ("short", p(0.0, 0.0), p(30.0, 0.0), None, None, 10.0),
         (
             "bent",
             p(0.0, 0.0),
             p(300.0, 0.0),
             Some(p(150.0, -80.0)),
+            None,
             12.0,
         ),
         (
@@ -266,9 +278,42 @@ fn cases() -> Vec<(&'static str, Point, Point, Option<Point>, f64)> {
             p(0.0, 0.0),
             p(100.0, 0.0),
             Some(p(50.0, 200.0)),
+            None,
             6.0,
         ),
-        ("thin", p(0.0, 0.0), p(120.0, 40.0), None, 0.5),
+        ("thin", p(0.0, 0.0), p(120.0, 40.0), None, None, 0.5),
+        (
+            "two bends",
+            p(0.0, 0.0),
+            p(300.0, 0.0),
+            Some(p(75.0, -60.0)),
+            Some(p(225.0, 60.0)),
+            12.0,
+        ),
+        (
+            "two bends, same side",
+            p(10.0, 200.0),
+            p(260.0, 180.0),
+            Some(p(40.0, 40.0)),
+            Some(p(210.0, 20.0)),
+            8.0,
+        ),
+        (
+            "two bends, tight",
+            p(100.0, 0.0),
+            p(0.0, 120.0),
+            Some(p(0.0, 30.0)),
+            Some(p(100.0, 90.0)),
+            10.0,
+        ),
+        (
+            "two bends on the ends",
+            p(0.0, 0.0),
+            p(120.0, 40.0),
+            Some(p(0.0, 0.0)),
+            Some(p(120.0, 40.0)),
+            6.0,
+        ),
     ]
 }
 
@@ -281,18 +326,26 @@ fn round6(v: f64) -> f64 {
 fn arrow_outline_matches_fixture() {
     let doc: Vec<serde_json::Value> = cases()
         .into_iter()
-        .map(|(name, start, end, via, width)| {
-            let outline = arrow_outline(start, end, via, width).unwrap();
-            assert_eq!(outline.len(), 102, "{name}");
+        .map(|(name, start, end, via, via2, width)| {
+            let outline = arrow_outline(start, end, via, via2, width).unwrap();
+            assert_eq!(
+                outline.len(),
+                if via2.is_some() { 230 } else { 102 },
+                "{name}"
+            );
             let pt = |q: Point| serde_json::json!({"x": q.x, "y": q.y});
-            serde_json::json!({
+            let mut case = serde_json::json!({
                 "name": name,
                 "start": pt(start),
                 "end": pt(end),
                 "via": via.map(pt),
                 "width": width,
                 "outline": outline.iter().map(|q| [round6(q.x), round6(q.y)]).collect::<Vec<_>>(),
-            })
+            });
+            if let Some(v) = via2 {
+                case["via2"] = pt(v);
+            }
+            case
         })
         .collect();
     let path =
@@ -321,11 +374,45 @@ fn arrow_outline_matches_fixture() {
 }
 
 #[test]
+fn second_bend_is_optional_and_left_out_when_absent() {
+    let json = serde_json::json!({"kind":"arrow","id":"a","start":{"x":0.0,"y":0.0},"end":{"x":90.0,"y":0.0},
+        "via":{"x":30.0,"y":20.0},"via2":{"x":60.0,"y":-20.0},
+        "stroke":{"color":{"r":1,"g":2,"b":3,"a":255},"width":2.0},"outline":{"r":255,"g":255,"b":255,"a":255}});
+    let two: Annotation = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&two).unwrap(), json);
+    let mut one = json;
+    one.as_object_mut().unwrap().remove("via2");
+    let a: Annotation = serde_json::from_value(one.clone()).unwrap();
+    assert!(matches!(&a, Annotation::Arrow { via2: None, .. }));
+    assert_eq!(serde_json::to_value(&a).unwrap(), one);
+}
+
+#[test]
+fn second_bend_without_a_first_is_ignored() {
+    let (a, b, v) = (p(0.0, 0.0), p(100.0, 0.0), p(60.0, 40.0));
+    assert_eq!(
+        arrow_outline(a, b, None, Some(v), 8.0),
+        arrow_outline(a, b, None, None, 8.0)
+    );
+}
+
+#[test]
 fn arrow_outline_rejects_degenerate_input() {
-    assert!(arrow_outline(p(0.0, 0.0), p(0.5, 0.0), None, 2.0).is_none());
-    assert!(arrow_outline(p(f64::NAN, 0.0), p(5.0, 0.0), None, 2.0).is_none());
-    assert!(arrow_outline(p(0.0, 0.0), p(50.0, 0.0), Some(p(f64::INFINITY, 0.0)), 2.0).is_none());
-    let o = arrow_outline(p(0.0, 0.0), p(100.0, 0.0), None, 10.0).unwrap();
+    let nan = Some(p(f64::NAN, 0.0));
+    assert!(arrow_outline(p(0.0, 0.0), p(50.0, 0.0), Some(p(9.0, 9.0)), nan, 2.0).is_none());
+    assert!(arrow_outline(p(0.0, 0.0), p(0.5, 0.0), None, None, 2.0).is_none());
+    assert!(arrow_outline(p(f64::NAN, 0.0), p(5.0, 0.0), None, None, 2.0).is_none());
+    assert!(
+        arrow_outline(
+            p(0.0, 0.0),
+            p(50.0, 0.0),
+            Some(p(f64::INFINITY, 0.0)),
+            None,
+            2.0
+        )
+        .is_none()
+    );
+    let o = arrow_outline(p(0.0, 0.0), p(100.0, 0.0), None, None, 10.0).unwrap();
     assert!(o.iter().any(|q| q.x == 100.0 && q.y == 0.0), "tip present");
 }
 
@@ -340,6 +427,7 @@ fn bent_arrow_passes_through_via() {
             width: 12.0,
         },
         via: Some(p(160.0, 20.0)),
+        via2: None,
         head: true,
         outline: Color::WHITE,
     };

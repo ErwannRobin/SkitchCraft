@@ -13,7 +13,7 @@ import { hsvToRgb } from '../ui/color';
 // the same vectors as the Rust compositor (crates/sc-annotate/tests/backdrop.rs): preview and export share the geometry
 import cases from '../../../crates/sc-annotate/tests/fixtures/backdrop_geometry.json';
 import {
-  BACKDROP_PRESETS, DEFAULT_BACKDROP, DOCUMENT_VERSION, annotationClipPath, backdropDocumentVersion, backdropGeometry, backdropHasAlpha, backdropLayout, colorOnBackdrop, cornerClipPath,
+  BACKDROP_PRESETS, DEFAULT_BACKDROP, DOCUMENT_VERSION, annotationClipPath, documentVersion, backdropGeometry, backdropHasAlpha, backdropLayout, colorOnBackdrop, cornerClipPath,
   documentBackdrop, fillAt, fillCss, normalizeBackdrop, overFill, sameBackdrop, shadowCss, showsFill, snapPicture,
 } from './backdrop';
 
@@ -270,10 +270,16 @@ describe('presets and stored values', () => {
     }
   });
   it('asks for document version 2 only with a backdrop', () => {
-    expect(backdropDocumentVersion(null)).toBe(1);
-    expect(backdropDocumentVersion(undefined)).toBe(1);
-    expect(backdropDocumentVersion(white)).toBe(2);
-    expect(DOCUMENT_VERSION).toBe(2);
+    expect(documentVersion(null, [])).toBe(1);
+    expect(documentVersion(undefined, [])).toBe(1);
+    expect(documentVersion(white, [])).toBe(2);
+    const at = (x: number, y: number) => ({ x, y }), C = { r: 0, g: 0, b: 0, a: 255 };
+    const arrow = { kind: 'arrow' as const, id: 'a', start: at(0, 0), end: at(90, 0), via: at(30, 20), stroke: { color: C, width: 4 } };
+    expect(documentVersion(null, [arrow])).toBe(1);
+    expect(documentVersion(null, [{ ...arrow, via2: at(60, -20) }])).toBe(3);
+    expect(documentVersion(white, [{ ...arrow, via2: at(60, -20) }])).toBe(3);
+    expect(documentVersion(null, [{ ...arrow, via: null, via2: at(60, -20) }])).toBe(1); // no second bend without a first
+    expect(DOCUMENT_VERSION).toBe(3);
   });
 });
 

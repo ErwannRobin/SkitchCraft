@@ -631,14 +631,30 @@ fn ora_layers(
 const DOC_JSON: &str = "skitchcraft/document.json";
 /// The newest `.skitchcraft` version this app reads. A document is written with the lowest version that can read
 /// it ([`document_version`]), so an older app still opens every document it understands.
-pub(crate) const DOC_VERSION: u32 = 2;
+pub(crate) const DOC_VERSION: u32 = 3;
 
-/// The `.skitchcraft` version of a document: 2 with a backdrop (an app that only reads version 1 would drop it
-/// without a word, and lose it at the next save: it refuses the file with "saved by a newer SkitchCraft"), else 1.
+/// The `.skitchcraft` version of a document: 3 with a two-bend arrow (an older app would draw it with one bend), else
+/// 2 with a backdrop (an app that only reads version 1 would drop it without a word, and lose it at the next save: it
+/// refuses the file with "saved by a newer SkitchCraft"), else 1. `annotations`: the objects as they are written.
 /// What a version reads is fixed: a new kind of fill (or any other new value in `backdrop`) needs a higher version,
 /// since this one refuses a backdrop it cannot read.
-pub(crate) fn document_version(backdrop: Option<&Backdrop>) -> u32 {
-    if backdrop.is_some() { 2 } else { 1 }
+pub(crate) fn document_version(
+    backdrop: Option<&Backdrop>,
+    annotations: &serde_json::Value,
+) -> u32 {
+    let two_bends = |a: &serde_json::Value| {
+        a["kind"] == "arrow" && a["via"].is_object() && a["via2"].is_object()
+    };
+    if annotations
+        .as_array()
+        .is_some_and(|l| l.iter().any(two_bends))
+    {
+        3
+    } else if backdrop.is_some() {
+        2
+    } else {
+        1
+    }
 }
 const MAX_DOC_JSON: u64 = 256 << 20;
 const MAX_DOC_SOURCE: u64 = 4 << 30;
@@ -666,7 +682,7 @@ fn document_json(
 ) -> Result<Vec<u8>, CmdError> {
     let mut json = serde_json::json!({
         "format": "skitchcraft",
-        "version": document_version(backdrop),
+        "version": document_version(backdrop, &annotations),
         "app": format!("SkitchCraft {}", env!("CARGO_PKG_VERSION")),
         "source": { "entry": entry, "name": name },
         "annotations": annotations,
@@ -816,16 +832,11 @@ pub(crate) fn cloud_document_bytes(
         },
         &base,
     )?;
-    let version = document_version(backdrop);
+    let objects = serde_json::Value::Array(objects);
+    let version = document_version(backdrop, &objects);
     let (doc, _, _) = ora_layers(state, base, &editable, crop, backdrop, None)?;
     let entry = "skitchcraft/source.png".to_owned();
-    let json = document_json(
-        &entry,
-        "image.png",
-        serde_json::Value::Array(objects),
-        crop,
-        backdrop,
-    )?;
+    let json = document_json(&entry, "image.png", objects, crop, backdrop)?;
     let mut tag = [0u8; 8];
     getrandom::fill(&mut tag)
         .map_err(|e| CmdError::new("unavailable", format!("no random source: {e}")))?;
@@ -1919,6 +1930,17 @@ mod tests {
         assert_eq!(json["version"], 1);
         assert!(json.get("backdrop").is_none());
         assert_eq!(open_document_impl(&out).unwrap().backdrop, None);
+        // a two-bend arrow asks for version 3 and comes back whole; one bend stays version 1
+        let mut arrow = serde_json::json!([
+            {"kind": "arrow", "id": "a", "start": {"x": 2, "y": 10}, "end": {"x": 38, "y": 10}, "via": {"x": 12, "y": 4},
+             "stroke": {"color": {"r": 255, "g": 0, "b": 0, "a": 255}, "width": 2}}
+        ]);
+        save_document_impl(&state, opened.id, Some(&src), &arrow, None, None, &out).unwrap();
+        assert_eq!(saved_json(&out)["version"], 1);
+        arrow[0]["via2"] = serde_json::json!({"x": 28, "y": 16});
+        save_document_impl(&state, opened.id, Some(&src), &arrow, None, None, &out).unwrap();
+        assert_eq!(saved_json(&out)["version"], 3);
+        assert_eq!(open_document_impl(&out).unwrap().annotations, arrow);
         // a version this app does not know is refused with a clear message (what an app that only reads
         // version 1 answers to a document with a backdrop: it never opens it without the backdrop)
         let doc = sc_ora::read(&out, &sc_ora::Limits::default())
@@ -2885,6 +2907,7 @@ mod tests {
                     width: 6.0,
                 },
                 via: Some(Point { x: 40.0, y: 60.0 }),
+                via2: None,
                 head: true,
                 outline: Color::WHITE,
             },

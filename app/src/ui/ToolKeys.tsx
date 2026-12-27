@@ -19,7 +19,7 @@ export function toolKeyRows(tool: ToolId, shape: ShapeVariant, selected: boolean
         ['⌘C / ⌘X / ⌘V', 'Copy, cut, paste the selected annotations (without the picture)'], ['⌘D', 'Duplicate'], ['⌫', 'Delete'], ['Esc', 'Deselect']]
       : [['⇧ + click', 'Add to or remove from the selection'], ['⌥ + drag', 'Select pixels'], ['⇧ + drag', 'Pixel selection: snap to 1:1, 4:3, 3:2, 16:9, 2:1'],
         ['⌘ + drag', 'Elliptical pixel selection (⇧⌘: snapped)'], ['⌘A', 'Select all']];
-    case 'arrow': return [['⇧ + drag', SNAP_ANGLE], ['Esc', ESC_TOOL]];
+    case 'arrow': return [['⇧ + drag', STRAIGHT_LINE], ['Esc', ESC_TOOL]];
     case 'shape': return [['⇧ + drag', shape === 'line' ? SNAP_ANGLE : SNAP_RATIO], ['Esc', ESC_TOOL]];
     case 'pen': return pen === 'highlighter' ? [['⇧ + drag', STRAIGHT_LINE], ['Esc', ESC_TOOL]] : [['Esc', ESC_TOOL]];
     case 'redact': return [['⇧ + drag', SNAP_RATIO], ['Esc', ESC_TOOL]];

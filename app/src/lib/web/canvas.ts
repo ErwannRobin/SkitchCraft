@@ -3,7 +3,7 @@
 import type { Annotation, Backdrop, EditOp, ExportOptions, Padding, Rect, RegionShape } from '../types';
 import { loadStampIcons } from '../stampIcons';
 import { t } from '../../i18n';
-import { backdropDocumentVersion, backdropGeometry, cornerClipPath, cssColor, type BackdropGeometry } from '../../backdrop/backdrop';
+import { backdropGeometry, cornerClipPath, cssColor, documentVersion, type BackdropGeometry } from '../../backdrop/backdrop';
 import { adjustPixels } from '../../edit/layerEdits';
 import { mockEditDims, type EditFailure } from '../../edit/editDims';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, removeFlatBackground, warpPerspective, type Raster } from './pixels';
@@ -379,7 +379,7 @@ export async function skitchcraftDocument(flat: HTMLCanvasElement, layers: { bac
   source: { name: string; bytes: Uint8Array }, annotations: Annotation[], crop: Rect | null, version: string, backdrop: Backdrop | null = null): Promise<Blob> {
   const ext = /\.([a-z0-9]{1,8})$/i.exec(source.name)?.[1]?.toLowerCase() ?? 'png';
   const entry = `skitchcraft/source.${ext}`;
-  // `backdrop` is written only when there is one, and only then is the document version 2 (backdropDocumentVersion)
-  const json = JSON.stringify({ format: 'skitchcraft', version: backdropDocumentVersion(backdrop), app: `SkitchCraft ${version}`, source: { entry, name: source.name }, annotations, crop, ...(backdrop ? { backdrop } : {}) }, null, 2);
+  // `backdrop` is written only when there is one; the version is the lowest that reads the document (documentVersion)
+  const json = JSON.stringify({ format: 'skitchcraft', version: documentVersion(backdrop, annotations), app: `SkitchCraft ${version}`, source: { entry, name: source.name }, annotations, crop, ...(backdrop ? { backdrop } : {}) }, null, 2);
   return openRaster(flat, layers, [{ name: 'skitchcraft/document.json', data: new TextEncoder().encode(json) }, { name: entry, data: source.bytes }]);
 }

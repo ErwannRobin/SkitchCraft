@@ -1233,13 +1233,14 @@ fn draw(
             end,
             stroke,
             via,
+            via2,
             head,
             outline,
             ..
         } => {
             if !*head {
                 // a plain line: the centerline stroked like a straight pen stroke
-                let Some(center) = arrow_centerline(*start, *end, *via) else {
+                let Some(center) = arrow_centerline(*start, *end, *via, *via2) else {
                     return Draw::Silent;
                 };
                 let pts: Vec<_> = center.iter().filter_map(|p| pt(*p)).collect();
@@ -1264,7 +1265,7 @@ fn draw(
                 ));
                 return Draw::Done;
             }
-            let Some(outline_pts) = arrow_outline(*start, *end, *via, stroke.width) else {
+            let Some(outline_pts) = arrow_outline(*start, *end, *via, *via2, stroke.width) else {
                 return Draw::Silent;
             };
             let pts: Vec<_> = outline_pts.iter().filter_map(|p| pt(*p)).collect();

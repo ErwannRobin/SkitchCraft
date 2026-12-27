@@ -95,6 +95,7 @@ fn extreme_bends_stay_smooth() {
         Point { x: 0.0, y: 0.0 },
         Point { x: 100.0, y: 0.0 },
         Some(Point { x: 50.0, y: 400.0 }),
+        None,
         6.0,
     )
     .unwrap();

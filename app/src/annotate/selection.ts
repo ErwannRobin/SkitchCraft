@@ -15,7 +15,8 @@ export type HandleKind =
   | { k: 'scale'; h: 'nw' | 'ne' | 'se' | 'sw' }
   | { k: 'rotate' }
   | { k: 'end'; which: 'start' | 'end' }
-  | { k: 'bend' };
+  /** The bend point an arrow has (or gets); `second`: the other one of an arrow with two bends. */
+  | { k: 'bend'; second?: true };
 export interface HandleDef { kind: HandleKind; at: Point; cursor: string; round: boolean }
 
 /** Distance of the rotate handle above the top edge, in screen px. */
@@ -68,6 +69,7 @@ export function selectionHandles(sel: Annotation[], scale: number, measure: Meas
       { kind: { k: 'end', which: 'start' }, at: a.start, cursor: 'move', round: true },
       { kind: { k: 'end', which: 'end' }, at: a.end, cursor: 'move', round: true },
       { kind: { k: 'bend' }, at: a.via ?? arrowPoint(a.start, a.end, null, 0.5), cursor: 'grab', round: true },
+      ...(a.via && a.via2 ? [{ kind: { k: 'bend', second: true }, at: a.via2, cursor: 'grab', round: true } as const] : []),
     ];
   }
   const f = selectionFrame(sel, measure);
@@ -100,18 +102,21 @@ export function marqueeIds(list: Annotation[], marquee: Rect, measure: Measure):
   return list.filter((a) => !isLinkNote(a) && rectsIntersect(annotationBounds(a, measure), marquee)).map((a) => a.id);
 }
 
-/** Moves one end of an arrow, keeping the bend at the same place relative to the chord. */
+/** Moves one end of an arrow, keeping its bends at the same place relative to the chord. */
 export function moveArrowEnd(a: Extract<Annotation, { kind: 'arrow' }>, which: 'start' | 'end', p: Point): Annotation {
-  const { start, end, via } = a;
+  const { start, end } = a;
   const moved = { ...a, [which]: p };
-  if (!via) return moved;
+  if (!a.via) return moved;
   const ux = end.x - start.x, uy = end.y - start.y, l2 = ux * ux + uy * uy;
   if (l2 < 1e-12) return moved;
-  const vx = via.x - start.x, vy = via.y - start.y;
-  const al = (vx * ux + vy * uy) / l2, be = (vx * -uy + vy * ux) / l2;
   const s = which === 'start' ? p : start, e = which === 'end' ? p : end;
   const nx = e.x - s.x, ny = e.y - s.y;
-  return { ...moved, via: { x: s.x + al * nx + be * -ny, y: s.y + al * ny + be * nx } };
+  const carry = (v: Point): Point => {
+    const vx = v.x - start.x, vy = v.y - start.y;
+    const al = (vx * ux + vy * uy) / l2, be = (vx * -uy + vy * ux) / l2;
+    return { x: s.x + al * nx + be * -ny, y: s.y + al * ny + be * nx };
+  };
+  return { ...moved, via: carry(a.via), ...(a.via2 ? { via2: carry(a.via2) } : {}) };
 }
 
 const snap15 = (d: number) => Math.round(d / 15) * 15;
@@ -209,6 +214,6 @@ export function applyHandleDrag(kind: HandleKind, d: HandleDrag, p: Point): Anno
       return sel((a) => rotateAnnotation(a, delta, d.center));
     }
     case 'end': return sel((a) => (a.kind === 'arrow' ? moveArrowEnd(a, kind.which, d.shift ? snapLineAngle(kind.which === 'start' ? a.end : a.start, p) : p) : a));
-    case 'bend': return sel((a) => (a.kind === 'arrow' ? { ...a, via: p } : a));
+    case 'bend': return sel((a) => (a.kind === 'arrow' ? { ...a, [kind.second ? 'via2' : 'via']: p } : a));
   }
 }
