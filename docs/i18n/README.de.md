@@ -76,6 +76,7 @@ Meistens brauchst du keinen Fotoeditor. Du musst jemandem **etwas zeigen**: eine
 - **Formen**: Rechtecke (mit oder ohne abgerundete Ecken) und Ellipsen, als Kontur oder gefüllt.
 - **Stift und Textmarker**, **Schrittnummern** (1, 2, 3…) für Anleitungen.
 - **Spotlight**: dunkelt alles außer einem oder mehreren Bereichen ab (Rechteck oder Ellipse), mit einstellbarer Stärke.
+- **Lupe** (erweiterter Modus): ein Rechteck oder eine Ellipse, die vergrößert zeigt, was dahinter liegt (1,5× bis 6×).
 - **Messen** (erweiterter Modus): misst durch Ziehen einen Abstand in Pixeln oder per Klick die Breite und Höhe eines Elements (seine Kanten werden automatisch gefunden); bei Retina-Aufnahmen auch in logischen Pixeln. Eine Messung lässt sich als Maßpfeil auf das Bild stempeln.
 - **Stempel**: Genehmigt, Abgelehnt, Warnung, Info, Hinweis, Liebe, Vertraulich, Wartend, mit bearbeitbaren Beschriftungen.
 - **Emoji-Sticker** aus einem durchsuchbaren Bedienfeld.

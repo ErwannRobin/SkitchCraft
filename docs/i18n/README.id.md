@@ -76,6 +76,7 @@ Sering kali Anda tidak butuh editor foto. Anda butuh **menunjukkan sesuatu kepad
 - **Bentuk**: persegi panjang (sudut membulat atau tidak) dan elips, hanya garis tepi atau terisi.
 - **Pena dan stabilo**, **nomor langkah** (1, 2, 3…) untuk tutorial.
 - **Sorotan**: meredupkan semuanya kecuali satu atau beberapa area (persegi panjang atau elips), dengan kekuatan yang bisa diatur.
+- **Kaca pembesar** (mode lanjutan): persegi panjang atau elips yang menampilkan apa yang ada di belakangnya dalam ukuran lebih besar (1,5× hingga 6×).
 - **Ukur** (mode lanjutan): mengukur jarak dalam piksel dengan menyeret, atau lebar dan tinggi sebuah item dengan mengekliknya (tepinya ditemukan otomatis); juga dalam piksel logis untuk tangkapan Retina. Ukuran bisa dicap pada gambar sebagai panah dimensi.
 - **Cap**: Disetujui, Ditolak, Peringatan, Info, Catatan, Suka, Rahasia, Ditunda, dengan label yang bisa diedit.
 - **Stiker emoji** dari panel yang bisa dicari.

@@ -80,6 +80,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Shapes**: rectangles (rounded or not) and ellipses, outlined or filled.
 - **Pen and highlighter**, **step numbers** (1, 2, 3…) for tutorials.
 - **Spotlight**: dim everything except one or more areas (rectangle or ellipse), with adjustable strength.
+- **Magnifier** (advanced mode): a rectangle or an ellipse that shows what is behind it enlarged (1.5× to 6×), with an optional shadow and glass reflection.
 - **Measure** (advanced mode): reads a distance in pixels by dragging, or the width and height of an item by clicking it (its edges are found automatically); in logical pixels too for Retina captures. A measurement can be stamped on the picture as a dimension arrow.
 - **Stamps**: Approved, Rejected, Warning, Info, Notice, Love, Confidential, On hold, with editable labels.
 - **Emoji stickers** from a searchable panel.
