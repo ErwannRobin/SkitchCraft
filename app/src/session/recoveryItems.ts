@@ -2,6 +2,7 @@
 import { EMPTY_HISTORY, type History } from '../annotate/history';
 import type { ImageSummary, RecoveredItem, RecoveryItem } from '../lib/types';
 import { isDirty, type Baseline } from './dirty';
+import { normalizeBackdrop } from '../backdrop/backdrop';
 
 /** A document without a file of its own (capture, paste, or pixels recovered without their source). */
 export interface OriginInfo { key: string; docId: number; fileName: string }
@@ -29,6 +30,7 @@ export function buildRecoveryItems(entries: RecoveryEntry[], baselines: Readonly
       fileName: o ? o.fileName : baseName(e.navKey),
       annotations: e.history.list,
       crop: e.history.crop,
+      backdrop: e.history.backdrop,
       // an edited image, or a document that only exists in memory, must keep its pixels
       imageDocId: e.history.image?.docId ?? (o ? o.docId : null),
       sourceModifiedMs: o ? null : e.stat?.modifiedMs ?? null,
@@ -38,9 +40,9 @@ export function buildRecoveryItems(entries: RecoveryEntry[], baselines: Readonly
   return items;
 }
 
-/** The undo state a restored item starts with: its annotations, crop and edited image; no undo steps. */
-export function restoredHistory(item: Pick<RecoveredItem, 'annotations' | 'crop' | 'image'>): History {
-  return { ...EMPTY_HISTORY, list: item.annotations, crop: item.crop, image: item.image };
+/** The undo state a restored item starts with: its annotations, crop, backdrop and edited image; no undo steps. */
+export function restoredHistory(item: Pick<RecoveredItem, 'annotations' | 'crop' | 'image' | 'backdrop'>): History {
+  return { ...EMPTY_HISTORY, list: item.annotations, crop: item.crop, image: item.image, backdrop: normalizeBackdrop(item.backdrop) };
 }
 
 /** Prefix of an origin key (`capture`, `clipboard`); anything else (e.g. a file item whose source vanished) is `recovered`. */

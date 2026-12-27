@@ -6,6 +6,7 @@ import type { ExportSnapshot } from '../lib/shortcuts';
 import type { ExportOptions, ImageSummary } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import { t } from '../i18n';
+import { backdropHasAlpha } from '../backdrop/backdrop';
 import { beside } from '../ui/commands';
 import type { Dialogs } from './Dialogs';
 import type { ExportChoice, ExportExtra } from './exportChoice';
@@ -66,6 +67,13 @@ export type SaveDestination =
 
 /** `force`: the save was chosen in a prompt that is itself raised while busy (an open in flight, an editor open). */
 export interface SaveOpts { force?: boolean }
+
+/** Whether the exported picture has transparent pixels: on a backdrop, only when the backdrop itself lets them through. */
+const snapshotHasAlpha = (item: SaveItem): boolean => {
+  const b = item.snapshot.backdrop;
+  if (b) return backdropHasAlpha(b);
+  return item.displayDoc.hasAlpha || !!item.snapshot.pad;
+};
 
 const fmtBytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB` : `${Math.max(1, Math.round(n / 1024))} KiB`);
 const SELF_WRITE_MS = 3000;
@@ -158,7 +166,7 @@ export function useSave(d: Deps) {
       let send: Promise<SendTarget[]> | undefined;
       try { send = mode === 'export' && deps.current.sendTargets ? deps.current.sendTargets().catch(() => []) : undefined; } catch { send = undefined; }
       const size = item.snapshot.size ?? outputSize(item.displayDoc, item.snapshot.crop);
-      const hasAlpha = item.displayDoc.hasAlpha || !!item.snapshot.pad;
+      const hasAlpha = snapshotHasAlpha(item);
       const simple = deps.current.advanced ? !deps.current.advanced() : false;
       // Simple mode: the one recommended destination is pre-selected (an extra via `initial`, a picture via `defaults.format`)
       const rec = simple ? recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha }) : null;
@@ -260,7 +268,7 @@ export function useSave(d: Deps) {
         if (direct && item.sourcePath) return await write(item, item.sourcePath, buildExportOptions({ ...prefs, format: direct }));
         // the format the Save As sheet would pre-select
         const simple = deps.current.advanced ? !deps.current.advanced() : false;
-        const rec = recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha: item.displayDoc.hasAlpha || !!item.snapshot.pad });
+        const rec = recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha: snapshotHasAlpha(item) });
         const pick = simple && rec.kind === 'picture' ? rec.format : prefs.format;
         const options = buildExportOptions({ ...prefs, format: pick });
         const target = await folderSaveTarget(backend, suggestName(item.fileName, pick));

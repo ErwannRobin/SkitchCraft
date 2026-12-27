@@ -1,7 +1,9 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { Backend } from '../lib/backend';
-import type { ImageSummary, Point, Adjustments, Color, Rect } from '../lib/types';
+import type { Backdrop, ImageSummary, Point, Adjustments, Color, Rect } from '../lib/types';
+import { backdropLayout, colourOnBackdrop, showsFill, type BackdropLayout } from '../backdrop/backdrop';
+import { BackdropUnderlay } from '../backdrop/BackdropUnderlay';
 import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type RenderStats, type SampleResult } from './renderer';
 import { canvasRgb, onThemeChange } from '../ui/theme';
@@ -98,6 +100,10 @@ interface Props {
   /** An applied crop shown as the picture (document px, inside the picture): the view fits and stays within it, and the
    * picture is cut to it (the overlays use `clipInset`). It wins over `extent`; changing it fits the view again. */
   clip?: Rect | null;
+  /** The document's backdrop: drawn under the picture (`clip`, else the whole picture) with the picture's corners rounded
+   * and its shadow, and the padding around it (around `extent` when annotations grew the canvas), as the export draws
+   * them (backdrop/backdrop.ts). The view fits and stays within the backdrop; changing it re-fits a view still in fit mode. */
+  backdrop?: Backdrop | null;
 }
 
 
@@ -148,7 +154,10 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const zoomAnim = useRef<{ target: number; anchor: Point; raf: number } | null>(null);
   const cb = useRef(props); cb.current = props;
   const docR = useRef(doc); docR.current = doc;
-  const extentR = useRef<Rect | null>(null); extentR.current = props.clip ?? props.extent ?? null;
+  // with a backdrop, the bounds are the picture and its padding
+  const framed = doc && props.backdrop ? backdropLayout(props.backdrop, props.clip ?? { x: 0, y: 0, width: doc.width, height: doc.height }, props.clip ? null : props.extent) : null;
+  const extentR = useRef<Rect | null>(null); extentR.current = framed?.frame ?? props.clip ?? props.extent ?? null;
+  const framedR = useRef<BackdropLayout | null>(null); framedR.current = framed;
   /** What the view fits and stays within: the crop, else the grown canvas, else the picture. */
   const bounds = (): Bounds | null => extentR.current ?? docR.current;
   /** The extent changed while a pointer was down on a view still in fit mode: fit when it comes up. */
@@ -237,7 +246,15 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   /** Colour under a point of the viewport (CSS px): from the GL canvas, or from the animation element playing above it. */
   const samplePoint = useCallback((x: number, y: number): Color | null => {
     const d = docR.current, r = rend.current; if (!d) return null;
-    if (r && !cb.current.hideImage) return r.samplePixel(viewR.current, vpR.current, dprR.current, x, y);
+    if (r && !cb.current.hideImage) {
+      const f = framedR.current, fill = cb.current.backdrop?.fill;
+      if (!f || !fill) return r.samplePixel(viewR.current, vpR.current, dprR.current, x, y);
+      // On a backdrop the colour picked is the one on screen: the fill on the padding, on a grown canvas' margin and in
+      // the cut corners (the canvas has no pixel there, or a hidden one), and a see-through pixel over the fill behind
+      // it, not the pixel's own colour darkened by its alpha.
+      const at = screenToImage(viewR.current, vpR.current, { x, y });
+      return colourOnBackdrop(f, fill, at.x, at.y, showsFill(f, at.x, at.y) ? null : r.samplePixel(viewR.current, vpR.current, dprR.current, x, y));
+    }
     const px = imagePixelAt(viewR.current, vpR.current, d, { x, y });
     return px ? sampleUnderlay(wrap.current?.querySelector<HTMLElement>('.anim-underlay') ?? null, px, d) : null;
   }, []);
@@ -318,7 +335,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   // document change
   useEffect(() => {
     rend.current?.setDocument(doc);
-    if (rend.current) rend.current.extent = props.extent ?? null;
+    if (rend.current) { rend.current.extent = props.extent ?? null; rend.current.bare = !!props.backdrop; }
     if (doc) fit(); else schedule();
     setViewRot({ deg: 0, animate: false });
   }, [doc, fit, schedule]);
@@ -344,6 +361,17 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     if (docR.current) { if (drag.current) refitPending.current = true; else fit(); }
     schedule();
   }, [clip?.x, clip?.y, clip?.width, clip?.height, fit, schedule]);
+
+  // a backdrop set, changed or removed: the bounds are its frame; a view in fit mode fits it, another keeps its place
+  const backdropFrame = framed?.frame;
+  useEffect(() => {
+    if (rend.current) rend.current.bare = !!backdropFrame;
+    if (docR.current) {
+      if (fitMode.current) { if (drag.current) refitPending.current = true; else fit(); }
+      else apply(viewR.current, true);
+    }
+    schedule();
+  }, [backdropFrame?.x, backdropFrame?.y, backdropFrame?.width, backdropFrame?.height, fit, apply, schedule]);
 
   // size + dpr tracking
   useEffect(() => {
@@ -561,10 +589,12 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       >
         {/* hidden without a picture: some drivers (WebKitGTK in a VM without GPU) keep showing the last picture after
             the canvas is cleared */}
+        {framed && <BackdropUnderlay layout={framed} backdrop={props.backdrop!} view={view} vp={vp} />}
         <canvas ref={canvas} className="gl-canvas" aria-label={t('Image viewer')} role="img"
           style={!doc ? NO_PICTURE : warp ? { transformOrigin: '0 0', transform: cssMatrix(throughView(warp, view.scale, vp.width / 2 - view.cx * view.scale, vp.height / 2 - view.cy * view.scale)) }
+            : framed ? { clipPath: clipInset(framed.picture, view, vp, framed.geometry.radius) }
             : props.clip ? { clipPath: clipInset(props.clip, view, vp) } : undefined} />
-        {doc && !props.clip && props.extent && grown(props.extent, doc) && (
+        {doc && !framed && !props.clip && props.extent && grown(props.extent, doc) && (
           <div className="paper-frame" aria-hidden="true" style={{
             left: (props.extent.x - view.cx) * view.scale + vp.width / 2, top: (props.extent.y - view.cy) * view.scale + vp.height / 2,
             width: props.extent.width * view.scale, height: props.extent.height * view.scale,
