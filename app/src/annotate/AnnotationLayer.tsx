@@ -46,9 +46,11 @@ interface Props {
    * backdrop.ts `cornerClipPath`). It cuts the committed annotations only, as the export does: the drawing in progress,
    * the selection frame and handles, the guides and the text box are never cut. */
   paintClip?: string | null;
+  /** The live drawing's "Fade out": the ids of the drawings fading out now, `paused` while their fade stands still. */
+  fade?: { ids: ReadonlySet<string>; paused: boolean };
 }
 
-export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0, chrome = true, layerPreview, canvas, paintClip }: Props) {
+export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0, chrome = true, layerPreview, canvas, paintClip, fade }: Props) {
   const clipId = `annot-clip-${useId().replace(/[^a-z0-9]/gi, '')}`, cut = paintClip ? `url(#${clipId})` : undefined;
   const { draft, editor, cropDraft, marquee } = an;
   const annotations = useMemo(() => (layerPreview
@@ -89,6 +91,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const draw = (e: StackEntry, i: number, depth: number, scope: string): ReactNode => {
     if (e.t === 'dim') return dim && <SpotlightLayer key={`dim${scope}`} layer={dim} area={dimArea} />;
     const a = copyFor(e.a, scope), under = depth < MAX_NESTING ? behind[i] : null;
+    const item = <AnnotationItem a={a} scale={s} filters={!e.live && filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} live={e.live} />;
     return (
       <Fragment key={a.id}>
         {under && isMagnifier(a) && (
@@ -96,7 +99,8 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
             {under.map((j) => draw(stack[j], j, depth + 1, `${scope}~${i}`))}
           </MagnifierItem>
         )}
-        <AnnotationItem a={a} scale={s} filters={!e.live && filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} live={e.live} />
+        {/* always in a group where drawings can fade, so an item is not mounted anew when its fade starts */}
+        {fade ? <g className={fade.ids.has(a.id) ? 'annot-fading' : undefined} style={fade.paused ? { animationPlayState: 'paused' } : undefined}>{item}</g> : item}
       </Fragment>
     );
   };

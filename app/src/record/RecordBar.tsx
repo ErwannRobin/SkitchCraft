@@ -18,12 +18,12 @@ import { PEN_GLYPH, toolGlyph } from '../ui/toolGlyphs';
 import { EmojiPicker } from './EmojiPicker';
 import { formatElapsed } from './elapsed';
 import {
-  cameraChoices, EV, groupHasMenu, groupItem, growForPopup, isDeviceId, itemActive, itemForTool, LIVE_EMOJI_KEY, liveToolForKey, listenStudio, loadCameraDevices,
-  loadLiveEmoji, loadToolStyle, nextSize, POINTER_MODES, RECORD_AUDIO_KEY, RECORD_CAMERA_DEVICE_KEY, RECORD_CAMERA_KEY, RECORD_MIC_DEVICE_KEY, RECORD_POINTER_KEY,
+  cameraChoices, EV, groupHasMenu, groupItem, growForPopup, isDeviceId, itemActive, itemForTool, LIVE_EMOJI_KEY, liveToolForKey, listenStudio, loadCameraDevices, loadFade,
+  loadLiveEmoji, loadToolStyle, nextSize, POINTER_MODES, RECORD_AUDIO_KEY, RECORD_CAMERA_DEVICE_KEY, RECORD_CAMERA_KEY, RECORD_FADE_KEY, RECORD_MIC_DEVICE_KEY, RECORD_POINTER_KEY,
   RECORD_SYSTEM_AUDIO_KEY, resizeWindow, sameColor, saveRecordPref, saveToolStyle, sendTo, shrinkAfterPopup, START_TOOL, studioDrawShortcut, styleForItem, SWATCHES, TOOL_GROUPS,
   type Box, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type StudioSelection, type StudioStyle, type ToolGroup, type ToolItem,
 } from './studio';
-import { CameraIcon, ChevronDownIcon, FullscreenIcon, MicIcon, PointerHiddenIcon, PointerIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
+import { CameraIcon, ChevronDownIcon, FadeIcon, FullscreenIcon, MicIcon, PointerHiddenIcon, PointerIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
 import { popupSourceMenu } from './sourceMenu';
 import { loadJson, saveJson } from '../ui/storage';
 import type { AudioInput, PointerMode } from '../lib/types';
@@ -79,6 +79,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
   /** The emoji the emoji tool places. */
   const [emoji, setEmoji] = useState(loadLiveEmoji);
   const [drawOn, setDrawOn] = useState(false);
+  /** New drawings fade out by themselves. */
+  const [fade, setFadeState] = useState(loadFade);
   const [camera, setCamera] = useState(false);
   const [audio, setAudio] = useState(false);
   const [canAudio, setCanAudio] = useState(false);
@@ -106,8 +108,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const winQueue = useRef<Promise<void>>(Promise.resolve());
   /** Fullscreen was asked with the camera off: the bubble goes fullscreen as soon as it says hello. */
   const fullOnHello = useRef(false);
-  const live = useRef({ tool, style, drawOn, camSel, emoji });
-  live.current = { tool, style, drawOn, camSel, emoji };
+  const live = useRef({ tool, style, drawOn, camSel, emoji, fade });
+  live.current = { tool, style, drawOn, camSel, emoji, fade };
   const root = useRef<HTMLDivElement>(null);
 
   // initial studio state, and the other windows' events
@@ -128,6 +130,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
           // a camera that (re)appears takes the current style; afterwards only while it is selected
           void sendTo(l, EV.style, stylePayload(live.current));
           if (l === 'rec-draw' || l === 'rec-ui') void sendTo(l, EV.draw, { on: live.current.drawOn });
+          if (l === 'rec-draw') void sendTo(l, EV.fade, { on: live.current.fade });
           // the camera's selection shows in rec-ui: either one (re)appearing asks the camera where it is
           if (l === 'rec-camera' || l === 'rec-ui') void sendTo('rec-camera', EV.cameraSelected, { on: live.current.camSel });
           if (l === 'rec-camera' && fullOnHello.current) { fullOnHello.current = false; void sendTo(l, EV.cmd, { cmd: 'fullscreen' }); }
@@ -146,6 +149,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
       // the windows may have said hello before this listener existed: tell them the state now
       for (const l of ['rec-draw', 'rec-camera'] as const) void sendTo(l, EV.style, stylePayload(live.current));
       for (const l of ['rec-draw', 'rec-ui'] as const) void sendTo(l, EV.draw, { on: live.current.drawOn });
+      void sendTo('rec-draw', EV.fade, { on: live.current.fade });
     })();
     return () => { alive = false; offs.forEach((f) => f()); };
   }, [backend]);
@@ -196,6 +200,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const setSys = (on: boolean) => {
     setSysAudio(on); saveRecordPref(RECORD_SYSTEM_AUDIO_KEY, on);
     void backend.studioSystemAudio(on).catch(() => setSysAudio(!on));
+  };
+  const setFade = (on: boolean) => {
+    setFadeState(on); saveRecordPref(RECORD_FADE_KEY, on);
+    void sendTo('rec-draw', EV.fade, { on });
   };
   const setPointer = (p: PointerMode) => {
     const old = pointer;
@@ -411,6 +419,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
         <span className="rec-sep" aria-hidden="true" />
         <button type="button" className="rec-tool" title={keyTip(t('Undo'), '⌘Z')} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
         <button type="button" className="rec-tool" title={t('Clear')} aria-label={t('Clear')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'clear' })}><ClearAllIcon size={16} /></button>
+        <button type="button" className="rec-tool rec-fade" aria-pressed={fade} title={t('Fade out: new drawings disappear by themselves')} aria-label={t('Fade out')} onClick={() => setFade(!fade)}><FadeIcon size={18} /></button>
         {canPointer && (
           <>
             <span className="rec-sep" aria-hidden="true" />

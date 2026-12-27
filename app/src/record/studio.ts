@@ -22,6 +22,8 @@ export const RECORD_CAMERA_DEVICE_KEY = 'skitch.recordCameraDevice';
 export const CAMERA_DEVICES_KEY = 'skitch.cameraDevices';
 /** Per-viewer: how recordings show the mouse pointer (`PointerMode`). */
 export const RECORD_POINTER_KEY = 'skitch.recordPointer';
+/** Per-viewer: the drawings of a recording fade out by themselves. */
+export const RECORD_FADE_KEY = 'skitch.recordFade';
 /** The last tool style: written by the main window and by the bar, read by the bar to start with. */
 export const TOOL_STYLE_KEY = 'skitch.toolStyle';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -42,7 +44,8 @@ export function loadRecordOptions(videoAudio: boolean, videoSystemAudio = false,
     pointer: loadPointer(videoHidePointer),
   };
 }
-export const saveRecordPref = (key: typeof RECORD_AUDIO_KEY | typeof RECORD_CAMERA_KEY | typeof RECORD_SYSTEM_AUDIO_KEY, on: boolean) => saveJson(key, on);
+export const saveRecordPref = (key: typeof RECORD_AUDIO_KEY | typeof RECORD_CAMERA_KEY | typeof RECORD_SYSTEM_AUDIO_KEY | typeof RECORD_FADE_KEY, on: boolean) => saveJson(key, on);
+export const loadFade = (): boolean => loadJson(RECORD_FADE_KEY, false, isBool);
 
 const isColor = (v: unknown): v is Color => !!v && typeof v === 'object' && ['r', 'g', 'b', 'a'].every((k) => typeof (v as Record<string, unknown>)[k] === 'number');
 const isToolStyle = (v: unknown): v is Partial<ToolStyle> => {
@@ -72,6 +75,8 @@ export const saveToolStyle = (style: ToolStyle) => saveJson(TOOL_STYLE_KEY, styl
 export const EV = {
   style: 'studio-style', draw: 'studio-draw', cmd: 'studio-cmd', hello: 'studio-hello', drawOff: 'studio-draw-off', cameraState: 'studio-camera-state',
   key: 'studio-key', cameraPick: 'studio-camera-pick', cameraDevice: 'studio-camera-device',
+  /** bar → rec-draw: the drawings fade out by themselves (`StudioFade`). */
+  fade: 'studio-fade',
   /** rec-draw → rec-ui: what to show over the drawings, out of the video (`StudioChrome`). */
   chrome: 'studio-chrome',
   /** rec-draw → bar: the selected elements, for the size button (`StudioSelection`). */
@@ -117,6 +122,7 @@ export const studioDrawShortcut = () => (/Mac/i.test(typeof navigator === 'undef
 /** `emoji`: the emoji id the stamp tool places. */
 export interface StudioStyle { tool: LiveTool; style: ToolStyle; emoji?: string }
 export interface StudioDraw { on: boolean }
+export interface StudioFade { on: boolean }
 export type DrawCmd = 'undo' | 'redo' | 'clear';
 export interface StudioDrawCmd { cmd: DrawCmd }
 export type BubbleSize = 'S' | 'M' | 'L';

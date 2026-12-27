@@ -64,6 +64,29 @@ export function historyRedo(s: History): History {
 }
 
 /**
+ * Takes annotations out of every state, the past and future ones too, so undo and redo never bring them back. Steps that
+ * then change nothing go. This is not an undo step.
+ */
+export function historyForget(s: History, ids: ReadonlySet<string>): History {
+  if (!ids.size) return s;
+  const without = (l: Annotation[]) => (l.some((a) => ids.has(a.id)) ? l.filter((a) => !ids.has(a.id)) : l);
+  const list = without(s.list);
+  const past = s.past.map((l, i) => ({ list: without(l), crop: s.pastCrop[i], image: s.pastImage[i], backdrop: s.pastBackdrop[i] }));
+  const future = s.future.map((l, i) => ({ list: without(l), crop: s.futureCrop[i], image: s.futureImage[i], backdrop: s.futureBackdrop[i] }));
+  const now = { list, crop: s.crop, image: s.image, backdrop: s.backdrop };
+  type State = typeof now;
+  const same = (a: State, b: State) => a.crop === b.crop && a.image === b.image && a.backdrop === b.backdrop
+    && a.list.length === b.list.length && a.list.every((x, i) => x === b.list[i]);
+  // each state is compared with its neighbor on the side of the current one, which stays
+  const p = past.filter((x, i) => !same(x, past[i + 1] ?? now)), f = future.filter((x, i) => !same(x, future[i - 1] ?? now));
+  return {
+    ...now,
+    past: p.map((x) => x.list), pastCrop: p.map((x) => x.crop), pastImage: p.map((x) => x.image), pastBackdrop: p.map((x) => x.backdrop),
+    future: f.map((x) => x.list), futureCrop: f.map((x) => x.crop), futureImage: f.map((x) => x.image), futureBackdrop: f.map((x) => x.backdrop),
+  };
+}
+
+/**
  * True when `next` is `cur` moved one step forward in its own history: its annotations, crop, picture and backdrop are
  * those of the next step (the same values, not equal copies). Such a change drops no later step, so nothing is asked.
  * Every part counts: a step that only changes the crop or the backdrop keeps the list of the step before it, so the

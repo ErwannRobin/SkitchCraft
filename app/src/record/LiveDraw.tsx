@@ -1,6 +1,6 @@
 // The live drawing overlay (window `rec-draw`): a transparent window over the recorded area. The bar (the source of truth)
 // sends the tool, style, commands and draw on / off; strokes are real pixels on screen, so the recorder captures them.
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { AnnotationLayer } from '../annotate/AnnotationLayer';
 import { useAnnotator } from '../annotate/useAnnotator';
 import type { Backend } from '../lib/backend';
@@ -10,9 +10,10 @@ import type { CanvasCtx, ToolPointerCtx } from '../viewer/ImageCanvas';
 import type { ToolStyle } from '../annotate/toolState';
 import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import {
-  EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioKey, type StudioSelection, type StudioStyle,
+  EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioFade, type StudioKey, type StudioSelection, type StudioStyle,
 } from './studio';
 import { Corners } from './Corners';
+import { FADE_OUT_MS, FadeClock } from './fade';
 import './record.css';
 
 const CLEAR_FADE_MS = 250;
@@ -41,9 +42,10 @@ export function BigPointer({ x, y, ref }: { x: number; y: number; ref?: Ref<SVGS
 export function LiveDraw({ backend }: { backend: Backend }) {
   // the recorded area shows as a frame while nothing is being recorded (paused, or not started yet)
   const [framed, setFramed] = useState(true);
+  const [recording, setRecording] = useState(false);
   useEffect(() => {
     let live = true;
-    const take = (s: RecordState) => { if (live) setFramed(s.phase === 'paused'); };
+    const take = (s: RecordState) => { if (live) { setFramed(s.phase === 'paused'); setRecording(s.phase === 'recording'); } };
     void backend.recordStatus().then((s) => { if (s) take(s); }).catch(() => {});
     const off = backend.onRecordState(take);
     return () => { live = false; void off.then((f) => f()); };
@@ -97,6 +99,25 @@ export function LiveDraw({ backend }: { backend: Backend }) {
   }, []);
   useEffect(() => () => window.clearTimeout(clearTimer.current), []);
 
+  // "Fade out": each new drawing goes by itself; the time counts only while recording (rules in fade.ts)
+  const [fadeOn, setFadeOn] = useState(false);
+  const [fadingIds, setFadingIds] = useState<ReadonlySet<string>>(new Set());
+  const fadeClock = useRef<FadeClock>(null);
+  const editingId = ann.editor?.id ?? null;
+  useEffect(() => {
+    const clock = fadeClock.current ??= new FadeClock();
+    let timer = 0;
+    const step = () => {
+      const r = clock.step(performance.now(), { on: fadeOn, running: recording, items: ann.annotations, selected: ann.selectedIds, editing: editingId });
+      setFadingIds((prev) => (prev.size === r.fading.length && r.fading.every((id) => prev.has(id)) ? prev : new Set(r.fading)));
+      if (r.gone.length) annRef.current.forget(r.gone); // the list changes: this effect runs again
+      else if (r.next !== null) timer = window.setTimeout(step, Math.max(1, Math.ceil(r.next)));
+    };
+    step();
+    return () => window.clearTimeout(timer);
+  }, [fadeOn, recording, ann.annotations, ann.selectedIds, editingId]);
+  const fade = useMemo(() => ({ ids: fadingIds, paused: !recording }), [fadingIds, recording]);
+
   // the bar drives: tool and style, commands, draw on / off; say hello once listening so the bar answers with the current state
   useEffect(() => {
     let live = true;
@@ -114,6 +135,7 @@ export function LiveDraw({ backend }: { backend: Backend }) {
           if (Object.keys(patch).length) a.setStyle(patch as Partial<ToolStyle>);
         }),
         listenStudio<StudioDraw>(EV.draw, (p) => setOn(p.on)),
+        listenStudio<StudioFade>(EV.fade, (p) => setFadeOn(p.on)),
         listenStudio<StudioDrawCmd>(EV.cmd, ({ cmd }: { cmd: DrawCmd }) => {
           const a = annRef.current;
           if (cmd === 'undo') a.undo(); else if (cmd === 'redo') a.redo(); else clearAll();
@@ -206,8 +228,8 @@ export function LiveDraw({ backend }: { backend: Backend }) {
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}
       onDoubleClick={(e) => { if (on && !(e.target as HTMLElement).closest('.text-input')) bind.onToolDoubleClick(at(e), tctx(e)); }}
       onContextMenu={(e) => e.preventDefault()}>
-      <div className="live-draw-layer" style={{ opacity: fading ? 0 : 1, transition: fading ? `opacity ${CLEAR_FADE_MS}ms linear` : 'none' }}>
-        <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} chrome={false} />
+      <div className="live-draw-layer" style={{ '--fade-out': `${FADE_OUT_MS}ms`, opacity: fading ? 0 : 1, transition: fading ? `opacity ${CLEAR_FADE_MS}ms linear` : 'none' } as CSSProperties}>
+        <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} chrome={false} fade={fade} />
       </div>
       {pointerShown && <BigPointer ref={pointerEl} x={lastPointer.current?.x ?? 0} y={lastPointer.current?.y ?? 0} />}
       {framed && <div className="live-frame" aria-hidden="true"><Corners /><span className="live-frame-label">{t('Paused')}</span></div>}

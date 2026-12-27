@@ -57,7 +57,7 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-bar .rec-mode > button[aria-checked="true"] { background: var(--pop); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .2), inset 0 0 0 1px var(--pop-border); }
 .rec-bar .rec-mode > button:first-child[aria-checked="true"] { background: var(--accent-fill); color: var(--accent-text); box-shadow: none; }
 .rec-bar[data-mode="draw"] { box-shadow: inset 0 0 0 2px var(--accent); }
-.rec-bar[data-mode="apps"] .rec-tools > .rec-group, .rec-bar[data-mode="apps"] .rec-tools > .rec-tool:not(.rec-size) { opacity: .55; }
+.rec-bar[data-mode="apps"] .rec-tools > .rec-group, .rec-bar[data-mode="apps"] .rec-tools > .rec-tool:not(.rec-size, .rec-fade) { opacity: .55; }
 .rec-bar[data-mode="apps"] .rec-tools > .rec-group:hover, .rec-bar[data-mode="apps"] .rec-tools > .rec-tool:hover { opacity: 1; }
 
 /* a tool's choices: a popup in the bar's window, which grows to make room for it */
@@ -132,6 +132,9 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .live-draw { position: fixed; inset: 0; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
 .live-draw[data-on="false"] { pointer-events: none; }
 .live-draw-layer { position: absolute; inset: 0; pointer-events: none; }
+/* a drawing that fades out by itself (its length comes from fade.ts); it is taken out of the list right after */
+.live-draw .annot-fading { animation: live-fade-out var(--fade-out) linear forwards; }
+@keyframes live-fade-out { to { opacity: 0; } }
 /* with the system blur under the page (macOS), a redaction shows the blur, not a black box */
 .live-draw[data-blur="true"] .redaction-solid { fill: transparent; }
 .live-draw .text-input { pointer-events: auto; user-select: text; -webkit-user-select: text; background: transparent; border: 0; }
