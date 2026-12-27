@@ -1,0 +1,63 @@
+/* A pinned picture (window pin-<n>, PinView.tsx). Tokens come from styles.css. */
+html.pin-window, html.pin-window body, html.pin-window #root { background: transparent !important; overflow: hidden; }
+
+/* the picture fills the window, which always has its ratio; a thin line keeps a pale picture apart from what is behind.
+   With the option bar, the window can be larger than the picture, which stays at the top left (PinView.tsx sets its size) */
+.pin { position: fixed; inset: 0; cursor: grab; touch-action: none; }
+.pin-frame { position: absolute; inset: 0; max-width: 100%; outline: 1px solid rgba(128, 128, 128, .55); outline-offset: -1px; }
+.pin:active { cursor: grabbing; }
+/* a window that cannot be see-through (Linux without a compositor): a dark ground instead */
+.pin-opaque { background: #1c1c1e; }
+.pin-picture { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
+
+/* the option bar, as wide as the window, with the buttons at its ends. Its sliders are at the left and keep their width in
+   every language: the window grows to the right from there, and a slider must not change under the pointer (BAR.w has
+   room for them) */
+.pin-bar { position: absolute; top: 0; left: 0; right: 0; box-sizing: border-box; direction: ltr; display: flex; gap: 20px; padding: 6px 68px 0 40px; background: #1c1c1e; color: #fff; font: 11px/14px var(--font); cursor: default; user-select: none; -webkit-user-select: none; }
+.pin-slider { flex: none; width: 126px; }
+.pin-slider:first-child { width: 186px; }
+.pin-slider-caption { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; unicode-bidi: plaintext; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pin-slider input { display: block; appearance: none; -webkit-appearance: none; width: 100%; height: 16px; margin: 0; background: transparent; cursor: pointer; }
+.pin-slider input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #8e8e93; }
+.pin-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; }
+.pin-slider input:focus-visible { outline: 2px solid #fff; outline-offset: 1px; border-radius: 4px; }
+/* the marks are under the middle of the thumb (12px wide), which stays inside the track */
+.pin-marks { position: relative; height: 14px; margin: 0 6px; font-size: 10px; font-variant-numeric: tabular-nums; }
+.pin-marks span { position: absolute; top: 1px; width: 0; display: flex; justify-content: center; color: #d1d1d6; }
+.pin-marks span::before { content: ''; position: absolute; top: -4px; width: 1px; height: 4px; background: currentColor; }
+.pin-marks .pin-mark-off { color: #98989d; text-decoration: line-through; }
+
+/* Options at the left, Every desktop and Close at the right: shown when the pointer is over the pin or the keyboard is on
+   them, or with the option bar; never part of the picture */
+.pin-tools { position: absolute; top: 4px; left: 4px; right: 4px; direction: ltr; display: flex; justify-content: flex-end; gap: 4px; opacity: 0; transition: opacity .12s; pointer-events: none; }
+.pin:hover .pin-tools, .pin-tools:focus-within, .pin-tools-on { opacity: 1; }
+.pin-tools button { pointer-events: auto; }
+.pin-tools .pin-button-first { margin-right: auto; }
+/* solid, with a light line in a dark one: they read on any picture. The colors of the icon never change; a button that is
+   on (Every desktop) has a blue ground and a full icon. Options does not change: the bar itself shows that it is open.
+   `.pin-tools` on purpose: more specific than the app's button:hover, :active and [aria-pressed], which are see-through */
+.pin-tools .pin-button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid #aeaeb2; border-radius: 6px; background: #1c1c1e; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); color: #fff; fill: currentColor; cursor: pointer; transition: none; }
+.pin-tools .pin-button:is(:hover, :active):not(:disabled) { background: #3a3a3c; }
+.pin-tools .pin-button[aria-pressed='true']:not(:disabled) { background: #0a5fd0; border-color: #fff; }
+.pin-tools .pin-button[aria-pressed='true']:is(:hover, :active):not(:disabled) { background: #0a50b0; }
+.pin-tools .pin-button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(0, 0, 0, .8); }
+
+/* "Copied", "Size 120%": said to screen readers too (role=status); out of sight when empty */
+.pin-note { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .78); color: #fff; font: 600 12px/1.3 var(--font); pointer-events: none; opacity: 0; transition: opacity .12s; }
+.pin-note-on { opacity: 1; }
+
+/* a narrow pin: smaller buttons, so the three stay side by side */
+.pin { container-type: inline-size; }
+@container (max-width: 91px) {
+  .pin-tools { left: 2px; right: 2px; gap: 1px; }
+  .pin-tools .pin-button { width: 19px; height: 19px; border-radius: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .pin-tools, .pin-note { transition: none; } }
+@media (forced-colors: active) {
+  .pin-frame { outline-color: CanvasText; }
+  .pin-bar { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+  .pin-tools .pin-button, .pin-tools .pin-button:is(:hover, :active):not(:disabled), .pin-note { background: Canvas; color: CanvasText; border: 1px solid CanvasText; forced-color-adjust: none; }
+  .pin-tools .pin-button[aria-pressed='true']:is(*, :hover):not(:disabled) { background: Highlight; color: HighlightText; }
+  .pin-tools .pin-button:focus-visible { outline-color: Highlight; box-shadow: none; }
+}

@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "เปลี่ยนฉากหลังแล้ว",
   "Backdrop removed": "เอาฉากหลังออกแล้ว",
   "Not available for PDF pages": "ใช้กับหน้า PDF ไม่ได้",
+  "Pin to screen": "ปักหมุดบนหน้าจอ",
+  "Pin to Screen": "ปักหมุดบนหน้าจอ",
+  "Pinned picture": "ภาพที่ปักหมุด",
+  "Pinned picture: {name}": "ภาพที่ปักหมุด: {name}",
+  "Size {n}%": "ขนาด {n}%",
+  "Opacity {n}%": "ความทึบ {n}%",
+  "Larger": "ใหญ่ขึ้น",
+  "Smaller": "เล็กลง",
+  "Move (⇧: 50 px)": "ย้าย (⇧: 50 px)",
+  "Show on every desktop": "แสดงบนทุกเดสก์ท็อป",
 };
 export default strings;

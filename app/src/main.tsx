@@ -17,11 +17,12 @@ const LiveChrome = lazy(() => import('./record/LiveChrome').then((m) => ({ defau
 const CaptureCountdown = lazy(() => import('./platform/CaptureCountdown').then((m) => ({ default: m.CaptureCountdown })));
 const ScrollPanel = lazy(() => import('./record/ScrollPanel').then((m) => ({ default: m.ScrollPanel })));
 const ScrollFrame = lazy(() => import('./record/ScrollPanel').then((m) => ({ default: m.ScrollFrame })));
+const PinView = lazy(() => import('./pin/PinView').then((m) => ({ default: m.PinView })));
 
 applyTheme();
 watchSystemTheme();
 
-/** The Tauri window label: screen recording helper windows (`rec-*`) load the same page but show their own view. */
+/** The Tauri window label: screen recording helper windows (`rec-*`) and pinned pictures (`pin-*`) load the same page but show their own view. */
 async function windowLabel(): Promise<string> {
   if (!isTauri()) return new URLSearchParams(location.search).get('window') ?? 'main';
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -43,6 +44,11 @@ Promise.all([createBackend(), windowLabel(), loadLang().catch(() => {})]).then((
       : label === 'rec-scroll-frame' || label === 'rec-countdown-frame' ? <ScrollFrame />
       : screen !== null ? <ScreenPicker backend={backend} index={screen} />
       : <RegionPicker backend={backend} />;
+  }
+  // a pinned picture (Pin to screen): see-through, like the recording helpers
+  if (/^pin-\d+$/.test(label)) {
+    document.documentElement.classList.add('pin-window');
+    view = <PinView backend={backend} />;
   }
   createRoot(document.getElementById('root')!).render(<StrictMode><Suspense fallback={null}>{view}</Suspense></StrictMode>);
   // a picker was dimmed by its window's start script while this code loaded: the picker dims the screen itself now

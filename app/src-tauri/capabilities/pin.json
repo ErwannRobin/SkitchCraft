@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pin",
+  "description": "Pinned pictures: small windows without a frame that stay above the other windows; they move, resize and close themselves and ask where to save their picture",
+  "windows": [
+    "pin-*"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-position",
+    "core:window:allow-set-size",
+    "core:window:allow-set-focus",
+    "core:window:allow-close",
+    "dialog:allow-save"
+  ]
+}

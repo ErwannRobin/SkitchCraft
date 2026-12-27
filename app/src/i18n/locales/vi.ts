@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "Đã đổi phông nền",
   "Backdrop removed": "Đã bỏ phông nền",
   "Not available for PDF pages": "Không dùng được cho trang PDF",
+  "Pin to screen": "Ghim lên màn hình",
+  "Pin to Screen": "Ghim lên màn hình",
+  "Pinned picture": "Hình ảnh đã ghim",
+  "Pinned picture: {name}": "Hình ảnh đã ghim: {name}",
+  "Size {n}%": "Kích thước {n}%",
+  "Opacity {n}%": "Độ mờ đục {n}%",
+  "Larger": "Lớn hơn",
+  "Smaller": "Nhỏ hơn",
+  "Move (⇧: 50 px)": "Di chuyển (⇧: 50 px)",
+  "Show on every desktop": "Hiển thị trên mọi màn hình nền",
 };
 export default strings;

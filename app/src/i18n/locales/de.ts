@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "Kulisse geändert",
   "Backdrop removed": "Kulisse entfernt",
   "Not available for PDF pages": "Für PDF-Seiten nicht verfügbar",
+  "Pin to screen": "An Bildschirm anheften",
+  "Pin to Screen": "An Bildschirm anheften",
+  "Pinned picture": "Angeheftetes Bild",
+  "Pinned picture: {name}": "Angeheftetes Bild: {name}",
+  "Size {n}%": "Größe {n} %",
+  "Opacity {n}%": "Deckkraft {n} %",
+  "Larger": "Größer",
+  "Smaller": "Kleiner",
+  "Move (⇧: 50 px)": "Verschieben (⇧: 50 px)",
+  "Show on every desktop": "Auf allen Schreibtischen zeigen",
 };
 export default strings;
