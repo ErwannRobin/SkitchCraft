@@ -55,7 +55,7 @@ The annotation workspace mirrors the layout and interaction model of the classic
   - Empty top-bar space drags the window (`data-tauri-drag-region`).
 - **Tool palette** (left, 56 px, vertically centered).
   - Tools: select, arrow, text, shape◢, pen◢, redact◢, crop, measure (advanced mode only). The stamp tool is gone: stickers live in the right panel.
-  - A divider, then color◢, border◢ and size◢.
+  - A divider, then color◢, border◢, size◢ and, in advanced mode only, style◢.
   - ◢ marks a button with a popover. Clicking the active tool, or its corner, opens it.
 - **Right panel** ("Stickers", 264 px, collapsible with its toggle or `E`; the state persists per viewer).
   - Search field (name and keywords), "Recent" row (last 16 used, per viewer), category tabs, then a grid of emoji (44 px cells).
@@ -168,6 +168,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
   | White | 255, 255, 255 |
 
 - **Border (halo) color:** White (default), Black, None, then the palette colors. It applies to new annotations and, like color and size, restyles the selection.
+- **Style** (advanced mode only): Clean (default) or Draft, which makes arrows, lines, shapes, pen strokes, step markers and stamps look drawn by hand, in chalk. It applies to new annotations and restyles the selection; both styles can be mixed in one picture. Text, highlights (the highlighter too), emoji, pictures and obscured areas do not change; the button is grayed out for them. In simple mode new annotations are clean, and the ones already in Draft keep their look.
 - **Sizes** S, M, L, XL scale the base width w₀ = max(2, round(min(imageW, imageH) / 300)) by 0.6, 1, 1.6 and 2.4.
 - **Derived sizes:**
 
