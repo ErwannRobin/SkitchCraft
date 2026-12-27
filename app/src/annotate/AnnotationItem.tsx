@@ -39,6 +39,25 @@ function Finish({ id, a, bounds, shadow, pad, filters, alpha, children }: {
   );
 }
 
+/**
+ * The halo with the body on it. `hollow` (a transparent colour): the body is cut out of the halo instead, so only the
+ * border is left and the picture shows through (`Finish::hollow` in sc-annotate). `body` gets the paint to use.
+ */
+function HaloBody({ id, a, pad, hollow, color, halo, body }: { id: string; a: Annotation; pad: number; hollow: boolean; color: Color; halo: ReactNode; body(paint: string): ReactNode }) {
+  if (!hollow) return <>{halo}{body(opaque(color))}</>;
+  // inside the rotated group: the box of the unrotated element
+  const r = padRect(annotationBounds({ ...a, rotation: 0 } as Annotation, measureText), pad + 1);
+  return (
+    <>
+      <mask id={`cut-${id}`} maskUnits="userSpaceOnUse" x={r.x} y={r.y} width={r.width} height={r.height}>
+        <rect x={r.x} y={r.y} width={r.width} height={r.height} fill={WHITE} />
+        {body('#000')}
+      </mask>
+      <g mask={`url(#cut-${id})`}>{halo}</g>
+    </>
+  );
+}
+
 const DIRS16 = Array.from({ length: 16 }, (_, k) => [Math.cos((2 * Math.PI * k) / 16), Math.sin((2 * Math.PI * k) / 16)] as const);
 
 /** Emoji halo: the emoji's alpha mask and 16 copies offset by o, tinted with the outline colour, under the emoji. */
@@ -71,9 +90,10 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
   // a stamp with an icon fetches the icon set the first time one is drawn, and is drawn again when it is there
   const stampIcons = useStampIcons(a.kind === 'stamp' && iconOf(a) !== null);
   if (isLinkNote(a)) return null; // a link note draws nothing
-  const alpha = (c: Color) => c.a / 255;
   const outline = ('outline' in a && a.outline) || OUTLINE_DEFAULT;
   const halo = outline.a > 0 ? col(outline) : null;
+  const hollow = (c: Color) => c.a === 0 && halo !== null;
+  const alpha = (c: Color) => (hollow(c) ? 1 : c.a / 255);
   const bounds = annotationBounds(a, measureText);
   switch (a.kind) {
     case 'arrow': {
@@ -81,8 +101,9 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
         const w = a.stroke.width, o = haloStroked(w), p = pts(arrowCurve(a.start, a.end, a.via));
         return (
           <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
-            {halo && <polyline points={p} fill="none" stroke={halo} strokeWidth={w + 2 * o} strokeLinejoin="round" strokeLinecap="round" />}
-            <polyline points={p} fill="none" stroke={opaque(a.stroke.color)} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />
+            <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.stroke.color)} color={a.stroke.color}
+              halo={halo && <polyline points={p} fill="none" stroke={halo} strokeWidth={w + 2 * o} strokeLinejoin="round" strokeLinecap="round" />}
+              body={(c) => <polyline points={p} fill="none" stroke={c} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />} />
           </Finish>
         );
       }
@@ -91,8 +112,9 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       const w = a.stroke.width, o = haloArrow(w), p = pts(poly);
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
-          {halo && <polygon points={p} fill="none" stroke={halo} strokeWidth={2 * o} strokeLinejoin="round" />}
-          <polygon points={p} fill={opaque(a.stroke.color)} />
+          <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.stroke.color)} color={a.stroke.color}
+            halo={halo && <polygon points={p} fill="none" stroke={halo} strokeWidth={2 * o} strokeLinejoin="round" />}
+            body={(c) => <polygon points={p} fill={c} />} />
         </Finish>
       );
     }
@@ -101,13 +123,20 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       const shape = (extra: React.SVGProps<SVGRectElement & SVGEllipseElement>) => a.kind === 'rect'
         ? <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={clampCornerRadius(a.cornerRadius, b.width, b.height)} {...(extra as object)} />
         : <ellipse cx={b.x + b.width / 2} cy={b.y + b.height / 2} rx={b.width / 2} ry={b.height / 2} {...(extra as object)} />;
+      const ink = a.stroke?.color ?? a.fill, cut = !!ink && hollow(ink) && !(a.fill && a.fill.a > 0);
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters && !!(a.stroke || a.fill)} alpha={a.stroke ? alpha(a.stroke.color) : 1}>
           {/* halo first, under everything (as the exporter): a filled shape keeps one clean edge */}
-          {halo && a.fill && !a.stroke && shape({ fill: 'none', stroke: halo, strokeWidth: 2 * o, strokeLinejoin: 'round' })}
-          {halo && a.stroke && shape({ fill: 'none', stroke: halo, strokeWidth: w + 2 * o, strokeLinejoin: 'round' })}
-          {a.fill && shape({ fill: col(a.fill), stroke: 'none' })}
-          {a.stroke && shape({ fill: 'none', stroke: opaque(a.stroke.color), strokeWidth: w, strokeLinejoin: 'round' })}
+          {ink && (
+            <HaloBody id={a.id} a={a} pad={o} hollow={cut} color={ink}
+              halo={halo && shape({ fill: 'none', stroke: halo, strokeWidth: w + 2 * o, strokeLinejoin: 'round' })}
+              body={(c) => (
+                <>
+                  {a.fill && shape({ fill: cut ? c : col(a.fill), stroke: 'none' })}
+                  {a.stroke && (cut || a.stroke.color.a > 0) && shape({ fill: 'none', stroke: c, strokeWidth: w, strokeLinejoin: 'round' })}
+                </>
+              )} />
+          )}
         </Finish>
       );
     }
@@ -122,8 +151,9 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       const o = haloStroked(w);
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
-          {halo && <polyline points={p} fill="none" stroke={halo} strokeWidth={w + 2 * o} strokeLinejoin="round" strokeLinecap="round" />}
-          <polyline points={p} fill="none" stroke={opaque(a.stroke.color)} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />
+          <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.stroke.color)} color={a.stroke.color}
+            halo={halo && <polyline points={p} fill="none" stroke={halo} strokeWidth={w + 2 * o} strokeLinejoin="round" strokeLinecap="round" />}
+            body={(c) => <polyline points={p} fill="none" stroke={c} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />} />
         </Finish>
       );
     }
@@ -131,9 +161,11 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       const m = markerLayout(a.position, a.radius), o = haloStamp(a.radius);
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(a.radius)} pad={o} filters={filters} alpha={alpha(a.color)}>
-          {halo && <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill="none" stroke={halo} strokeWidth={2 * o} />}
-          <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill={opaque(a.color)} />
-          <text x={a.position.x} y={m.baselineY} fontSize={m.fontSize} fontWeight="bold" textAnchor="middle" fill={WHITE} fontFamily={FONT_STACK}>{a.number}</text>
+          <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.color)} color={a.color}
+            halo={halo && <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill="none" stroke={halo} strokeWidth={2 * o} />}
+            body={(c) => <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill={c} />} />
+          {/* without a disc under it, the number takes the border's colour */}
+          <text x={a.position.x} y={m.baselineY} fontSize={m.fontSize} fontWeight="bold" textAnchor="middle" fill={hollow(a.color) && halo ? halo : WHITE} fontFamily={FONT_STACK}>{a.number}</text>
         </Finish>
       );
     }
@@ -143,7 +175,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       const sym = drawing === 'symbol' ? stampSymbol(a.symbol, c, r) : null;
       const lab = a.label ? stampLabelLayout(c, r, measureText(a.label, 0.62 * r)) : null;
       return (
-        <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(r)} pad={o} filters={filters} alpha={alpha(a.color)}>
+        <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(r)} pad={o} filters={filters} alpha={a.color.a / 255}>
           {lab && a.label && (
             <>
               {halo && <rect x={lab.pill.x} y={lab.pill.y} width={lab.pill.width} height={lab.pill.height} rx={lab.rx} fill="none" stroke={halo} strokeWidth={2 * o} strokeLinejoin="round" />}
@@ -167,13 +199,15 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       if (a.line) return <EditedLine a={a} line={a.line} />;
       const l = textLayout(a.position, a.content, a.size, !!a.background, (s) => measureText(s, a.size));
       const o = haloText(a.size);
+      const text = (paint: React.SVGProps<SVGTextElement>) => l.lines.map((s, i) => (
+        <text key={i} x={a.position.x} y={l.baselines[i]} fontSize={a.size} fontWeight="bold" strokeLinejoin="round" fontFamily={FONT_STACK} style={{ whiteSpace: 'pre' }} {...paint}>{s}</text>
+      ));
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowText(a.size)} pad={o} filters={filters} alpha={alpha(a.color)}>
           {l.background && a.background && <rect x={l.background.x} y={l.background.y} width={l.background.width} height={l.background.height} rx={0.25 * a.size} fill={col(a.background)} />}
-          {l.lines.map((s, i) => (
-            <text key={i} x={a.position.x} y={l.baselines[i]} fontSize={a.size} fontWeight="bold" fill={opaque(a.color)} stroke={halo ?? 'none'} strokeWidth={2 * o}
-              strokeLinejoin="round" paintOrder="stroke" fontFamily={FONT_STACK} style={{ whiteSpace: 'pre' }}>{s}</text>
-          ))}
+          {hollow(a.color)
+            ? <HaloBody id={a.id} a={a} pad={o} hollow color={a.color} halo={text({ fill: 'none', stroke: halo!, strokeWidth: 2 * o })} body={(c) => text({ fill: c })} />
+            : text({ fill: opaque(a.color), stroke: halo ?? 'none', strokeWidth: 2 * o, paintOrder: 'stroke' })}
         </Finish>
       );
     }

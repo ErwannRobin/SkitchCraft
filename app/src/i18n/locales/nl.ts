@@ -912,6 +912,7 @@ const strings: Record<string, string> = {
   "Make an Area Transparent": "Een gebied transparant maken",
   "Make a colour transparent": "Een kleur transparant maken",
   "Make a Colour Transparent": "Een kleur transparant maken",
+  "Transparent": "Transparant",
   "Transparency": "Transparantie",
   "Tolerance": "Tolerantie",
   "How far a colour may be from the clicked one and still go": "Hoeveel een kleur van de aangeklikte mag afwijken om toch mee te gaan",

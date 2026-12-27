@@ -912,6 +912,7 @@ const strings: Record<string, string> = {
   "Make an Area Transparent": "영역을 투명하게 만들기",
   "Make a colour transparent": "색을 투명하게 만들기",
   "Make a Colour Transparent": "색을 투명하게 만들기",
+  "Transparent": "투명",
   "Transparency": "투명도",
   "Tolerance": "허용 범위",
   "How far a colour may be from the clicked one and still go": "클릭한 색과 얼마나 달라도 함께 지울지",

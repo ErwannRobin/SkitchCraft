@@ -44,7 +44,9 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
   const left = (ed.at.x - view.cx) * s + vp.width / 2;
   const top = (ed.at.y - view.cy) * s + vp.height / 2 - lead;
   const halo = ed.outline.a > 0 ? rgba(ed.outline) : 'transparent';
-  const ink = rgba({ ...ed.color, a: 255 });
+  // a transparent colour: the letters are typed as their border, with the caret in its colour
+  const clear = ed.color.a === 0 && !line;
+  const ink = clear ? 'transparent' : rgba({ ...ed.color, a: 255 });
   const shadow = `0 ${shadowText(size) * s}px ${shadowText(size) * s}px rgba(0,0,0,.35)`;
   return (
     <textarea
@@ -59,7 +61,7 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
         // a line of the page's own text keeps the page's font, weight, spacing, ink and size, with no halo or shadow: it is
         // the document's text
         ...(line ? lineStyle(line, size * s, 1.25) : { font: `bold ${size * s}px/1.25 ${FONT_STACK}` }),
-        color: ink, caretColor: ink,
+        color: ink, caretColor: clear ? halo : ink,
         ...(line ? {} : { WebkitTextStroke: `${2 * o}px ${halo}`, paintOrder: 'stroke fill', textShadow: shadow }),
         // selected text keeps its ink, halo and shadow (see `.text-input::selection`): the browser default repaints it white
         '--text-ink': ink, '--text-halo': line ? 'transparent' : halo, '--text-shadow': line ? 'none' : shadow,

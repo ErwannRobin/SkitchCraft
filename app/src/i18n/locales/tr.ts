@@ -912,6 +912,7 @@ const strings: Record<string, string> = {
   "Make an Area Transparent": "Bir Alanı Saydam Yap",
   "Make a colour transparent": "Bir rengi saydam yap",
   "Make a Colour Transparent": "Bir Rengi Saydam Yap",
+  "Transparent": "Saydam",
   "Transparency": "Saydamlık",
   "Tolerance": "Tolerans",
   "How far a colour may be from the clicked one and still go": "Bir rengin tıklanandan ne kadar farklı olup yine de kaldırılabileceği",

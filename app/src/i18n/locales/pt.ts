@@ -912,6 +912,7 @@ const strings: Record<string, string> = {
   "Make an Area Transparent": "Tornar uma Área Transparente",
   "Make a colour transparent": "Tornar uma cor transparente",
   "Make a Colour Transparent": "Tornar uma Cor Transparente",
+  "Transparent": "Transparente",
   "Transparency": "Transparência",
   "Tolerance": "Tolerância",
   "How far a colour may be from the clicked one and still go": "Quanto uma cor pode diferir da clicada e ainda assim ser removida",

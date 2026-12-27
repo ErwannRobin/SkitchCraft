@@ -1,11 +1,14 @@
 import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH, roundedCornerRadius } from './geometry';
-import { SIZE_FACTORS, STAMPS, stepSizeId, type PlaceItem, type SizeId, type StampId, type ToolStyle } from './toolState';
+import { SIZE_FACTORS, STAMPS, borderFor, highlightInk, stepSizeId, type PlaceItem, type SizeId, type StampId, type ToolStyle } from './toolState';
 import { iconOf } from '../lib/stampIcons';
 import { t } from '../i18n';
 import { clampDim, isSpotlight } from './spotlight';
 
 const sameRgb = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b;
+
+/** `c` without translucency; transparent stays transparent. */
+const solid = (c: Color): Color => (c.a === 0 ? c : { ...c, a: 255 });
 
 type Stamp = Extract<Annotation, { kind: 'stamp' }>;
 
@@ -36,12 +39,42 @@ export function armedShowsKind(armed: PlaceItem | null, id: StampId): boolean {
   return armed?.type === 'stamp' && armed.stamp === id && !armed.icon && (armed.symbol ?? STAMPS[id].symbol) === STAMPS[id].symbol;
 }
 
+/** Whether `a` can be transparent (only its border drawn): not what has no border, a stamp (its sign needs the disc) or a
+ * line of a PDF page's own text. */
+export function canBeTransparent(a: Annotation): boolean {
+  switch (a.kind) {
+    case 'arrow': case 'rect': case 'ellipse': case 'marker': return true;
+    case 'pen': return !a.highlighter;
+    case 'text': return !a.line;
+    default: return false;
+  }
+}
+
+/** The colour an element is drawn in, when it can be transparent. */
+const inkOf = (a: Annotation): Color | null => {
+  switch (a.kind) {
+    case 'arrow': case 'pen': return a.stroke.color;
+    case 'rect': case 'ellipse': return a.stroke?.color ?? a.fill;
+    case 'text': case 'marker': return a.color;
+    default: return null;
+  }
+};
+
+/** A transparent element without a border would not be seen: it gets the white one. */
+function keepVisible(a: Annotation): Annotation {
+  const ink = inkOf(a);
+  if (!ink || !canBeTransparent(a) || !('outline' in a) || !a.outline) return a;
+  const outline = borderFor(ink, a.outline);
+  return outline === a.outline ? a : { ...a, outline };
+}
+
 /**
- * Recolour one annotation. Highlighter keeps its alpha; redaction and emoji are untouched. A stamp takes the symbol that goes
+ * Recolour one annotation. What cannot be transparent keeps its colour when given none. Highlighter keeps its alpha; redaction and emoji are untouched. A stamp takes the symbol that goes
  * with its new colour (green = check, orange = warning...) while it still shows the symbol of its old colour: a symbol picked
  * by hand (a star on a green stamp) is kept. Its text follows too while it still shows a stamp's default text.
  */
 export function recolourAnnotation(a: Annotation, color: Color): Annotation {
+  if (color.a === 0 && !canBeTransparent(a)) return a;
   switch (a.kind) {
     case 'arrow': return { ...a, stroke: { ...a.stroke, color } };
     case 'rect': case 'ellipse': return { ...a, stroke: a.stroke && { ...a.stroke, color }, fill: a.fill && color };
@@ -69,14 +102,14 @@ export function outlineAnnotation(a: Annotation, outline: Color): Annotation {
 }
 
 /**
- * Turn the fill of a rect / ellipse on (opaque, in its stroke colour) or off. Other kinds, and shapes without a stroke
+ * Turn the fill of a rect / ellipse on (opaque, in its stroke colour; transparent with a transparent one) or off. Other kinds, and shapes without a stroke
  * (which would vanish), are untouched.
  */
 export function fillAnnotation(a: Annotation, filled: boolean): Annotation {
   if (a.kind !== 'rect' && a.kind !== 'ellipse') return a;
   if (filled) {
     const c = a.stroke?.color ?? a.fill;
-    return c ? { ...a, fill: { ...c, a: 255 } } : a;
+    return c ? { ...a, fill: solid(c) } : a;
   }
   return a.stroke ? { ...a, fill: null } : a;
 }
@@ -111,6 +144,7 @@ export function restyleAnnotation(a: Annotation, color: Color | undefined, w: nu
   let out = color ? recolourAnnotation(a, color) : a;
   if (outline) out = outlineAnnotation(out, outline);
   if (filled !== undefined) out = fillAnnotation(out, filled);
+  if (color || outline) out = keepVisible(out);
   return w === undefined ? out : resizeAnnotation(out, w);
 }
 
@@ -121,10 +155,10 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
   switch (a.kind) {
     case 'arrow': out.color = a.stroke.color; w = a.stroke.width / (a.head === false ? 1 : ARROW_WIDTH); break;
     case 'rect': case 'ellipse': {
-      const c = a.stroke?.color ?? a.fill; if (c) out.color = { ...c, a: 255 };
+      const c = a.stroke?.color ?? a.fill; if (c) out.color = solid(c);
       out.shapeFill = a.fill != null; out.shapeSpotlight = isSpotlight(a); if (isSpotlight(a)) out.spotlightDim = clampDim(a.spotlight); w = a.stroke?.width ?? null; break;
     }
-    case 'pen': out.color = { ...a.stroke.color, a: 255 }; w = a.stroke.width / (a.highlighter ? 6 : 1); break;
+    case 'pen': out.color = solid(a.stroke.color); w = a.stroke.width / (a.highlighter ? 6 : 1); break;
     case 'text': out.color = a.color; w = a.size / 8; break;
     case 'marker': case 'stamp': out.color = a.color; w = a.radius / 5; break;
     case 'emoji': w = a.size / 14; break;
@@ -194,7 +228,7 @@ export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotat
   const { id, bounds } = box, rotation = box.rotation;
   const turn = rotation ? { rotation } : {};
   const colour = box.kind === 'highlight' ? { ...box.color, a: 255 } : (box.stroke?.color ?? box.fill ?? { r: 0, g: 0, b: 0, a: 255 });
-  if (to === 'highlightBox') return { kind: 'highlight', id, bounds, color: { ...colour, a: 115 }, ...turn };
+  if (to === 'highlightBox') return { kind: 'highlight', id, bounds, color: highlightInk(colour), ...turn };
   const stroke = box.kind === 'highlight' ? { color: colour, width: w } : box.stroke;
   const fill = box.kind === 'highlight' ? null : box.fill;
   const outline = box.kind === 'highlight' ? undefined : box.outline;
