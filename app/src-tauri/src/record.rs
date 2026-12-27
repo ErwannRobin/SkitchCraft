@@ -72,7 +72,7 @@ const BAR_SIZE: (f64, f64) = (400.0, 44.0);
 
 /// True for the helper windows of a recording (they never receive app-level events).
 pub fn is_helper(label: &str) -> bool {
-    label.starts_with("rec-")
+    label.starts_with("rec-") || crate::pin::is_pin(label)
 }
 
 /// Where a picker overlay sends its answer (`None` when dismissed), while the picker is open.
@@ -613,7 +613,12 @@ fn place(w: &WebviewWindow, r: PhysRect, size: bool) {
 /// macOS: the helper window shows on every Space, a full-screen app's Space too (`CanJoinAllSpaces`,
 /// `FullScreenAuxiliary`): the pickers open over a full-screen app, and the bar and the studio stay on screen when the
 /// user moves to another Space while recording. Elsewhere an always-on-top window already shows over full-screen apps.
-fn join_all_spaces(w: &WebviewWindow) {
+pub(crate) fn join_all_spaces(w: &WebviewWindow) {
+    set_all_spaces(w, true);
+}
+
+/// macOS: the window shows over full-screen apps, and on every Space (`all`) or only on the one it is on.
+pub(crate) fn set_all_spaces(w: &WebviewWindow, all: bool) {
     #[cfg(target_os = "macos")]
     {
         let w2 = w.clone();
@@ -625,16 +630,17 @@ fn join_all_spaces(w: &WebviewWindow) {
             }
             // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
             let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
-            ns.setCollectionBehavior(
-                (ns.collectionBehavior()
-                    | NSWindowCollectionBehavior::CanJoinAllSpaces
-                    | NSWindowCollectionBehavior::FullScreenAuxiliary)
-                    & !NSWindowCollectionBehavior::MoveToActiveSpace,
-            );
+            let base = (ns.collectionBehavior() | NSWindowCollectionBehavior::FullScreenAuxiliary)
+                & !NSWindowCollectionBehavior::MoveToActiveSpace;
+            ns.setCollectionBehavior(if all {
+                base | NSWindowCollectionBehavior::CanJoinAllSpaces
+            } else {
+                base & !NSWindowCollectionBehavior::CanJoinAllSpaces
+            });
         });
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = w;
+    let _ = (w, all);
 }
 
 /// Opens one transparent picker overlay per monitor (`<prefix><index>`), the one under the pointer focused.

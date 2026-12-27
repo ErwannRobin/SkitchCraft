@@ -112,6 +112,13 @@ describe('sessionKeyAction', () => {
     expect(sessionKeyAction(k('u', { shiftKey: true }), true)).toBe('shareLink');
     expect(sessionKeyAction(k('v', { shiftKey: true }), true)).toBe('pasteReplace');
   });
+  it('⇧⌘P pins the picture; ⌘P alone is left to the system (print)', () => {
+    expect(sessionKeyAction(k('P', { shiftKey: true }), true)).toBe('pin');
+    expect(sessionKeyAction(k('p', { metaKey: false, ctrlKey: true, shiftKey: true }), false)).toBe('pin');
+    expect(sessionKeyAction(k('p'), true)).toBeNull();
+    expect(sessionKeyAction(k('p', { altKey: true, shiftKey: true }), true)).toBeNull();
+    expect(SESSION_KEY_CATEGORY.pin).toBe('export');
+  });
   it('save and paste do not fire while editing or busy; file chords always may', () => {
     const editing = { isEditing: true, busy: false, hasTextSelection: false };
     const busy = { isEditing: false, busy: true, hasTextSelection: false };
