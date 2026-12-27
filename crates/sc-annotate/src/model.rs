@@ -185,6 +185,20 @@ pub enum Annotation {
         /// annotations before it; that shape and those after it stay bright) and takes its strength.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spotlight: Option<f64>,
+        /// Magnifier: the shape shows what is behind it (the picture with its redactions, and the annotations before
+        /// it) enlarged this many times about its own center; drawn between 1 and 16. Absent = no magnifier.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        magnify: Option<f64>,
+        /// Magnifier: light on it, as on a magnifying glass (rim, bright crescent, reflection).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        glass: bool,
+        /// Magnifier: it casts a soft shadow on what is around it.
+        #[serde(
+            default,
+            rename = "castShadow",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        cast_shadow: bool,
     },
     /// Ellipse inscribed in `bounds`.
     Ellipse {
@@ -205,6 +219,19 @@ pub enum Annotation {
         /// Spotlight, as for a rectangle.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spotlight: Option<f64>,
+        /// Magnifier, as for a rectangle.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        magnify: Option<f64>,
+        /// Magnifier: light on it, as on a magnifying glass (rim, bright crescent, reflection).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        glass: bool,
+        /// Magnifier: it casts a soft shadow on what is around it.
+        #[serde(
+            default,
+            rename = "castShadow",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        cast_shadow: bool,
     },
     /// Text block.
     Text {

@@ -67,6 +67,9 @@ fn main() {
         },
         Annotation::Rect {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             id: "rect".into(),
             bounds: r(100.0, 120.0, 760.0, 250.0),
             stroke: Some(st(pink, 7.0)),
@@ -170,6 +173,9 @@ fn main() {
         },
         Annotation::Ellipse {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             id: "e".into(),
             bounds: r(1300.0, 100.0, 180.0, 110.0),
             stroke: Some(st(c(60, 140, 255, 255), 6.0)),

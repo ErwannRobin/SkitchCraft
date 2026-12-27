@@ -47,6 +47,9 @@ impl PdfLineEdit {
     pub fn baked(&self, n: usize) -> Vec<Annotation> {
         let mut out = vec![Annotation::Rect {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             id: format!("pdf-line-{n}-paper"),
             bounds: self.bbox,
             stroke: None,
@@ -90,18 +93,17 @@ impl PdfLineEdit {
     }
 }
 
-/// The objects of a page that is saved as a picture: `annotations` and the edited lines (`edits`) as plain objects.
-/// The lines are the page's own content: they go under the spotlights' dim layer (just before the spotlight it is drawn
-/// at), as on a page that keeps its text, where they are written under everything drawn on it, and as on screen.
-/// Without a dim layer they come last, as before.
+/// The objects of a page that is saved as a picture: the edited lines (`edits`) as plain objects, then
+/// `annotations`. The lines are the page's own content: they come first, under everything drawn on the page, so the
+/// spotlights' dim layer darkens them and a magnifier shows them (not the old text of the page) wherever these are in
+/// the list. The same as on a page that keeps its text, where they are written under the layer of annotations, and as
+/// on screen (`pageTextFirst`, `app/src/annotate/paintStack.ts`).
 pub fn with_baked_edits(annotations: &[Annotation], edits: &[PdfLineEdit]) -> Vec<Annotation> {
-    let at = sc_annotate::dim_layer_at(annotations).unwrap_or(annotations.len());
-    let baked = edits.iter().enumerate().flat_map(|(n, e)| e.baked(n));
-    annotations[..at]
+    edits
         .iter()
-        .cloned()
-        .chain(baked)
-        .chain(annotations[at..].iter().cloned())
+        .enumerate()
+        .flat_map(|(n, e)| e.baked(n))
+        .chain(annotations.iter().cloned())
         .collect()
 }
 
@@ -175,6 +177,7 @@ mod tests {
         )
         .unwrap()
     }
+
     fn label(id: &str) -> Annotation {
         serde_json::from_value(serde_json::json!({"kind": "rect", "id": id,
             "bounds": {"x": 30, "y": 0, "width": 4, "height": 4}, "stroke": null,
@@ -193,41 +196,61 @@ mod tests {
     }
 
     #[test]
-    fn baked_lines_go_under_the_dim_layer_of_the_spotlights() {
+    fn baked_lines_go_under_everything_drawn_on_the_page() {
         let e: PdfLineEdit = serde_json::from_str(JSON).unwrap();
         let edits = [e.clone(), e];
-        // the layer is drawn at the first spotlight that can be drawn: the lines come just before it
-        let list = [
-            label("r"),
-            spotlight("bad", 0.0, -5.0),
-            label("q"),
-            spotlight("a", 0.0, 10.0),
-            label("top"),
-            spotlight("b", 50.0, 10.0),
-        ];
+        // the lines are the page: first, wherever the rest is in the list
+        let list = [label("r"), spotlight("a", 0.0, 10.0), label("top")];
         assert_eq!(
             ids(&with_baked_edits(&list, &edits)),
             [
-                "r",
-                "bad",
-                "q",
                 "pdf-line-0-paper",
                 "pdf-line-0-text",
                 "pdf-line-1-paper",
                 "pdf-line-1-text",
+                "r",
                 "a",
                 "top",
-                "b"
             ]
         );
-        // no dim layer: over everything, as before
-        let plain = [label("r"), spotlight("bad", 0.0, -5.0)];
-        assert_eq!(
-            ids(&with_baked_edits(&plain, &edits[..1])),
-            ["r", "bad", "pdf-line-0-paper", "pdf-line-0-text"]
-        );
         assert_eq!(ids(&with_baked_edits(&[], &edits[..1])).len(), 2);
-        assert!(with_baked_edits(&plain, &[]).len() == 2);
+        assert_eq!(ids(&with_baked_edits(&list, &[])), ["r", "a", "top"]);
+    }
+
+    #[test]
+    fn a_magnifier_on_a_page_saved_as_a_picture_shows_the_edited_line_not_the_old_text() {
+        // a redaction makes the page a picture; the magnifier may come before it in the list: it must show the line as
+        // edited (its paper, 250), not the page (200)
+        let mut e: PdfLineEdit = serde_json::from_str(JSON).unwrap();
+        e.text.clear();
+        let (w, h) = (160u32, 120u32);
+        let ann = |v: serde_json::Value| -> Annotation { serde_json::from_value(v).unwrap() };
+        // centered on the line (y 20 to 40): the line is 40 px high in it
+        let magnifier = ann(
+            serde_json::json!({"kind": "rect", "id": "m", "stroke": null, "fill": null,
+            "bounds": {"x": 30, "y": -10, "width": 40, "height": 80}, "cornerRadius": 0, "magnify": 2}),
+        );
+        let redaction = ann(serde_json::json!({"kind": "redaction", "id": "x",
+            "bounds": {"x": 140, "y": 4, "width": 10, "height": 10}, "method": "solid"}));
+        for list in [
+            vec![magnifier.clone(), redaction.clone()],
+            vec![redaction, label("top"), magnifier],
+        ] {
+            let mut pixels = [200u8, 200, 200, 255].repeat((w * h) as usize);
+            let list = with_baked_edits(&list, std::slice::from_ref(&e));
+            let report =
+                sc_annotate::render(w, h, &mut pixels, &list, &sc_annotate::FontSet::empty())
+                    .unwrap();
+            assert!(report.redactions_verified);
+            let px = |x: u32, y: u32| {
+                let i = ((y * w + x) * 4) as usize;
+                [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+            };
+            assert_eq!(px(25, 29), [250, 250, 250, 255], "the edited line");
+            assert_eq!(px(50, 12), [250, 250, 250, 255], "the line, enlarged");
+            assert_eq!(px(80, 12), [200, 200, 200, 255], "the page beside it");
+            assert_eq!(px(145, 9), [0, 0, 0, 255], "the redaction");
+        }
     }
 
     #[test]

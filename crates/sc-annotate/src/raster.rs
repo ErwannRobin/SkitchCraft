@@ -5,7 +5,9 @@
 use crate::AnnotateError;
 use crate::arrow::{arrow_centerline, arrow_outline};
 use crate::emoji;
+use crate::glass::{self, Outline};
 use crate::icons;
+use crate::magnifier::{Lens, magnifier_lens};
 use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol};
 use crate::text::{self, FontSet};
 use tiny_skia as sk;
@@ -543,6 +545,8 @@ fn poly(points: &[(f32, f32)], close: bool) -> Option<sk::Path> {
 /// the first of them ([`dim_layer_at`]): it darkens what was drawn before it, once, with a hole for every spotlight.
 /// With an empty [`FontSet`], text and marker numbers are skipped with a warning. Invalid
 /// geometry (NaN, negative sizes, ...) is skipped with a warning, never a panic.
+/// A shape with a `magnify` zoom shows the canvas as it is when its turn comes in pass 2: the picture after the
+/// redactions and the annotations before it in the array, so it never shows what a redaction hides.
 /// Note: converting through premultiplied alpha may change RGB of pixels whose
 /// alpha is below 255.
 pub fn render(
@@ -551,6 +555,32 @@ pub fn render(
     pixels: &mut [u8],
     annotations: &[Annotation],
     fonts: &FontSet,
+) -> Result<RenderReport, AnnotateError> {
+    render_impl(width, height, pixels, annotations, fonts, None)
+}
+
+/// [`render`] on a layer that lies over the picture `below` (RGBA8, straight alpha, same size): `pixels` gets the
+/// annotations only, and `below` is never changed. A magnifier shows `below` with the layer so far over it, so
+/// `pixels` laid over `below` gives what [`render`] draws on `below` itself. Redactions apply to the layer alone:
+/// burn them into `below` first.
+pub fn render_over(
+    width: u32,
+    height: u32,
+    below: &[u8],
+    pixels: &mut [u8],
+    annotations: &[Annotation],
+    fonts: &FontSet,
+) -> Result<RenderReport, AnnotateError> {
+    render_impl(width, height, pixels, annotations, fonts, Some(below))
+}
+
+fn render_impl(
+    width: u32,
+    height: u32,
+    pixels: &mut [u8],
+    annotations: &[Annotation],
+    fonts: &FontSet,
+    below: Option<&[u8]>,
 ) -> Result<RenderReport, AnnotateError> {
     if annotations.len() > MAX_ANNOTATIONS {
         return Err(AnnotateError::TooManyAnnotations {
@@ -561,13 +591,15 @@ pub fn render(
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|n| n.checked_mul(4));
-    if expected != Some(pixels.len()) {
-        return Err(AnnotateError::BadBuffer {
-            width,
-            height,
-            expected: expected.unwrap_or(usize::MAX),
-            actual: pixels.len(),
-        });
+    for len in [Some(pixels.len()), below.map(<[u8]>::len)] {
+        if len.is_some_and(|len| expected != Some(len)) {
+            return Err(AnnotateError::BadBuffer {
+                width,
+                height,
+                expected: expected.unwrap_or(usize::MAX),
+                actual: len.unwrap_or(0),
+            });
+        }
     }
     let mut report = RenderReport {
         drawn: 0,
@@ -635,6 +667,9 @@ pub fn render(
                 annotation_id(a)
             ));
         }
+        if let Some((lens, path, tf)) = lens_of(a) {
+            magnify(&mut cv, a, &lens, &path, tf, below);
+        }
         draw_one(&mut cv, a, fonts, &mut report, &mut warned_font);
     }
     for (dst, src) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(cv.pm.pixels()) {
@@ -665,6 +700,12 @@ pub fn dim_layer_at(annotations: &[Annotation]) -> Option<usize> {
 /// `None` when `a` is no spotlight, or one that cannot be drawn.
 fn spotlight_hole(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
     spotlight_of(a).filter(|dim| dim.is_finite())?;
+    shape_area(a)
+}
+
+/// The area of a rectangle or an ellipse: its outline (`None` when it is empty) and its rotation. `None` for another
+/// kind, or when it cannot be drawn.
+fn shape_area(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
     let (bounds, rotation, radius) = match a {
         Annotation::Rect {
             bounds,
@@ -723,6 +764,381 @@ fn dim_layer(cv: &mut Canvas, annotations: &[Annotation], dim: f64) -> bool {
         }
     }
     true
+}
+
+/// The pixels a magnifier enlarges, copied before any of them is drawn over:
+/// the canvas over the area of the source, one pixel wider on each side for the interpolation, cut to the picture.
+/// Premultiplied alpha, 8 bits a channel (4 bytes a pixel, as the canvas itself: a source over a whole large
+/// capture costs one more copy of it, not four). Only that area is copied, whatever the size of the picture.
+struct Patch {
+    x0: usize,
+    y0: usize,
+    w: usize,
+    h: usize,
+    px: Vec<[u8; 4]>,
+}
+
+impl Patch {
+    /// `None` when the source lies wholly outside the picture.
+    fn copy(cv: &Canvas, below: Option<&[u8]>, source: &Rect) -> Option<Patch> {
+        let edge = |v: f64, max: u32| v.clamp(0.0, f64::from(max)) as usize;
+        let x0 = edge(source.x.floor() - 1.0, cv.w);
+        let y0 = edge(source.y.floor() - 1.0, cv.h);
+        let x1 = edge((source.x + source.width).ceil() + 1.0, cv.w);
+        let y1 = edge((source.y + source.height).ceil() + 1.0, cv.h);
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let (w, h, stride) = (x1 - x0, y1 - y0, cv.w as usize);
+        let top = cv.pm.pixels();
+        let mut px = Vec::with_capacity(w * h);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let t = top[y * stride + x];
+                let mut p = [t.red(), t.green(), t.blue(), t.alpha()];
+                // on a layer: the picture below shows wherever the layer does not cover it
+                if let Some(b) = below.and_then(|b| b.get((y * stride + x) * 4..)) {
+                    let mut over = p.map(f32::from);
+                    let (through, alpha) = (1.0 - over[3] / 255.0, f32::from(b[3]) / 255.0);
+                    for (v, under) in over.iter_mut().zip(b).take(3) {
+                        *v += f32::from(*under) * alpha * through;
+                    }
+                    over[3] += f32::from(b[3]) * through;
+                    p = over.map(|v| v.round().clamp(0.0, 255.0) as u8);
+                }
+                px.push(p);
+            }
+        }
+        Some(Patch { x0, y0, w, h, px })
+    }
+
+    /// The pixel at `(x, y)` of the picture (the nearest one of the patch when outside it).
+    fn at(&self, x: usize, y: usize) -> [f32; 4] {
+        let x = x.clamp(self.x0, self.x0 + self.w - 1) - self.x0;
+        let y = y.clamp(self.y0, self.y0 + self.h - 1) - self.y0;
+        self.px[y * self.w + x].map(f32::from)
+    }
+
+    /// The color at the point `(u, v)` of the picture, between the centers of the four pixels around it.
+    fn sample(&self, u: f64, v: f64, w: u32, h: u32) -> [f32; 4] {
+        let fx = (u - 0.5).clamp(0.0, f64::from(w - 1));
+        let fy = (v - 0.5).clamp(0.0, f64::from(h - 1));
+        let (ix, iy) = (fx.floor() as usize, fy.floor() as usize);
+        let (tx, ty) = ((fx - fx.floor()) as f32, (fy - fy.floor()) as f32);
+        let (a, b) = (self.at(ix, iy), self.at(ix + 1, iy));
+        let (c, d) = (self.at(ix, iy + 1), self.at(ix + 1, iy + 1));
+        std::array::from_fn(|i| {
+            let top = a[i] + (b[i] - a[i]) * tx;
+            let bottom = c[i] + (d[i] - c[i]) * tx;
+            top + (bottom - top) * ty
+        })
+    }
+}
+
+/// What a shape with a `magnify` zoom enlarges, its outline and its rotation. `None` when `a` is no magnifier, or one
+/// that cannot be drawn.
+fn lens_of(a: &Annotation) -> Option<(Lens, sk::Path, sk::Transform)> {
+    let (Annotation::Rect {
+        bounds,
+        rotation,
+        magnify,
+        ..
+    }
+    | Annotation::Ellipse {
+        bounds,
+        rotation,
+        magnify,
+        ..
+    }) = a
+    else {
+        return None;
+    };
+    let lens = magnifier_lens(bounds, *rotation, (*magnify)?)?;
+    let (path, tf) = shape_area(a)?;
+    Some((lens, path?, tf))
+}
+
+/// Fills a shape (`path` turned by `tf`) with what is behind it, enlarged: each of its pixels takes the color of the
+/// point of the picture it shows ([`Lens::source_point`]), smoothly between the pixels around that point. A point outside
+/// the picture shows nothing: what is there stays. `below`: the picture under the layer being drawn ([`render_over`]).
+/// With `castShadow` its shadow is drawn under it, after the pixels to enlarge are copied: it never shows its own shadow.
+/// With `glass` the light on the glass is drawn over it.
+fn magnify(
+    cv: &mut Canvas,
+    a: &Annotation,
+    lens: &Lens,
+    path: &sk::Path,
+    tf: sk::Transform,
+    below: Option<&[u8]>,
+) {
+    let patch = Patch::copy(cv, below, &lens.source);
+    let (Annotation::Rect {
+        bounds,
+        stroke,
+        rotation,
+        glass,
+        cast_shadow,
+        ..
+    }
+    | Annotation::Ellipse {
+        bounds,
+        stroke,
+        rotation,
+        glass,
+        cast_shadow,
+        ..
+    }) = a
+    else {
+        return;
+    };
+    let line = stroke
+        .and_then(|s| f(s.width))
+        .map_or(0.0, |w| w.clamp(0.0, MAX_WIDTH));
+    if *cast_shadow {
+        cast_shadow_of(cv, bounds, lens, path, tf, line);
+    }
+    if let Some(patch) = patch {
+        enlarge(cv, &patch, lens, path, tf);
+    }
+    if *glass {
+        let radius = match a {
+            Annotation::Rect { corner_radius, .. } => {
+                Some(*corner_radius).filter(|r| r.is_finite()).or(Some(0.0))
+            }
+            _ => None,
+        };
+        let layers = glass::glass_layers(bounds, radius, *rotation, f64::from(line));
+        draw_glass(cv, &layers, lens, tf);
+    }
+}
+
+/// The soft shadow of a magnifier, `line` being the width of its outline: black, moved away from the light and blurred.
+/// The mask is made small when the blur is large (nothing of it can be seen then), so a shadow is never skipped.
+fn cast_shadow_of(
+    cv: &mut Canvas,
+    bounds: &Rect,
+    lens: &Lens,
+    path: &sk::Path,
+    tf: sk::Transform,
+    line: f32,
+) {
+    let s = glass::cast_shadow(bounds);
+    let (a, blur) = (&lens.area, s.blur as f32);
+    let bb = (
+        (a.x + s.dx) as f32,
+        (a.y + s.dy) as f32,
+        (a.x + a.width + s.dx) as f32,
+        (a.y + a.height + s.dy) as f32,
+    );
+    let Some((x0, y0, x1, y1)) = cv.clip_box(bb, line + 3.0 * blur + 1.0, 0.0) else {
+        return;
+    };
+    // a margin outside the canvas, so the blur sees what is just past its edge
+    let margin = (3.0 * blur).ceil();
+    let k = (8.0 / blur).min(1.0);
+    let side = |from: u32, to: u32| (((to - from) as f32 + 2.0 * margin) * k).ceil() as u32 + 1;
+    let (mw, mh) = (side(x0, x1), side(y0, y1));
+    let Some(mut mask) = sk::Pixmap::new(mw, mh) else {
+        return;
+    };
+    let to_mask = sk::Transform::from_translate(
+        s.dx as f32 - x0 as f32 + margin,
+        s.dy as f32 - y0 as f32 + margin,
+    )
+    .post_scale(k, k)
+    .pre_concat(tf);
+    Op::Fill(path.clone()).draw(&mut mask, WHITE, to_mask);
+    if line > 0.0 {
+        Op::Stroke(path.clone(), line).draw(&mut mask, WHITE, to_mask);
+    }
+    let mut soft: Vec<u8> = mask.pixels().iter().map(|p| p.alpha()).collect();
+    let (mw, mh) = (mw as usize, mh as usize);
+    blur_alpha(&mut soft, mw, mh, f64::from(blur * k));
+    let at = |x: usize, y: usize| f32::from(soft[y.min(mh - 1) * mw + x.min(mw - 1)]);
+    let place = |v: u32, from: u32| {
+        let p = (((v - from) as f32 + 0.5 + margin) * k - 0.5).max(0.0);
+        (p as usize, p.fract())
+    };
+    let stride = cv.w as usize;
+    let pixels = cv.pm.pixels_mut();
+    for y in y0..y1 {
+        let (my, ty) = place(y, y0);
+        for x in x0..x1 {
+            let (mx, tx) = place(x, x0);
+            let top = at(mx, my) + (at(mx + 1, my) - at(mx, my)) * tx;
+            let bottom = at(mx, my + 1) + (at(mx + 1, my + 1) - at(mx, my + 1)) * tx;
+            let shade = (top + (bottom - top) * ty) / 255.0 * glass::SHADOW_ALPHA as f32;
+            if shade > 0.0 {
+                darken(&mut pixels[y as usize * stride + x as usize], shade);
+            }
+        }
+    }
+}
+
+/// Black over a pixel at opacity `k` (0..=1).
+fn darken(px: &mut sk::PremultipliedColorU8, k: f32) {
+    let keep = 1.0 - k;
+    let ch = |v: u8| (f32::from(v) * keep).round() as u8;
+    let alpha = (f32::from(px.alpha()) * keep + 255.0 * k)
+        .round()
+        .clamp(0.0, 255.0) as u8;
+    let (r, g, b) = (ch(px.red()), ch(px.green()), ch(px.blue()));
+    if let Some(c) =
+        sk::PremultipliedColorU8::from_rgba(r.min(alpha), g.min(alpha), b.min(alpha), alpha)
+    {
+        *px = c;
+    }
+}
+
+/// The light on a magnifier ([`glass::glass_layers`]), turned with the shape by `tf`.
+fn draw_glass(cv: &mut Canvas, layers: &[glass::GlassLayer], lens: &Lens, tf: sk::Transform) {
+    let b = &lens.area;
+    let bb = (
+        b.x as f32,
+        b.y as f32,
+        (b.x + b.width) as f32,
+        (b.y + b.height) as f32,
+    );
+    let Some((x0, y0, x1, y1)) = cv.clip_box(bb, 1.0, 0.0) else {
+        return;
+    };
+    let Some(mut light) = sk::Pixmap::new(x1 - x0, y1 - y0) else {
+        return;
+    };
+    let tf = sk::Transform::from_translate(-(x0 as f32), -(y0 as f32)).pre_concat(tf);
+    let point = |p: &Point| sk::Point::from_xy(p.x as f32, p.y as f32);
+    // the layers with a clip share the same one
+    let mut cut: Option<(&Outline, sk::Mask)> = None;
+    for layer in layers {
+        let mut all = sk::PathBuilder::new();
+        for o in &layer.paths {
+            if let Some(p) = outline_path(o) {
+                all.push_path(&p);
+            }
+        }
+        let tone = if layer.white { 1.0 } else { 0.0 };
+        let stops = layer.stops.iter().map(|(at, alpha)| {
+            let color = sk::Color::from_rgba(tone, tone, tone, *alpha as f32);
+            sk::GradientStop::new(*at as f32, color.unwrap_or(sk::Color::TRANSPARENT))
+        });
+        let shader = sk::LinearGradient::new(
+            point(&layer.from),
+            point(&layer.to),
+            stops.collect(),
+            sk::SpreadMode::Pad,
+            sk::Transform::identity(),
+        );
+        let (Some(all), Some(shader)) = (all.finish(), shader) else {
+            continue;
+        };
+        if let Some(clip) = &layer.clip
+            && cut.as_ref().is_none_or(|(c, _)| *c != clip)
+        {
+            let (Some(path), Some(mut mask)) =
+                (outline_path(clip), sk::Mask::new(x1 - x0, y1 - y0))
+            else {
+                continue;
+            };
+            mask.fill_path(&path, sk::FillRule::Winding, true, tf);
+            cut = Some((clip, mask));
+        }
+        let mask = cut.as_ref().filter(|_| layer.clip.is_some()).map(|c| &c.1);
+        let paint = sk::Paint {
+            shader,
+            anti_alias: true,
+            ..Default::default()
+        };
+        light.fill_path(&all, &paint, sk::FillRule::EvenOdd, tf, mask);
+    }
+    cv.pm.draw_pixmap(
+        x0 as i32,
+        y0 as i32,
+        light.as_ref(),
+        &sk::PixmapPaint::default(),
+        sk::Transform::identity(),
+        None,
+    );
+}
+
+/// An outline of the glass as a path (`None` when it has no area).
+fn outline_path(o: &Outline) -> Option<sk::Path> {
+    let v = |v: &f64| *v as f32;
+    match o {
+        Outline::Rect {
+            x,
+            y,
+            width,
+            height,
+            radius,
+        } if *width > 0.0 && *height > 0.0 => rrect(v(x), v(y), v(width), v(height), v(radius)),
+        Outline::Ellipse {
+            x,
+            y,
+            width,
+            height,
+        } if *width > 0.0 && *height > 0.0 => {
+            sk::PathBuilder::from_oval(sk::Rect::from_xywh(v(x), v(y), v(width), v(height))?)
+        }
+        Outline::Poly { points } => {
+            let points: Vec<_> = points.iter().map(|p| (v(&p.x), v(&p.y))).collect();
+            poly(&points, true)
+        }
+        _ => None,
+    }
+}
+
+/// The enlarged pixels of a magnifier (`patch`, copied from the area of its source), cut to its shape.
+fn enlarge(cv: &mut Canvas, patch: &Patch, lens: &Lens, path: &sk::Path, tf: sk::Transform) {
+    let b = &lens.area;
+    let bb = (
+        b.x as f32,
+        b.y as f32,
+        (b.x + b.width) as f32,
+        (b.y + b.height) as f32,
+    );
+    let Some((x0, y0, x1, y1)) = cv.clip_box(bb, 1.0, 0.0) else {
+        return;
+    };
+    let Some(mut cover) = sk::Mask::new(x1 - x0, y1 - y0) else {
+        return;
+    };
+    let shift = sk::Transform::from_translate(-(x0 as f32), -(y0 as f32));
+    cover.fill_path(path, sk::FillRule::Winding, true, shift.pre_concat(tf));
+    let (w, h, stride) = (f64::from(cv.w), f64::from(cv.h), cv.w as usize);
+    let row_len = (x1 - x0) as usize;
+    let pixels = cv.pm.pixels_mut();
+    for (row, y) in cover.data().chunks(row_len).zip(y0 as usize..) {
+        for (k, x) in row.iter().zip(x0 as usize..) {
+            if *k == 0 {
+                continue;
+            }
+            let at = lens.source_point(Point {
+                x: x as f64 + 0.5,
+                y: y as f64 + 0.5,
+            });
+            if at.x < 0.0 || at.y < 0.0 || at.x >= w || at.y >= h {
+                continue;
+            }
+            let src = patch.sample(at.x, at.y, cv.w, cv.h);
+            let (k, through) = (f32::from(*k) / 255.0, src[3] / 255.0);
+            let px = &mut pixels[y * stride + x];
+            let dst = [px.red(), px.green(), px.blue(), px.alpha()].map(f32::from);
+            let out: [u8; 4] = std::array::from_fn(|i| {
+                (dst[i] + (src[i] - dst[i] * through) * k)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
+            });
+            let alpha = out[3];
+            if let Some(c) = sk::PremultipliedColorU8::from_rgba(
+                out[0].min(alpha),
+                out[1].min(alpha),
+                out[2].min(alpha),
+                alpha,
+            ) {
+                *px = c;
+            }
+        }
+    }
 }
 
 fn draw_one(
