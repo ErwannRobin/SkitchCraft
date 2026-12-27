@@ -912,6 +912,7 @@ const strings: Record<string, string> = {
   "Make an Area Transparent": "将区域设为透明",
   "Make a colour transparent": "将颜色设为透明",
   "Make a Colour Transparent": "将颜色设为透明",
+  "Transparent": "透明",
   "Transparency": "透明",
   "Tolerance": "容差",
   "How far a colour may be from the clicked one and still go": "颜色与所点颜色相差多少仍一并去除",

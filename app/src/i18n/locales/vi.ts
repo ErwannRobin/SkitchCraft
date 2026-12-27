@@ -912,6 +912,7 @@ const strings: Record<string, string> = {
   "Make an Area Transparent": "Làm Trong Suốt Một Vùng",
   "Make a colour transparent": "Làm trong suốt một màu",
   "Make a Colour Transparent": "Làm Trong Suốt Một Màu",
+  "Transparent": "Trong suốt",
   "Transparency": "Độ trong suốt",
   "Tolerance": "Dung sai",
   "How far a colour may be from the clicked one and still go": "Một màu có thể khác màu đã bấm bao nhiêu mà vẫn bị xoá",

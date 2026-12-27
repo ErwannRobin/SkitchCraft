@@ -912,6 +912,7 @@ const strings: Record<string, string> = {
   "Make an Area Transparent": "একটি অংশ স্বচ্ছ করুন",
   "Make a colour transparent": "একটি রং স্বচ্ছ করুন",
   "Make a Colour Transparent": "একটি রং স্বচ্ছ করুন",
+  "Transparent": "স্বচ্ছ",
   "Transparency": "স্বচ্ছতা",
   "Tolerance": "সহনশীলতা",
   "How far a colour may be from the clicked one and still go": "ক্লিক করা রং থেকে কোনো রং কতটা আলাদা হলেও মুছে যাবে",

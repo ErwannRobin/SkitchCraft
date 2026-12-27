@@ -912,6 +912,7 @@ const strings: Record<string, string> = {
   "Make an Area Transparent": "領域を透明にする",
   "Make a colour transparent": "色を透明にする",
   "Make a Colour Transparent": "色を透明にする",
+  "Transparent": "透明",
   "Transparency": "透明化",
   "Tolerance": "許容値",
   "How far a colour may be from the clicked one and still go": "クリックした色からどれだけ離れた色まで一緒に消すか",
