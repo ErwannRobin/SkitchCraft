@@ -146,7 +146,6 @@ const strings: Record<string, string> = {
   "Rounded rectangle": "둥근 사각형",
   "Rectangle": "사각형",
   "Ellipse": "타원",
-  "Highlight box": "강조 상자",
   "Pen": "펜",
   "Highlighter": "형광펜",
   "Obscure: rectangle (pixelate, not secure)": "가리기: 사각형(모자이크, 안전하지 않음)",

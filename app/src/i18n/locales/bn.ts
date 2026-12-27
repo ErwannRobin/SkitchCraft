@@ -146,7 +146,6 @@ const strings: Record<string, string> = {
   "Rounded rectangle": "গোল কোণের আয়তক্ষেত্র",
   "Rectangle": "আয়তক্ষেত্র",
   "Ellipse": "উপবৃত্ত",
-  "Highlight box": "হাইলাইট বাক্স",
   "Pen": "কলম",
   "Highlighter": "হাইলাইটার",
   "Obscure: rectangle (pixelate, not secure)": "লুকান: আয়তক্ষেত্র (পিক্সেলেট, নিরাপদ নয়)",
