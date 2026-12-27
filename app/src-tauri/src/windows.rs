@@ -126,6 +126,54 @@ pub(crate) fn reveal(w: &WebviewWindow) {
     let _ = w.set_focus();
 }
 
+/// Brings `w` to the front after a capture, also when another app is active: the last area captured again with Enter
+/// (a global shortcut on macOS) never activates this app, as a click on an overlay does.
+pub(crate) fn reveal_after_capture(w: &WebviewWindow) {
+    reveal(w);
+    #[cfg(target_os = "macos")]
+    keep_activating(w.clone());
+}
+
+/// macOS can ignore an app that activates itself while another one is active, above all right after its activation policy
+/// changed (the pickers do that): the window goes above the other apps' anyway, and the app asks again for a moment,
+/// until it is active or the window is hidden again (another capture).
+#[cfg(target_os = "macos")]
+fn keep_activating(w: WebviewWindow) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+    const TRIES: u32 = 5;
+    const EVERY: Duration = Duration::from_millis(100);
+    std::thread::spawn(move || {
+        let done = Arc::new(AtomicBool::new(false));
+        for _ in 0..TRIES {
+            let (window, over) = (w.clone(), done.clone());
+            let _ = w.run_on_main_thread(move || {
+                use objc2_app_kit::{NSApplication, NSWindow};
+                use objc2_foundation::MainThreadMarker;
+                let (Some(mtm), Ok(ptr)) = (MainThreadMarker::new(), window.ns_window()) else {
+                    return;
+                };
+                if ptr.is_null() {
+                    return;
+                }
+                // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+                let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+                if NSApplication::sharedApplication(mtm).isActive() || !ns.isVisible() {
+                    over.store(true, Ordering::SeqCst);
+                    return;
+                }
+                ns.orderFrontRegardless();
+                let _ = window.set_focus();
+            });
+            std::thread::sleep(EVERY);
+            if done.load(Ordering::SeqCst) {
+                return;
+            }
+        }
+    });
+}
+
 /// Delivers `open-paths` to the focused window (else last focused, else `main`). A window that has
 /// not called `ui_ready` yet gets the paths queued instead. With no window at all they are queued
 /// for `main` while the app starts, and open a new window afterwards.

@@ -256,6 +256,7 @@ pub async fn capture_screen(
     let picking = picks_in_app(mode, system_picker.unwrap_or(false), screens)
         .then(|| Picking::begin(window.app_handle(), hidden))
         .flatten();
+    let on_overlays = picking.is_some();
     let result = if let Some(picking) = picking {
         capture_picked(picking, mode, delay, &window, &state, &capture).await
     } else {
@@ -278,15 +279,15 @@ pub async fn capture_screen(
         })
         .await
     };
-    if hide_window {
-        if was_shown || matches!(result, Ok(Some(_))) {
-            let _ = window.show();
-            let _ = window.unminimize();
-            let _ = window.set_focus();
-        } else if minimized {
-            let _ = window.show();
-            let _ = window.minimize();
-        }
+    let captured = matches!(result, Ok(Some(_)));
+    if captured && (hide_window || on_overlays) {
+        // a window that stayed on screen too: with Enter (the last area again) nothing else brings it forward
+        crate::windows::reveal_after_capture(&window);
+    } else if hide_window && was_shown {
+        crate::windows::reveal(&window);
+    } else if hide_window && minimized {
+        let _ = window.show();
+        let _ = window.minimize();
     }
     result
 }
