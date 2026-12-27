@@ -1,11 +1,12 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
 // selected elements (shape and fill, text background, size, a stamp's text, a step's number, an obscured area's shape,
-// the strength of the spotlights' dim layer). The color and the border are not here: the left strip has them.
+// the strength of the spotlights' dim layer, the zoom of the magnifiers). The color and the border are not here: the left strip has them.
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, STAMPS, shapeFillOf, shapeFillPatch, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, STAMPS, shapeFillOf, shapeFillPatch, shapeFills, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
 import { dimLayer, dimSlider } from '../annotate/spotlight';
+import { clampZoom, isMagnifier, zoomSlider, zoomsLabel } from '../annotate/magnifier';
 import { SCALE_CHOICES, TOLERANCE, clampTolerance, formatLength } from '../annotate/ruler';
 import type { Annotation, Color, Rect, StampSymbol } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
@@ -485,7 +486,7 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
 
 const SHAPE_LABEL: Record<BoxShape, string> = { roundRect: 'Rounded rectangle', rect: 'Rectangle', ellipse: 'Ellipse', highlightBox: 'Highlight box' };
 
-const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', spotlight: 'Spotlight' };
+const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', spotlight: 'Spotlight', magnifier: 'Magnifier' };
 
 /**
  * The strength of the spotlights' dim layer. The picture has one layer whatever the number of spotlights, so the strength
@@ -504,12 +505,35 @@ function DimStrength({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
-/** A box's shape (rounded rectangle, rectangle, ellipse, highlight box) and, `fill` not null, outline, filled or spotlight. Picking a
+/** The zoom and the look of the selected magnifiers, or without one selected, of the next one drawn. */
+function MagnifierOptions({ annot }: { annot: AnnotatorApi }) {
+  const picked = annot.annotations.filter((a) => annot.selectedIds.includes(a.id)).filter(isMagnifier), st = annot.style;
+  const shadow = picked.length ? picked.every((a) => a.castShadow) : st.magnifierShadow, glass = picked.length ? picked.every((a) => a.glass) : st.magnifierGlass;
+  const zooms = picked.length ? picked.map((a) => clampZoom(a.magnify)) : [clampZoom(st.magnifierZoom)], range = zoomSlider(zooms), shown = zoomsLabel(zooms);
+  const toggle = (label: string, on: boolean, set: () => void) => (
+    <button type="button" role="switch" aria-checked={on} className={`ctx-switch${on ? ' on' : ''}`} onClick={set}><span className="adv-knob" aria-hidden="true" />{label}</button>
+  );
+  return (
+    <>
+    <label className="ctx-group" title={t('Zoom')}>
+      <span className="ctx-cap">{t('Zoom')}</span>
+      <input type="range" className="ctx-range" min={range.min} max={range.max} step={range.step} value={zooms[0]} aria-label={t('Zoom')} aria-valuetext={shown}
+        onChange={(e) => annot.setStyle({ magnifierZoom: Number(e.target.value) })} />
+      <span className="ctx-cap" aria-hidden="true">{shown}</span>
+    </label>
+    <div className="ctx-group">
+      {toggle(t('Shadow'), shadow, () => annot.setStyle({ magnifierShadow: !shadow }))}
+      {toggle(t('Reflection'), glass, () => annot.setStyle({ magnifierGlass: !glass }))}
+    </div>
+    </>
+  );
+}
+
+/** A box's shape (rounded rectangle, rectangle, ellipse, highlight box) and, `fill` not null, outline, filled, spotlight or magnifier. Picking a
  * shape switches the selected boxes and the shape tool to it. */
 function BoxShapes({ annot, value, fill }: { annot: AnnotatorApi; value: BoxShape | null; fill: ShapeFill | null }) {
-  // the spotlight is an advanced option; in simple mode it only shows while it is on, to turn it off
   const [advanced] = useAdvanced();
-  const fills = (['outline', 'filled', 'spotlight'] as const).filter((f) => f !== 'spotlight' || advanced || fill === 'spotlight');
+  const fills = shapeFills(advanced, fill);
   return (
     <>
       <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
@@ -527,6 +551,7 @@ function BoxShapes({ annot, value, fill }: { annot: AnnotatorApi; value: BoxShap
         </div>
       )}
       {fill === 'spotlight' && <DimStrength annot={annot} />}
+      {fill === 'magnifier' && <MagnifierOptions annot={annot} />}
     </>
   );
 }

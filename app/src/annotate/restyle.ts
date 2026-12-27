@@ -4,6 +4,7 @@ import { SIZE_FACTORS, STAMPS, borderFor, highlightInk, stepSizeId, type PlaceIt
 import { iconOf } from '../lib/stampIcons';
 import { t } from '../i18n';
 import { clampDim, isSpotlight } from './spotlight';
+import { clampZoom, isMagnifier, withLook, type MagnifierLook } from './magnifier';
 
 const sameRgb = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b;
 
@@ -125,6 +126,17 @@ export function spotlightAnnotation(a: Annotation, on: boolean, dim: number): An
   return rest;
 }
 
+/**
+ * Turn a rect / ellipse into a magnifier of `zoom` with the look `look` (an outline: a fill would cover what it shows), or back. Other kinds,
+ * and shapes without a stroke, are untouched.
+ */
+export function magnifyAnnotation(a: Annotation, on: boolean, zoom: number, look: Partial<MagnifierLook> = {}): Annotation {
+  if ((a.kind !== 'rect' && a.kind !== 'ellipse') || on === isMagnifier(a)) return a;
+  if (on) return a.stroke ? withLook({ ...a, fill: null, magnify: clampZoom(zoom) }, look) : a;
+  const { magnify: _, glass: _g, castShadow: _s, ...rest } = a;
+  return rest;
+}
+
 /** Resize one annotation to the size step whose base width is `w` (same mapping as new annotations). */
 export function resizeAnnotation(a: Annotation, w: number): Annotation {
   switch (a.kind) {
@@ -156,7 +168,9 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
     case 'arrow': out.color = a.stroke.color; w = a.stroke.width / (a.head === false ? 1 : ARROW_WIDTH); break;
     case 'rect': case 'ellipse': {
       const c = a.stroke?.color ?? a.fill; if (c) out.color = solid(c);
-      out.shapeFill = a.fill != null; out.shapeSpotlight = isSpotlight(a); if (isSpotlight(a)) out.spotlightDim = clampDim(a.spotlight); w = a.stroke?.width ?? null; break;
+      out.shapeFill = a.fill != null; out.shapeSpotlight = isSpotlight(a); if (isSpotlight(a)) out.spotlightDim = clampDim(a.spotlight);
+      out.shapeMagnifier = isMagnifier(a); if (isMagnifier(a)) { out.magnifierZoom = clampZoom(a.magnify); out.magnifierGlass = !!a.glass; out.magnifierShadow = !!a.castShadow; }
+      w = a.stroke?.width ?? null; break;
     }
     case 'pen': out.color = solid(a.stroke.color); w = a.stroke.width / (a.highlighter ? 6 : 1); break;
     case 'text': out.color = a.color; w = a.size / 8; break;
@@ -232,7 +246,7 @@ export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotat
   const stroke = box.kind === 'highlight' ? { color: color, width: w } : box.stroke;
   const fill = box.kind === 'highlight' ? null : box.fill;
   const outline = box.kind === 'highlight' ? undefined : box.outline;
-  const halo = { ...(outline ? { outline } : {}), ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}) };
+  const halo = { ...(outline ? { outline } : {}), ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}), ...(isMagnifier(box) ? { magnify: box.magnify, ...(box.glass ? { glass: true } : {}), ...(box.castShadow ? { castShadow: true } : {}) } : {}) };
   if (to === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, ...halo, ...turn };
   const cornerRadius = to === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, stroke?.width ?? w) : 0;
   return { kind: 'rect', id, bounds, stroke, fill, cornerRadius, ...halo, ...turn };

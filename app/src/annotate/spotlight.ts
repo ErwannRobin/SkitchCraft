@@ -54,18 +54,6 @@ export function joinDimLayer(list: Annotation[], added: Annotation[]): Annotatio
 }
 
 /**
- * `ordered` (paint order) with the edited lines of a PDF page's own text that come after the spotlight `at` moved just
- * before it: they are the page's content, so the dim layer drawn at `at` darkens them like the rest of the page, as in
- * the saved PDF (where they are text of the page, under everything drawn on it). The same array when nothing moves.
- */
-export function pageTextUnderDim(ordered: Annotation[], at: string | undefined): Annotation[] {
-  const i = at === undefined ? -1 : ordered.findIndex((a) => a.id === at);
-  const isLine = (a: Annotation) => a.kind === 'text' && !!a.line;
-  if (i < 0 || !ordered.slice(i + 1).some(isLine)) return ordered;
-  return [...ordered.slice(0, i), ...ordered.slice(i + 1).filter(isLine), ordered[i], ...ordered.slice(i + 1).filter((a) => !isLine(a))];
-}
-
-/**
  * The range and step of the strength slider for a layer at `pct` percent: 10 to 90 in steps of 5, widened to `pct` and
  * with a step of 1 when a file has a strength outside that range or off those steps, so the slider shows the real value.
  */

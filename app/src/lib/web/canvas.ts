@@ -8,6 +8,7 @@ import { adjustPixels } from '../../edit/layerEdits';
 import { mockEditDims, type EditFailure } from '../../edit/editDims';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, removeFlatBackground, warpPerspective, type Raster } from './pixels';
 import { writeZip, type ZipEntry } from './zip';
+import { patchesReady } from '../../annotate/patchPending';
 
 export type Picture = HTMLImageElement | HTMLCanvasElement;
 
@@ -264,12 +265,18 @@ export async function stampIconsDrawn(layer: Pick<ParentNode, 'querySelectorAll'
   if (!loaded || !drawn()) warnings.push(t('The stamp icons could not be loaded: stamps are drawn without their icon.'));
 }
 
+/** How long an export waits for the magnifiers that are still reading their picture (annotate/patchPending.ts). */
+const PATCH_WAIT_MS = 8000;
+
 /** The page's annotation layer drawn in picture pixels (offset by `ox`, `oy`), as a picture; null when there is none.
  * What could not be drawn as on a complete page (stamp icons that do not load) is added to `warnings`. */
 export async function annotationLayer(width: number, height: number, ox: number, oy: number, warnings?: string[]): Promise<HTMLImageElement | null> {
   const layer = document.querySelector<SVGSVGElement>('svg.annot-layer');
   if (!layer) return null;
   await stampIconsDrawn(layer, warnings);
+  // a magnifier whose picture is still being read would be copied empty: wait for it, and fail rather than write a
+  // picture without it
+  if (!await patchesReady(PATCH_WAIT_MS)) throw { code: 'unavailable', message: t('A magnifier is still loading its picture. Try again in a moment.') };
   const svg = layer.cloneNode(true) as SVGSVGElement;
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height));

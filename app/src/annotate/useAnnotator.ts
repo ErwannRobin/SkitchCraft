@@ -25,8 +25,9 @@ import { isAdvanced, subscribeAdvanced } from '../ui/advancedMode';
 import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import { movingBox, pointTargets, snapMove, snapPoint, snapResize, snapScale, snapTargets, SNAP_TOLERANCE_PX, type SnapGuide, type SnapTarget } from './snap';
 import { sameColor } from '../ui/color';
+import { clampZoom, isMagnifier, setMagnifierZoom, withLook } from './magnifier';
 import { dimForNew, joinDimLayer, setSpotlightDim } from './spotlight';
-import { convertBoxShape, resizeAnnotation, restyleAnnotation, spotlightAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { convertBoxShape, magnifyAnnotation, resizeAnnotation, restyleAnnotation, spotlightAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import { canvasExtent } from './extent';
 import {
   constrainAxis, formatLength, gridPoint, nudgeMeasurement, primaryValues, scaleInUse, searchBounds, sizeText, stampMeasurement, type Measurement,
@@ -223,7 +224,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const viewScale = useRef(1);
   const nudgeAt = useRef<{ t: number; list: Annotation[] } | null>(null);
   const sizeStepAt = useRef<{ t: number; list: Annotation[] } | null>(null);
-  const dimStepAt = useRef<{ t: number; list: Annotation[] } | null>(null);
+  const sliderAt = useRef<{ t: number; list: Annotation[] } | null>(null);
 
   /** Applies a history change at once (refs stay current within one event) and schedules the render. */
   /** Asked before a change that would drop the steps after this one (the user went back in the history). */
@@ -302,9 +303,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: s.color.a && 255 } : null;
         // one dim layer for the picture: a new spotlight takes the strength of the ones already there
         const lit = s.shapeSpotlight ? { spotlight: dimForNew(hR.current.list, s.spotlightDim) } : {};
-        if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit };
+        // the live drawing overlay has no pixels under it to enlarge
+        const lens = s.shapeMagnifier && docR.current?.format !== 'live' ? { magnify: clampZoom(s.magnifierZoom), ...(s.magnifierGlass ? { glass: true } : {}), ...(s.magnifierShadow ? { castShadow: true } : {}) } : {};
+        if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit, ...lens };
         if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: highlightInk(s.color) };
-        return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit };
+        return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit, ...lens };
       }
       case 'pen':
         return s.pen === 'highlighter'
@@ -1048,24 +1051,30 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const ids = new Set(selR.current);
     // a box shape (not the line) also switches the selected boxes to it
     const shape = patch.shape && patch.shape !== 'line' ? patch.shape : undefined;
-    // the strength of the dim layer goes to every spotlight, selected or not
-    if (patch.spotlightDim !== undefined) {
-      const s = hR.current, now = performance.now(), next = setSpotlightDim(s.list, patch.spotlightDim);
+    // a slider: the strength of the dim layer goes to every spotlight, selected or not; the zoom to the selected magnifiers
+    if (patch.spotlightDim !== undefined || patch.magnifierZoom !== undefined) {
+      const s = hR.current, now = performance.now();
+      const dimmed = patch.spotlightDim === undefined ? s.list : setSpotlightDim(s.list, patch.spotlightDim);
+      const next = patch.magnifierZoom === undefined ? dimmed : setMagnifierZoom(dimmed, ids, patch.magnifierZoom);
       if (next !== s.list) {
         // a slider drag sends many values: those close together are one undo step (like nudges)
-        const last = dimStepAt.current;
+        const last = sliderAt.current;
         const merge = last && now - last.t < NUDGE_MERGE_MS && last.list === s.list && s.past.length > 0;
         commit(() => (merge ? { ...s, list: next } : historyPush(s, next)));
-        dimStepAt.current = { t: now, list: next };
+        sliderAt.current = { t: now, list: next };
       }
     }
-    if (!ids.size || (patch.color === undefined && patch.outline === undefined && w === undefined && patch.shapeFill === undefined && patch.shapeSpotlight === undefined && !shape)) return;
+    if (!ids.size || (patch.color === undefined && patch.outline === undefined && w === undefined && patch.shapeFill === undefined && patch.shapeSpotlight === undefined && patch.shapeMagnifier === undefined
+      && patch.magnifierGlass === undefined && patch.magnifierShadow === undefined && !shape)) return;
     const list = hR.current.list, lineW = wOf(styleR.current), dim = dimForNew(list, styleR.current.spotlightDim);
     const next = list.map((a) => {
       if (!ids.has(a.id)) return a;
       const f = restyleAnnotation(a, patch.color, w, patch.outline, patch.shapeFill);
       const b = patch.shapeSpotlight === undefined ? f : spotlightAnnotation(f, patch.shapeSpotlight, dim);
-      return shape ? convertBoxShape(b, shape, lineW) : b;
+      const m = patch.shapeMagnifier === undefined ? b : magnifyAnnotation(b, patch.shapeMagnifier, styleR.current.magnifierZoom,
+        { glass: styleR.current.magnifierGlass, shadow: styleR.current.magnifierShadow });
+      const l = isMagnifier(m) && (patch.magnifierGlass !== undefined || patch.magnifierShadow !== undefined) ? withLook(m, { glass: patch.magnifierGlass, shadow: patch.magnifierShadow }) : m;
+      return shape ? convertBoxShape(l, shape, lineW) : l;
     });
     if (JSON.stringify(next) !== JSON.stringify(list)) push(() => next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1137,7 +1146,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     selR.current = []; setSelectedIds([]); pixelR.current = null; setPixelState(null); pixelShapeR.current = 'rect'; setPixelShapeState('rect');
     lastMoveR.current = null; hiddenR.current = false; setHiddenState(false);
     clearRuler();
-    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null; dimStepAt.current = null;
+    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null; sliderAt.current = null;
   };
 
   /** Undo/redo; a crop draft belongs to one image, so it goes when the step shows another. */

@@ -2,6 +2,7 @@
 // (app/src/App.tsx, app/src/ui) and the image-edit flows (app/src/edit). Spec: docs/ui/skitch-style.md (UI v2).
 // Change it only together with every side.
 import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSymbol } from '../lib/types';
+import { MAGNIFIER_ZOOM } from './magnifier';
 import { TOLERANCE, type Measurement } from './ruler';
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
@@ -26,6 +27,13 @@ export interface ToolStyle {
   shapeSpotlight: boolean;
   /** Dim strength of the spotlights, 0..1 (the opacity of the black layer around them). */
   spotlightDim: number;
+  /** Rect / round rect / ellipse are magnifiers: they show what is behind them enlarged (never with `shapeFill` or `shapeSpotlight`). */
+  shapeMagnifier: boolean;
+  /** Zoom of the next magnifier. */
+  magnifierZoom: number;
+  /** Look of the next magnifier: the light on the glass, the shadow it casts. */
+  magnifierGlass: boolean;
+  magnifierShadow: boolean;
   pen: PenVariant;
   redact: RedactVariant;
   /** Measure tool: how much a color channel (0–255) may change before the edge search stops. */
@@ -37,10 +45,16 @@ export interface ToolStyle {
 /** Dim strength of a new spotlight, and the range the slider offers. */
 export const SPOTLIGHT_DIM = { default: 0.55, min: 0.1, max: 0.9 } as const;
 
-/** What the shape tool's fill choice offers: only the outline, filled, or the outline with everything around it dimmed. */
-export type ShapeFill = 'outline' | 'filled' | 'spotlight';
-export const shapeFillOf = (s: Pick<ToolStyle, 'shapeFill' | 'shapeSpotlight'>): ShapeFill => (s.shapeSpotlight ? 'spotlight' : s.shapeFill ? 'filled' : 'outline');
-export const shapeFillPatch = (f: ShapeFill): Pick<ToolStyle, 'shapeFill' | 'shapeSpotlight'> => ({ shapeFill: f === 'filled', shapeSpotlight: f === 'spotlight' });
+/** What the shape tool's fill choice offers: only the outline, filled, the outline with everything around it dimmed, or the
+ * outline with what is behind it enlarged. */
+export type ShapeFill = 'outline' | 'filled' | 'spotlight' | 'magnifier';
+/** Fill choices offered in advanced mode only; in simple mode one shows only while it is on, to turn it off. */
+const ADVANCED_FILLS: ShapeFill[] = ['spotlight', 'magnifier'];
+export const shapeFills = (advanced: boolean, on: ShapeFill | null): ShapeFill[] =>
+  (['outline', 'filled', 'spotlight', 'magnifier'] as const).filter((f) => advanced || f === on || !ADVANCED_FILLS.includes(f));
+type FillStyle = Pick<ToolStyle, 'shapeFill' | 'shapeSpotlight' | 'shapeMagnifier'>;
+export const shapeFillOf = (s: FillStyle): ShapeFill => (s.shapeMagnifier ? 'magnifier' : s.shapeSpotlight ? 'spotlight' : s.shapeFill ? 'filled' : 'outline');
+export const shapeFillPatch = (f: ShapeFill): FillStyle => ({ shapeFill: f === 'filled', shapeSpotlight: f === 'spotlight', shapeMagnifier: f === 'magnifier' });
 
 /** Crop tool aspect ratio (P0: "free crop and common aspect ratios"). `portrait` swaps width and height. */
 export type CropRatioId = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9';
@@ -104,6 +118,10 @@ export const DEFAULT_STYLE: ToolStyle = {
   shapeFill: false,
   shapeSpotlight: false,
   spotlightDim: SPOTLIGHT_DIM.default,
+  shapeMagnifier: false,
+  magnifierZoom: MAGNIFIER_ZOOM.default,
+  magnifierGlass: true,
+  magnifierShadow: true,
   pen: 'pen',
   redact: 'pixelate',
   measureTolerance: TOLERANCE.default,
