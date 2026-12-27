@@ -16,6 +16,9 @@ BENCH_IMAGE     := target/sc-bench/quick/jpeg_10000x10000.jpg
 SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
+# No wrangler banner: it advertises the `cf` CLI in a warning at every command (WRANGLER_HIDE_BANNER=false shows it)
+export WRANGLER_HIDE_BANNER ?= true
+
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-notes-upload release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         bundle-linux release-linux release-linux-upload release-linux-setup \
