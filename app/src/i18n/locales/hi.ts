@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "पैडिंग",
   "Corner radius": "कोनों की गोलाई",
   "Shadow": "छाया",
+  "Reflection": "प्रतिबिंब",
   "Strength": "तीव्रता",
   "Shadow strength": "छाया की तीव्रता",
   "Remove backdrop": "बैकड्रॉप हटाएँ",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "छोटा करें",
   "Move (⇧: 50 px)": "खिसकाएँ (⇧: 50 px)",
   "Show on every desktop": "सभी डेस्कटॉप पर दिखाएँ",
+  "Magnifier": "आवर्धक",
+  "A magnifier is still loading its picture. Try again in a moment.": "एक आवर्धक अभी अपनी तस्वीर लोड कर रहा है। थोड़ी देर में फिर से कोशिश करें।",
 };
 export default strings;

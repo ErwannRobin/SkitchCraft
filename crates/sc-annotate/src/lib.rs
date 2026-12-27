@@ -4,12 +4,15 @@
 //! Model v3 (rotation, outline color, curved arrows, emoji); geometry rules in the
 //! section "Geometry rules (v3)". Pixels are RGBA8 with straight alpha. Redactions are
 //! applied first (array order), written pixel-exact (no anti-aliasing) and verified;
-//! every other annotation is then drawn in array order.
+//! every other annotation is then drawn in array order. A shape with a `magnify` zoom shows the canvas as it is
+//! when its turn comes: never what a redaction hides.
 
 mod arrow;
 mod backdrop;
 mod emoji;
+mod glass;
 mod icons;
+mod magnifier;
 mod model;
 mod raster;
 mod text;
@@ -21,11 +24,13 @@ pub use backdrop::{
     round_corners_in,
 };
 pub use emoji::{emoji_ids, set_native_emoji};
+pub use glass::{CastShadow, GlassLayer, Outline as GlassOutline, cast_shadow, glass_layers};
 pub use icons::icon_ids;
+pub use magnifier::{Lens, MAX_MAGNIFIER_ZOOM, magnifier_lens};
 pub use model::{
     Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol, Stroke,
 };
-pub use raster::{MAX_ANNOTATIONS, RenderReport, dim_layer_at, render};
+pub use raster::{MAX_ANNOTATIONS, RenderReport, dim_layer_at, render, render_over};
 pub use text::FontSet;
 
 /// Errors returned by this crate.

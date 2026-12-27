@@ -364,7 +364,8 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
       return false;
     }
     case 'rect': {
-      if (a.fill && inRect(p, a.bounds, tol)) return true;
+      // a magnifier covers what is behind it, as a fill does
+      if ((a.fill || a.magnify != null) && inRect(p, a.bounds, tol)) return true;
       return distToRectOutline(p, a.bounds) <= (a.stroke?.width ?? 0) / 2 + tol && inRect(p, padRect(a.bounds, tol + (a.stroke?.width ?? 0)));
     }
     case 'ellipse': {
@@ -372,7 +373,7 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
       if (rx < 1e-6 || ry < 1e-6) return inRect(p, a.bounds, tol);
       const nx = (p.x - a.bounds.x - rx) / rx, ny = (p.y - a.bounds.y - ry) / ry;
       const d = Math.hypot(nx, ny);
-      if (a.fill && d <= 1) return true;
+      if ((a.fill || a.magnify != null) && d <= 1) return true;
       return Math.abs(d - 1) * Math.min(rx, ry) <= (a.stroke?.width ?? 0) / 2 + tol;
     }
     case 'highlight': case 'redaction': case 'image': return inRect(p, a.bounds, tol);

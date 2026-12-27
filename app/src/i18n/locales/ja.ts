@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "余白",
   "Corner radius": "角の丸み",
   "Shadow": "影",
+  "Reflection": "反射",
   "Strength": "強さ",
   "Shadow strength": "影の強さ",
   "Remove backdrop": "バックドロップを削除",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "小さくする",
   "Move (⇧: 50 px)": "移動（⇧：50 px）",
   "Show on every desktop": "すべてのデスクトップに表示",
+  "Magnifier": "拡大鏡",
+  "A magnifier is still loading its picture. Try again in a moment.": "拡大鏡が画像をまだ読み込んでいます。少ししてからもう一度お試しください。",
 };
 export default strings;

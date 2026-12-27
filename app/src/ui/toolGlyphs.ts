@@ -70,6 +70,8 @@ const HOLE = 'M7.6 8.6v6.8h8.8v-6.8z';
 export const FILL_GLYPH: Record<ShapeFill, Glyph> = {
   outline: [{ d: BUCKET, stroke: 2 }, { d: HANDLE, stroke: 1.8 }, { d: DROP, stroke: 1.4 }],
   filled: [{ d: BUCKET }, { d: HANDLE, stroke: 1.8 }, { d: DROP }],
+  // a magnifying glass with a plus in it
+  magnifier: [{ d: 'M3.6 10.2a6.6 6.6 0 1 0 13.2 0a6.6 6.6 0 1 0 -13.2 0M15 15l5.6 5.6', stroke: 2 }, { d: 'M10.2 7.4v5.6M7.4 10.2h5.6', stroke: 1.8 }],
   spotlight: [{ d: rrect(2.6, 4.2, 18.8, 15.6, 2.6) + HOLE, opacity: 0.5 }, { d: HOLE, stroke: 1.8 }],
 };
 

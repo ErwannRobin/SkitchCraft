@@ -51,6 +51,9 @@ fn run(w: u32, h: u32, buf: &mut [u8], a: &[Annotation]) -> RenderReport {
 fn fill_rect(bounds: Rect, rotation: f64, outline: Color) -> Annotation {
     Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         id: "r".into(),
         bounds,
         stroke: None,
@@ -379,6 +382,9 @@ fn solid_wins_over_overlapping_pixelate_in_either_order() {
 fn oversized_translucency_layer_is_drawn_directly_with_warning() {
     let translucent = Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         id: "t".into(),
         bounds: r(0.0, 0.0, 4100.0, 4100.0),
         stroke: None,

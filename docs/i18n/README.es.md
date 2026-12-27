@@ -76,6 +76,7 @@ La mayoría de las veces no necesitas un editor de fotos. Necesitas **enseñarle
 - **Formas**: rectángulos (redondeados o no) y elipses, con contorno o rellenas.
 - **Lápiz y rotulador**, **pasos numerados** (1, 2, 3…) para tutoriales.
 - **Foco**: oscurece todo salvo una o varias zonas (rectángulo o elipse), con intensidad ajustable.
+- **Lupa** (modo avanzado): un rectángulo o una elipse que muestra ampliado lo que tiene detrás (de 1,5× a 6×).
 - **Medir** (modo avanzado): mide una distancia en píxeles al arrastrar, o el ancho y el alto de un elemento al hacer clic en él (sus bordes se detectan automáticamente); también en píxeles lógicos en las capturas Retina. Una medida se puede estampar en la imagen como flecha de cota.
 - **Sellos**: Aprobado, Rechazado, Aviso, Info, Nota, Me encanta, Confidencial, En espera, con etiquetas editables.
 - **Pegatinas de emoji** desde un panel con buscador.

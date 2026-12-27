@@ -92,6 +92,9 @@ fn rect_stroke_and_fill() {
     let mut b = canvas(30, 30);
     let a = [Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         corner_radius: 0.0,
         id: "r".into(),
         bounds: r(5.0, 5.0, 20.0, 20.0),
@@ -110,6 +113,9 @@ fn rect_stroke_and_fill() {
     let mut b = canvas(30, 30);
     let a = [Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         corner_radius: 0.0,
         id: "r".into(),
         bounds: r(5.0, 5.0, 20.0, 20.0),
@@ -128,6 +134,9 @@ fn ellipse() {
     let mut b = canvas(40, 40);
     let a = [Annotation::Ellipse {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         id: "e".into(),
         bounds: r(0.0, 0.0, 40.0, 40.0),
         stroke: None,
@@ -171,6 +180,9 @@ fn halo_is_white_just_outside_stroked_rect() {
     let mut b: Vec<u8> = dark.repeat(100 * 100);
     let a = [Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         corner_radius: 0.0,
         id: "r".into(),
         bounds: r(30.0, 30.0, 40.0, 40.0),
@@ -192,6 +204,9 @@ fn shadow_darkens_below_shape() {
     let mut b = canvas(100, 100);
     let a = [Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         corner_radius: 0.0,
         id: "r".into(),
         bounds: r(30.0, 30.0, 40.0, 40.0),
@@ -212,6 +227,9 @@ fn rounded_rect_clips_corner() {
     let mut b = canvas(60, 60);
     let a = [Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         corner_radius: 15.0,
         id: "r".into(),
         bounds: r(10.0, 10.0, 40.0, 40.0),
@@ -476,6 +494,9 @@ fn draw_order() {
         },
         Annotation::Rect {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             corner_radius: 0.0,
             id: "r".into(),
             bounds: r(10.0, 10.0, 10.0, 10.0),
@@ -500,6 +521,9 @@ fn degenerate_inputs_do_not_panic() {
     let anns = vec![
         Annotation::Rect {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             corner_radius: 0.0,
             id: "1".into(),
             bounds: r(nan, 0.0, 5.0, 5.0),
@@ -510,6 +534,9 @@ fn degenerate_inputs_do_not_panic() {
         },
         Annotation::Rect {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             corner_radius: 0.0,
             id: "2".into(),
             bounds: r(-50.0, -50.0, 0.0, 0.0),
@@ -520,6 +547,9 @@ fn degenerate_inputs_do_not_panic() {
         },
         Annotation::Rect {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             corner_radius: 0.0,
             id: "3".into(),
             bounds: r(0.0, 0.0, -5.0, 5.0),
@@ -530,6 +560,9 @@ fn degenerate_inputs_do_not_panic() {
         },
         Annotation::Ellipse {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             id: "4".into(),
             bounds: r(0.0, 0.0, 0.0, 0.0),
             stroke: Some(st(RED, 1.0)),
@@ -539,6 +572,9 @@ fn degenerate_inputs_do_not_panic() {
         },
         Annotation::Ellipse {
             spotlight: None,
+            magnify: None,
+            glass: false,
+            cast_shadow: false,
             id: "5".into(),
             bounds: r(big, big, big, big),
             stroke: Some(st(RED, big)),
@@ -864,6 +900,9 @@ fn huge_shadow_is_skipped_with_warning() {
     let mut b = canvas(w, h);
     let a = [Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         id: "big".into(),
         bounds: r(10.0, 10.0, 4000.0, 4000.0),
         stroke: Some(st(RED, 4.0)),
@@ -892,6 +931,9 @@ fn translucent_body_hides_halo() {
     }
     let a = [Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         id: "t".into(),
         bounds: r(20.0, 20.0, 60.0, 60.0),
         stroke: Some(st(c, 10.0)),
@@ -1010,6 +1052,9 @@ fn transparent_color_leaves_only_the_border() {
     };
     let shape = |outline| Annotation::Rect {
         spotlight: None,
+        magnify: None,
+        glass: false,
+        cast_shadow: false,
         id: "t".into(),
         bounds: r(20.0, 20.0, 60.0, 60.0),
         stroke: Some(st(clear, 10.0)),

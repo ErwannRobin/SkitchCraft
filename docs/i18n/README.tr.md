@@ -76,6 +76,7 @@ Ekranını yakala, bir ok çiz, özel bilgileri bulanıklaştır, bir PDF'e not 
 - **Şekiller**: dikdörtgenler (yuvarlatılmış veya değil) ve elipsler, çerçeveli veya dolu.
 - **Kalem ve fosforlu kalem**, öğreticiler için **adım numaraları** (1, 2, 3…).
 - **Spot ışığı**: bir veya birkaç alan (dikdörtgen veya elips) dışındaki her şeyi karartır; gücü ayarlanabilir.
+- **Büyüteç** (gelişmiş mod): arkasında kalanı büyütülmüş olarak gösteren bir dikdörtgen veya elips (1,5× ile 6× arası).
 - **Ölç** (gelişmiş mod): sürükleyerek bir mesafeyi piksel olarak, tıklayarak da bir öğenin genişliğini ve yüksekliğini ölçer (kenarlar otomatik bulunur); Retina yakalamalarında mantıksal piksel olarak da gösterir. Ölçüm, resmin üzerine ölçü oku olarak basılabilir.
 - **Damgalar**: Onaylandı, Reddedildi, Uyarı, Bilgi, Not, Sevgi, Gizli, Beklemede; etiketleri düzenlenebilir.
 - Aranabilir bir panelden **emoji çıkartmaları**.

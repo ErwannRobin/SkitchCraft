@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
-  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, paletteTools, shapeFillOf, shapeFillPatch,
+  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, paletteTools, shapeFillOf, shapeFillPatch, shapeFills,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeFill, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
 import { canBeTransparent } from '../annotate/restyle';
@@ -20,7 +20,7 @@ import { useAdvanced } from './advancedMode';
 const SHAPES: { id: ShapeVariant; label: string }[] = [
   { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
 ];
-const FILLS: { id: ShapeFill; label: string }[] = [{ id: 'outline', label: 'Outline' }, { id: 'filled', label: 'Filled' }, { id: 'spotlight', label: 'Spotlight' }];
+const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', spotlight: 'Spotlight', magnifier: 'Magnifier' };
 const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }];
 const REDACTS: { id: RedactVariant; label: string }[] = [
   { id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' },
@@ -83,9 +83,8 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
   const endHold = () => window.clearTimeout(hold.current.timer);
   const choose = (patch: StylePatch) => { annot.setStyle(patch); annot.setTool(tool); close(); };
   const fillable = st.shape !== 'highlightBox' && st.shape !== 'line';
-  // the spotlight is an advanced option; in simple mode it only shows while it is on, to turn it off
   const [advanced] = useAdvanced();
-  const fill = shapeFillOf(st), fills = FILLS.filter((f) => f.id !== 'spotlight' || advanced || fill === 'spotlight');
+  const fill = shapeFillOf(st), fills = shapeFills(advanced, fill).map((id) => ({ id, label: FILL_LABEL[id] }));
   const chooseFill = (f: ShapeFill) => {
     if (!fillable) return;
     annot.setStyle(shapeFillPatch(f));

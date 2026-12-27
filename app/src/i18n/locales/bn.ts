@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "প্যাডিং",
   "Corner radius": "কোণের ব্যাসার্ধ",
   "Shadow": "ছায়া",
+  "Reflection": "প্রতিফলন",
   "Strength": "তীব্রতা",
   "Shadow strength": "ছায়ার তীব্রতা",
   "Remove backdrop": "ব্যাকড্রপ সরান",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "ছোট করুন",
   "Move (⇧: 50 px)": "সরান (⇧: 50 px)",
   "Show on every desktop": "সব ডেস্কটপে দেখান",
+  "Magnifier": "বিবর্ধক",
+  "A magnifier is still loading its picture. Try again in a moment.": "একটি বিবর্ধক এখনও তার ছবি লোড করছে। একটু পরে আবার চেষ্টা করুন।",
 };
 export default strings;

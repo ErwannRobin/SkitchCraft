@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "الهامش",
   "Corner radius": "نصف قطر الزوايا",
   "Shadow": "الظل",
+  "Reflection": "الانعكاس",
   "Strength": "الشدة",
   "Shadow strength": "شدة الظل",
   "Remove backdrop": "إزالة الخلفية الزخرفية",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "أصغر",
   "Move (⇧: 50 px)": "تحريك (⇧: 50 بكسل)",
   "Show on every desktop": "الإظهار على كل أسطح المكتب",
+  "Magnifier": "المكبّر",
+  "A magnifier is still loading its picture. Try again in a moment.": "ما زال أحد المكبّرات يحمّل صورته. حاول مرة أخرى بعد لحظة.",
 };
 export default strings;

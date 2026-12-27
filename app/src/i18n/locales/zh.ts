@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "边距",
   "Corner radius": "圆角半径",
   "Shadow": "阴影",
+  "Reflection": "反光",
   "Strength": "强度",
   "Shadow strength": "阴影强度",
   "Remove backdrop": "移除衬底",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "变小",
   "Move (⇧: 50 px)": "移动（⇧：50 像素）",
   "Show on every desktop": "在所有桌面上显示",
+  "Magnifier": "放大镜",
+  "A magnifier is still loading its picture. Try again in a moment.": "有一个放大镜仍在加载图片，请稍后重试。",
 };
 export default strings;

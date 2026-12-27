@@ -539,8 +539,16 @@ fn ora_layers(
         None
     } else {
         let mut pixels = vec![0u8; width as usize * height as usize * 4];
-        let report = sc_annotate::render(width, height, &mut pixels, &others, state.fonts())
-            .map_err(|e| CmdError::invalid(e.to_string()))?;
+        // over the background: a magnifier shows it (with the redactions burned in), enlarged, in this layer
+        let report = sc_annotate::render_over(
+            width,
+            height,
+            &base.pixels,
+            &mut pixels,
+            &others,
+            state.fonts(),
+        )
+        .map_err(|e| CmdError::invalid(e.to_string()))?;
         warnings.extend(report.warnings);
         Some(Raster {
             width,
@@ -2909,6 +2917,237 @@ mod tests {
         }
     }
 
+    /// A square of `bounds` that shows what is behind it `zoom` times larger, without an outline.
+    fn magnifier_json([x, y, w, h]: [i32; 4], zoom: f64) -> serde_json::Value {
+        serde_json::json!({"kind": "rect", "id": "m", "bounds": {"x": x, "y": y, "width": w, "height": h},
+            "stroke": null, "fill": null, "cornerRadius": 0, "magnify": zoom})
+    }
+
+    #[test]
+    fn a_magnifier_is_saved_and_needs_the_pixels_of_every_frame() {
+        let magnifier = magnifier_json([2, 2, 6, 6], 2.0);
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        image::RgbaImage::new(40, 20).save(&src).unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let out = dir.path().join("Loupe.skitchcraft");
+        let objects = serde_json::json!([magnifier]);
+        save_document_impl(&state, opened.id, Some(&src), &objects, None, None, &out).unwrap();
+        assert_eq!(open_document_impl(&out).unwrap().annotations, objects);
+        let mut plain = magnifier.clone();
+        plain.as_object_mut().unwrap().remove("magnify");
+        let ann = |v: serde_json::Value| -> Annotation { serde_json::from_value(v).unwrap() };
+        assert!(samples_pixels(&ann(magnifier)));
+        assert!(!samples_pixels(&ann(plain)));
+    }
+
+    #[test]
+    fn cloud_documents_never_show_in_a_magnifier_what_a_redaction_hides() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        let gray = image::Rgba([200, 200, 200, 255]);
+        let secret = image::Rgba([255, 0, 255, 255]);
+        let mut shot = image::RgbaImage::from_pixel(60, 30, gray);
+        for y in 4..10 {
+            for x in 4..10 {
+                shot.put_pixel(x, y, secret);
+            }
+        }
+        shot.save(&src).unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let redaction = serde_json::json!({"kind": "redaction", "id": "x",
+            "bounds": {"x": 4, "y": 4, "width": 6, "height": 6}, "method": "solid"});
+        let magnifier = magnifier_json([0, 0, 14, 14], 1.5);
+        let out = dir.path().join("Cloud.skitchcraft");
+        let picture = |bytes: &[u8]| {
+            std::fs::write(&out, bytes).unwrap();
+            let back = open_document_impl(&out).unwrap();
+            let picture = image::open(&back.source_path).unwrap().to_rgba8();
+            (back.annotations, picture)
+        };
+        let no_secret = |p: &image::RgbaImage| p.pixels().all(|c| *c != secret);
+        let black = image::Rgba([0, 0, 0, 255]);
+        // under the redaction in the list: burned into the picture with it, showing the redaction
+        let objects = serde_json::json!([magnifier, redaction]);
+        let (bytes, _) = cloud_document_bytes(&state, opened.id, &objects, None, None).unwrap();
+        let (annotations, burned) = picture(&bytes);
+        assert_eq!(
+            annotations,
+            serde_json::json!([]),
+            "nothing stays an object"
+        );
+        assert!(no_secret(&burned));
+        assert_eq!(*burned.get_pixel(6, 6), black, "the redaction");
+        assert_eq!(*burned.get_pixel(3, 3), black, "the redaction, enlarged");
+        assert_eq!(*burned.get_pixel(0, 0), gray, "around it, enlarged");
+        // above the redaction: it stays an object, and the picture it will enlarge has the redaction
+        let objects = serde_json::json!([redaction, magnifier]);
+        let (bytes, _) = cloud_document_bytes(&state, opened.id, &objects, None, None).unwrap();
+        let (annotations, plain) = picture(&bytes);
+        assert_eq!(annotations, serde_json::json!([magnifier]));
+        assert!(no_secret(&plain));
+        assert_eq!(*plain.get_pixel(6, 6), black);
+        assert_eq!(*plain.get_pixel(3, 3), gray, "not drawn into the picture");
+        // the layers other apps read hold the enlarged pixels, with the redaction in them
+        let read = sc_ora::read(&out, &sc_ora::Limits::default()).unwrap();
+        assert!(read.document.layers.iter().all(|l| no_secret(&l.image)));
+        let merged = sc_ora::composite(&read.document);
+        assert_eq!(*merged.get_pixel(3, 3), black);
+        assert!(no_secret(&merged));
+    }
+
+    #[test]
+    fn every_frame_of_an_animation_shows_the_redaction_enlarged_never_what_it_hides() {
+        use image::AnimationDecoder;
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.gif");
+        let grounds = [[0u8, 0, 255, 255], [0, 255, 0, 255], [255, 255, 0, 255]];
+        let secret = image::Rgba([255, 0, 255, 255]);
+        {
+            let f = std::fs::File::create(&src).unwrap();
+            let mut enc = image::codecs::gif::GifEncoder::new(f);
+            let frames = grounds.map(|c| {
+                let mut frame = image::RgbaImage::from_pixel(60, 30, image::Rgba(c));
+                for y in 4..10 {
+                    for x in 4..10 {
+                        frame.put_pixel(x, y, secret);
+                    }
+                }
+                image::Frame::from_parts(frame, 0, 0, image::Delay::from_numer_denom_ms(80, 1))
+            });
+            enc.encode_frames(frames).unwrap();
+        }
+        let ann = |v: serde_json::Value| -> Annotation { serde_json::from_value(v).unwrap() };
+        // the magnifier comes first in the list: it shows the redaction all the same
+        let magnifier = ann(magnifier_json([0, 0, 14, 14], 1.5));
+        let redaction = ann(serde_json::json!({"kind": "redaction", "id": "x",
+            "bounds": {"x": 4, "y": 4, "width": 6, "height": 6}, "method": "solid"}));
+        let state = AppState::new(64 << 20);
+        let out = dir.path().join("b.gif");
+        export_animated_impl(&state, &src, &[magnifier, redaction], None, &out).unwrap();
+        let frames = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(
+            std::fs::File::open(&out).unwrap(),
+        ))
+        .unwrap()
+        .into_frames()
+        .collect_frames()
+        .unwrap();
+        assert_eq!(frames.len(), 3);
+        // GIF quantizes: colors are compared with a margin
+        let near =
+            |p: [u8; 4], c: [u8; 4]| p.iter().zip(c).take(3).all(|(a, b)| a.abs_diff(b) < 60);
+        for (f, ground) in frames.iter().zip(grounds) {
+            let px = |x: u32, y: u32| f.buffer().get_pixel(x, y).0;
+            assert!(
+                near(px(6, 6), [0, 0, 0, 255]),
+                "the redaction: {:?}",
+                px(6, 6)
+            );
+            assert!(
+                near(px(3, 3), [0, 0, 0, 255]),
+                "the redaction, enlarged: {:?}",
+                px(3, 3)
+            );
+            assert!(
+                near(px(0, 0), ground),
+                "this frame around it, enlarged: {:?}",
+                px(0, 0)
+            );
+            assert!(near(px(55, 28), ground), "this frame: {:?}", px(55, 28));
+            assert!(
+                f.buffer().pixels().all(|p| !near(p.0, secret.0)),
+                "what the redaction hides is on no frame, enlarged or not"
+            );
+        }
+    }
+
+    #[test]
+    fn the_layer_over_a_pdf_page_that_keeps_its_text_enlarges_the_edited_line() {
+        // the page (200) keeps its text: the line is written as text by the PDF writer, and the layer of annotations
+        // holds the enlarged pixels. They must show the line as edited (its paper, 250), not the page's old pixels
+        let edit: PdfLineEdit = serde_json::from_value(serde_json::json!({
+            "text": "", "original": "Old", "box": {"x": 10, "y": 20, "width": 100, "height": 20},
+            "baseline": 36, "x": 10, "size": 20, "color": {"r": 1, "g": 2, "b": 3, "a": 255},
+            "paper": {"r": 250, "g": 250, "b": 250, "a": 255}, "bold": false, "italic": false
+        }))
+        .unwrap();
+        let (w, h) = (160u32, 120u32);
+        // centered on the line (y = 30): the line, 20 px high, is 40 px high in it
+        let magnifier: Annotation =
+            serde_json::from_value(magnifier_json([30, -10, 40, 80], 2.0)).unwrap();
+        let layer_over = |edits: &[PdfLineEdit]| {
+            let mut page = [200u8, 200, 200, 255].repeat((w * h) as usize);
+            let list = std::slice::from_ref(&magnifier);
+            let fonts = sc_annotate::FontSet::empty();
+            let layer = pdf_overlay(w, h, &mut page, list, edits, &fonts).unwrap();
+            move |x: u32, y: u32| {
+                let i = ((y * w + x) * 4) as usize;
+                [layer[i], layer[i + 1], layer[i + 2], layer[i + 3]]
+            }
+        };
+        let px = layer_over(std::slice::from_ref(&edit));
+        assert_eq!(px(50, 12), [250, 250, 250, 255], "the line, enlarged");
+        assert_eq!(px(50, 60), [200, 200, 200, 255], "the page under it");
+        assert_eq!(px(20, 30), [0, 0, 0, 0], "the line itself is not in it");
+        // without an edited line it shows the page
+        assert_eq!(layer_over(&[])(50, 12), [200, 200, 200, 255]);
+    }
+
+    #[test]
+    fn ora_composite_matches_flat_export_with_a_magnifier() {
+        let (dir, state, id) = gradient_state();
+        // over the arrow and the redaction (both enlarged in it), under the highlight
+        let mut anns = mixed_annotations();
+        anns.insert(
+            1,
+            // just past the corner (28, 24) of the redaction, partly over the arrow
+            serde_json::from_value(serde_json::json!({"kind": "ellipse", "id": "m",
+                "bounds": {"x": 8, "y": 4, "width": 48, "height": 48}, "magnify": 2, "fill": null,
+                "stroke": {"color": {"r": 0, "g": 0, "b": 255, "a": 255}, "width": 3}}))
+            .unwrap(),
+        );
+        let ora = dir.path().join("o.ora");
+        let flat = dir.path().join("f.png");
+        let rep = export_impl(
+            &state,
+            id,
+            &anns,
+            ora.to_str().unwrap(),
+            None,
+            Some(&ora_options()),
+            None,
+        )
+        .unwrap();
+        assert!(rep.redactions_verified);
+        export_impl(&state, id, &anns, flat.to_str().unwrap(), None, None, None).unwrap();
+        let (expected, _, _) = sc_engine::decode_file(&flat, &Default::default()).unwrap();
+        let at = |x: usize, y: usize| &expected.pixels[(y * 96 + x) * 4..][..4];
+        assert_eq!(at(8, 8), [0, 0, 0, 255], "the redaction");
+        assert_eq!(at(22, 12), [0, 0, 0, 255], "the redaction, enlarged");
+
+        let read = sc_ora::read(&ora, &sc_ora::Limits::default()).unwrap();
+        // the enlarged pixels are in the annotations layer, with the redaction in them
+        let ov = &read.document.layers[1].image;
+        assert_eq!(ov.get_pixel(20, 14).0, [0, 0, 0, 255]);
+        assert_eq!(ov.get_pixel(90, 75).0, [0, 0, 0, 0]);
+        let worst = |pixels: &[u8]| {
+            pixels
+                .iter()
+                .zip(&expected.pixels)
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap()
+        };
+        let merged = sc_ora::composite(&read.document);
+        let diff = worst(merged.as_raw());
+        assert!(diff <= 2, "composite differs from flat export by {diff}");
+        let (reopened, _, _) = sc_engine::decode_file(&ora, &Default::default()).unwrap();
+        let diff = worst(&reopened.pixels);
+        assert!(diff <= 2, "mergedimage differs from flat export by {diff}");
+    }
+
     #[test]
     fn ora_composite_matches_flat_export_with_a_spotlight() {
         let (dir, state, id) = gradient_state();
@@ -2925,6 +3164,9 @@ mod tests {
                 outline: serde_json::from_value(serde_json::json!({"r":0,"g":0,"b":0,"a":0}))
                     .unwrap(),
                 spotlight: Some(0.6),
+                magnify: None,
+                glass: false,
+                cast_shadow: false,
             },
         );
         let ora = dir.path().join("o.ora");
@@ -3837,10 +4079,26 @@ fn export_animated_impl(
     Ok(())
 }
 
-/// True when an annotation reads the pixels under it (pixelate / erase): those need a full render per frame. Every
-/// other kind only paints, so it can be rendered once and blended over each frame.
+/// True when an annotation reads the pixels under it (pixelate / erase, and a magnifier, which shows them
+/// enlarged): those need a full render per frame. Every other kind only paints, so it can be rendered once and
+/// blended over each frame.
 fn samples_pixels(a: &Annotation) -> bool {
-    matches!(a, Annotation::Redaction { method, .. } if !matches!(method, sc_annotate::RedactionMethod::Solid))
+    magnifies(a)
+        || matches!(a, Annotation::Redaction { method, .. } if !matches!(method, sc_annotate::RedactionMethod::Solid))
+}
+
+/// True for a shape that shows what is behind it enlarged.
+fn magnifies(a: &Annotation) -> bool {
+    matches!(
+        a,
+        Annotation::Rect {
+            magnify: Some(_),
+            ..
+        } | Annotation::Ellipse {
+            magnify: Some(_),
+            ..
+        }
+    )
 }
 
 /// Draws `annotations` on every frame of the MP4 / M4V / MOV `source` (then crops), keeping the audio. Annotations
@@ -4436,6 +4694,28 @@ fn link_outs(specs: Option<&[PdfLinkSpec]>, dx: f64, dy: f64) -> Option<Vec<sc_p
     })
 }
 
+/// The layer of `annotations` laid over a PDF page that keeps its text (RGBA8, the size of `page`, the page's
+/// picture). A magnifier shows the page under the layer with its edited lines (`edits`) as they will be written:
+/// they are drawn into `page` first, which only serves as what the layer lies over.
+fn pdf_overlay(
+    w: u32,
+    h: u32,
+    page: &mut [u8],
+    annotations: &[Annotation],
+    edits: &[PdfLineEdit],
+    fonts: &sc_annotate::FontSet,
+) -> Result<Vec<u8>, CmdError> {
+    let mut pixels = vec![0u8; w as usize * h as usize * 4];
+    if annotations.iter().any(magnifies) && !edits.is_empty() {
+        let lines = crate::pdf_text::with_baked_edits(&[], edits);
+        sc_annotate::render(w, h, page, &lines, fonts)
+            .map_err(|e| CmdError::invalid(e.to_string()))?;
+    }
+    sc_annotate::render_over(w, h, page, &mut pixels, annotations, fonts)
+        .map_err(|e| CmdError::invalid(e.to_string()))?;
+    Ok(pixels)
+}
+
 fn export_pdf_impl(
     state: &AppState,
     source: &Path,
@@ -4453,7 +4733,7 @@ fn export_pdf_impl(
         {
             continue; // untouched: the page stays as it is
         }
-        let (rendered, _, _) =
+        let (mut rendered, _, _) =
             sc_engine::decode_file(Path::new(&p.path), &sc_engine::DecodeOptions::default())?;
         let render_width = rendered.width;
         // obscured areas must not leave the hidden content in the file; an edited picture no longer matches the page
@@ -4462,8 +4742,8 @@ fn export_pdf_impl(
                 .iter()
                 .any(|a| matches!(a, Annotation::Redaction { .. }));
         if flatten {
-            // edited text lines are drawn into the picture (the page's text is a picture from here on), under the
-            // spotlights' dim layer like the rest of the page
+            // edited text lines are drawn into the picture first (the page's text is a picture from here on): under
+            // everything drawn on the page, so the spotlights darken them and a magnifier shows them
             let annotations = crate::pdf_text::with_baked_edits(&p.annotations, &p.edits);
             flattened += usize::from(!p.edits.is_empty());
             let mut raster = match p.doc_id {
@@ -4507,9 +4787,14 @@ fn export_pdf_impl(
             });
         } else {
             let (w, h) = (rendered.width, rendered.height);
-            let mut pixels = vec![0u8; w as usize * h as usize * 4];
-            sc_annotate::render(w, h, &mut pixels, &p.annotations, state.fonts())
-                .map_err(|e| CmdError::invalid(e.to_string()))?;
+            let pixels = pdf_overlay(
+                w,
+                h,
+                &mut rendered.pixels,
+                &p.annotations,
+                &p.edits,
+                state.fonts(),
+            )?;
             let overlay = sc_edit::RgbaImage::from_raw(w, h, pixels)
                 .ok_or_else(|| CmdError::new("io", "bad overlay size"))?;
             edits.push(sc_pdf::PageEdit {
