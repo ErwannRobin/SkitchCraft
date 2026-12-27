@@ -333,8 +333,9 @@ other systems. The Release workflow builds it on GitHub's ARM runner (`ubuntu-22
 On a Mac set up for all of them (`make release-mac-setup`, `make release-windows-setup`, `make release-linux-setup`
 and `make release-linux-arm64-setup`), `make release-all` runs `make release-mac`, `make release-windows`,
 `make release-linux` and `make release-linux-arm64`, one after the other. Each one builds, uploads without asking and
-joins the release of the version online; the first that fails stops the rest. `YES=0 make release-all` asks before
-each upload. The Mac App Store package is not part of it: `make release-mac-appstore` ([app-store.md](app-store.md)).
+joins the release of the version online; the first that fails stops the rest. Run `make release-all` again to
+continue: it skips the systems of this version already online. When an upload stopped just before `latest.json`, it
+says how to finish it first. `YES=0 make release-all` asks before each upload. The Mac App Store package is not part of it: `make release-mac-appstore` ([app-store.md](app-store.md)).
 
 ## What the app does for the beta
 
