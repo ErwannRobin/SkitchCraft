@@ -18,7 +18,8 @@ The annotation workspace mirrors the layout and interaction model of the classic
 - *Any tool can edit:* with a drawing tool, pressing an element moves it, and the selection's handles (resize, rotate, bend) stay draggable. Double-clicking a stamp edits its text.
 - *Options bar* above the image: with the crop tool, ratio chips, a portrait switch, the width × height in px, Cancel and Apply (the crop flyout is gone). With a selection, the element's own settings: shape and fill (shapes), background (text), size, text and icon (stamps), effect and shape (obscured areas). The color and the border are only in the strip, whose color, border and size wells show the selection's values; ⌫ or the context menu deletes.
 - *Transparent* is the last choice of the strip's color well: only the border is drawn and the picture shows through the rest. Such an element always has a border (none becomes white). Highlights, stamps and edited PDF lines cannot be transparent.
-- *Arrows* bend along a circular arc through the bend point (`arrowCenter` / `Curve::new`), so even extreme bends stay smooth.
+- *Arrows* bend along a circular arc through the bend point (`arrowCenter` / `Curve::new`), so even extreme bends stay smooth. With two bend points, a smooth S-shaped curve.
+- *The arrow tool* follows the pointer: the arrow comes out straight, with one bend or with two (`annotate/arrowPath.ts`); ⇧ keeps it straight.
 - *Obscure tool:* rectangle or round (an ellipse, `RedactionShape::Ellipse`). The solid "redact" option left the UI; old documents still render it.
 - *Stamps:* Approved, Rejected, Warning (orange), Info (blue), Notice (purple), Love (pink), Confidential (black), On hold (gray), using the new symbols `info`, `flag`, `lock` and `pause`. Step numbers is a separate tool button, not a stamp.
 - *Light theme* follows the original's light mode: a light tool strip with dark glyphs, the picked tool in a dark well, and a mid-gray canvas (#939396).
@@ -84,7 +85,7 @@ The annotation workspace mirrors the layout and interaction model of the classic
 
 - **Single element with a box** (rect, ellipse, highlight, redaction): 8 resize handles in the element's own (rotated) frame, plus a rotate handle (redactions: no rotate handle).
 - **Text, marker, stamp, emoji:** 4 corner handles that scale uniformly, keeping the opposite corner in place (⌥: around the center), plus a rotate handle.
-- **Arrow:** handles on both ends and a **bend handle** at the curve's midpoint (`via`). Dragging the bend handle curves the arrow; double-clicking it straightens the arrow. Dragging an end keeps the bend's relative position.
+- **Arrow:** handles on both ends and a **bend handle** at the curve's midpoint (`via`). Dragging the bend handle curves the arrow; double-clicking it straightens the arrow. An arrow with two bends has two of them (`via`, `via2`); double-clicking either removes both. Dragging an end keeps the bends' relative position.
 - **Pen:** box with 4 corner handles (uniform scale) and a rotate handle.
 - **Multiple elements:** one axis-aligned box around them all, 4 corner handles (uniform scale, opposite corner fixed; ⌥: around the center) and a rotate handle.
 - The rotate handle sits 24 screen px above the top edge. ⇧ snaps rotation to 15° steps and resize to the original aspect ratio.
@@ -141,7 +142,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 | Tool | Key | Variants (popover) | Creates |
 |---|---|---|---|
 | Select | V, Esc | — | Control mode (see Modes) |
-| Arrow | A | — | `arrow` (curved, tapered; bend handle when selected) |
+| Arrow | A | — | `arrow` (curved, tapered; follows the pointer; one or two bend handles when selected) |
 | Text | T | — | `text` (bold, outlined); click opens the inline editor, Enter commits, ⇧Enter newline, Esc cancels; click an existing text to edit it |
 | Shape | R | rounded rect (default), rect, ellipse, highlight box | `rect` (cornerRadius max(w, 0.14·min(width, height)) or 0, kept in proportion when resized), `ellipse`, `highlight`. Fill choice: outline (default), filled, **spotlight** or **magnifier** (these two: rect, rounded rect, ellipse). Spotlight: the shape keeps its outline and everything outside it is darkened by one dim layer shared by every spotlight. Dimming 10–90 % (default 55 %), one value for the whole picture. Magnifier: the shape shows what is behind it enlarged, 1.5–6× (default 2×), for the selected magnifiers or the next one drawn, with two switches: **Shadow** and **Reflection** (both on by default). Both choices show in advanced mode; in simple mode one shows only while it is on, to turn it off |
 | Pen | P | pen (default), highlighter | `pen` (`highlighter` flag) |

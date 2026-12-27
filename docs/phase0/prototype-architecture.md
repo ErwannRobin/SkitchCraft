@@ -106,7 +106,7 @@ type Color = { r: number; g: number; b: number; a: number };          // 0..255
 type Stroke = { color: Color; width: number };                        // width in document px
 type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation';
 type Annotation =
-  | { kind: 'arrow';     id; start: Point; end: Point; stroke: Stroke; via?: Point | null; outline?: Color }
+  | { kind: 'arrow';     id; start: Point; end: Point; stroke: Stroke; via?: Point | null; via2?: Point | null; head?: boolean; outline?: Color }
   | { kind: 'rect';      id; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean }
   | { kind: 'ellipse';   id; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean }
   | { kind: 'text';      id; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color }
@@ -118,7 +118,7 @@ type Annotation =
   | { kind: 'pen';       id; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color };
 ```
 
-Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rotation` 0, `via` none, `outline` opaque white. Serialization may omit defaults.
+Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rotation` 0, `via` and `via2` none, `outline` opaque white. Serialization may omit defaults.
 
 ### Geometry rules (v3)
 
@@ -143,7 +143,7 @@ The geometry is one set of pure functions on each side (`annotate/magnifier.ts`,
 | marker, stamp | `position` (disc center; a stamp label rotates with its disc) |
 | emoji | `center` |
 
-Arrows and pens have no `rotation`: rotating them moves their points (`start`, `end`, `via`, `points`). Redactions are never rotated. A non-finite rotation is invalid geometry (skipped with a warning). The shadow is computed from the rotated silhouette and keeps falling straight down (offset (0, s) in document axes). SVG: the shadow filter sits on an outer, unrotated group; the rotation on an inner group.
+Arrows and pens have no `rotation`: rotating them moves their points (`start`, `end`, `via`, `via2`, `points`). Redactions are never rotated. A non-finite rotation is invalid geometry (skipped with a warning). The shadow is computed from the rotated silhouette and keeps falling straight down (offset (0, s) in document axes). SVG: the shadow filter sits on an outer, unrotated group; the rotation on an inner group.
 
 **Finish.** Arrow, rect, ellipse, pen (except highlighter), text, marker, stamp and emoji get a halo and a soft drop shadow. Draw order: shadow, then halo, then body.
 
@@ -165,19 +165,24 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
 
 **Arrow (v3: curved, tapered).** Every length below is in document px; w = stroke width.
 
-- **Centerline.** Quadratic Bézier B(t) from P0 = `start` to P2 = `end`. Control point C = 2·via − (P0 + P2)/2 when `via` is set (the curve passes through `via` at t = 0.5), else C = (P0 + P2)/2 (a straight line).
+- **Centerline** B(t), t = 0..1, from P0 = `start` to P2 = `end`, with 0, 1 or 2 bends:
+  - No `via` (`via2` alone is ignored): a straight line.
+  - `via`: the circular arc from P0 through `via` to P2, at constant speed. Its curvature is the same everywhere, so a strong bend stays smooth (one quadratic Bézier would fold into a sharp corner). When the three points are nearly on a line (|D| < 1e−3·m², with D twice the signed area of their parallelogram and m their largest distance), the quadratic Bézier with control point C = 2·via − (P0 + P2)/2 is used instead.
+  - `via` and `via2`: three cubic Bézier curves P0 → `via` → `via2` → P2. They are the natural cubic spline of the four points: direction and curvature are continuous at the joins, and the curvature is 0 at both ends, so the head sits on a nearly straight part. Knot intervals are centripetal: h_i = √(distance between the points), at least 1e−3 of their sum (points on top of each other).
 - **Arc length.** Sample B at t_k = k/64, k = 0..64. ℓ_0 = 0, ℓ_k = ℓ_{k−1} + |B(t_k) − B(t_{k−1})|, L = ℓ_64. Draw nothing if L < 1 or any input is not finite.
-- **Frame at arc length s** (0 ≤ s ≤ L): find k with ℓ_k ≤ s ≤ ℓ_{k+1} (the first such k); t = t_k + (s − ℓ_k)/(ℓ_{k+1} − ℓ_k)/64 (t = t_k when the segment is empty). Point B(t). Unit tangent T = B′(t)/|B′(t)| with B′(t) = 2(1−t)(C − P0) + 2t(P2 − C); when |B′(t)| < 1e−9 use (P2 − P0)/|P2 − P0|. Normal N = (−T.y, T.x). For s < 0 use B(0) + s·T(0) (extension along the start tangent).
+- **Frame at arc length s** (0 ≤ s ≤ L): find k with ℓ_k ≤ s ≤ ℓ_{k+1} (the first such k); t = t_k + (s − ℓ_k)/(ℓ_{k+1} − ℓ_k)/64 (t = t_k when the segment is empty). Point B(t). Unit tangent T = B′(t)/|B′(t)|; when |B′(t)| < 1e−9 use (P2 − P0)/|P2 − P0|. Normal N = (−T.y, T.x). For s < 0 use B(0) + s·T(0) (extension along the start tangent).
 - **Mapping.** M(s, d) = B(t(s)) + d·N(s). The outline is defined in (s, d) space and mapped point by point.
 - **Parameters.** h = min(max(3.6·w, 12), 0.6·L) head length; hw = 0.48·h head half-width; t1 = min(0.5·w, 0.8·hw) shaft half-width at the neck; t0 = min(max(0.5, 0.15·w), t1) at the tail; neck s_n = L − 0.75·h; barbs s_b = L − h.
 - **Outline** (one closed polygon, filled non-zero), side σ = +1 then σ = −1:
-  1. Shaft, i = 0..32: s = (i/32)·s_n, d = σ·(t0 + (t1 − t0)·(i/32)^0.7).
+  1. Shaft, i = 0..n: s = (i/n)·s_n, d = σ·(t0 + (t1 − t0)·(i/n)^0.7). n = 32, or 96 with two bends, whose turns can be tight.
   2. Back edge of the head, j = 1..8: quadratic Bézier in (s, d) from (s_n, σ·t1) via control (s_n − 0.05·h, σ·(t1 + hw)/2) to (s_b, σ·hw), at parameter j/8 (it bows toward the tip: swept barbs).
   3. Side of the head, j = 1..7: quadratic Bézier from (s_b, σ·hw) via control (L − 0.5·h, σ·0.56·hw) to (L, 0), at parameter j/8 (slightly convex).
   4. Tip (L, 0), once.
   - Order: side +1 steps 1, 2, 3; the tip; then side −1 steps 3, 2, 1 reversed (from near the tip back to the tail); then the tail cap: (−t0·sin(kπ/6), −t0·cos(kπ/6)) for k = 1..5 (a half circle behind the tail from the −1 side to the +1 side).
-  - Total: 2·(33 + 8 + 7) + 1 + 5 = 102 points.
-- Rust: `arrow_outline(start, end, via, width) -> Option<Vec<Point>>`. TS: `arrowOutline(start, end, via, width): Point[] | null`. Parity fixture: `crates/sc-annotate/tests/fixtures/arrow_outline.json` (written by the Rust test with `UPDATE_FIXTURES=1`, checked by both test suites, tolerance 1e−6 px).
+  - Total: 2·(n + 1 + 8 + 7) + 1 + 5 = 102 points, 230 with two bends.
+- Rust: `arrow_outline(start, end, via, via2, width) -> Option<Vec<Point>>`. TS: `arrowOutline(start, end, via, via2, width): Point[] | null`. Parity fixture: `crates/sc-annotate/tests/fixtures/arrow_outline.json` (written by the Rust test with `UPDATE_FIXTURES=1`, checked by both test suites, tolerance 1e−6 px).
+- **Drawing** (`annotate/arrowPath.ts`). The arrow tool turns the path of the pointer into 0, 1 or 2 bends, for the preview and the final arrow alike. The path is resampled evenly and measured against the straight line from start to end. One bend: the arc that encloses the same area with that line, when it is high enough (`BEND_LIMITS`: a share of the length, and a minimum in screen px, so the zoom and the picture's size do not matter). Two bends: only when the path has a clear bow on each side of the line. A shape already shown is kept a little below its limit, so the preview does not flicker. ⇧: always straight, at a snapped angle.
+- **Document version.** A `.skitchcraft` file with a two-bend arrow is version 3 (an older app would draw it with one bend); other documents keep version 1 or 2.
 
 **Rect.** Rounded rectangle with corner radius min(cornerRadius, width/2, height/2). Fill first (if any), then the stroke, centered on the outline.
 
@@ -259,7 +264,7 @@ pub struct RenderReport { pub drawn: usize, pub warnings: Vec<String>, pub redac
 /// More than 5,000 annotations is an error: annotations are never skipped silently, since a skipped redaction would leak pixels.
 pub fn render(width: u32, height: u32, pixels: &mut [u8], annotations: &[Annotation], fonts: &FontSet)
     -> Result<RenderReport, AnnotateError>;
-pub fn arrow_outline(start: Point, end: Point, via: Option<Point>, width: f64) -> Option<Vec<Point>>;
+pub fn arrow_outline(start: Point, end: Point, via: Option<Point>, via2: Option<Point>, width: f64) -> Option<Vec<Point>>;
 /// Ids of the embedded emoji artwork.
 pub fn emoji_ids() -> impl Iterator<Item = &'static str>;
 ```
