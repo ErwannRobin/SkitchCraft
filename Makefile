@@ -123,12 +123,8 @@ release-notes-upload: $(SITE_DEPS) ## Publish the notes of a version in every la
 	@./scripts/release/notes-upload.sh
 
 release-all: export YES ?= 1
-release-all: ## On a Mac: release-mac, release-windows, release-linux, release-linux-arm64, one after the other, uploading without asking (YES=0: ask), then release-tag
-	$(MAKE) release-mac
-	$(MAKE) release-windows
-	$(MAKE) release-linux
-	$(MAKE) release-linux-arm64
-	$(MAKE) release-tag
+release-all: ## On a Mac: release-mac, release-windows, release-linux, release-linux-arm64, one after the other, uploading without asking (YES=0: ask), then release-tag; after a failure, run it again: it skips the systems already online
+	@MAKE="$(MAKE)" ./scripts/release/all.sh
 
 release-tag: ## Once the release is online: push its v<version> tag to GitHub, and open a pull request bringing its version commit to main
 	@./scripts/release/tag.sh

@@ -70,16 +70,18 @@ export function isPublished(version, { online, own }) {
   return Boolean(own) || online === version;
 }
 
+/** A manifest of the download site (null: there is none). Throws when the site cannot be read. */
+export async function readManifest(path, { base = BASE_URL, fetchFn = fetch } = {}) {
+  const res = await fetchFn(`${base}/${path}`, { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`${base}/${path}: HTTP ${res.status}`);
+  return res.json();
+}
+
 /** The release online and the version's own manifest (null: never published). Throws when the site cannot be read. */
-export async function readOnline(version, { base = BASE_URL, fetchFn = fetch } = {}) {
-  const get = async (path) => {
-    const res = await fetchFn(`${base}/${path}`, { cache: "no-store" });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`${base}/${path}: HTTP ${res.status}`);
-    return res.json();
-  };
-  const latest = await get("latest.json");
-  const own = await get(`${version}/latest.json`);
+export async function readOnline(version, options = {}) {
+  const latest = await readManifest("latest.json", options);
+  const own = await readManifest(`${version}/latest.json`, options);
   return { online: latest?.version ?? null, own };
 }
 
