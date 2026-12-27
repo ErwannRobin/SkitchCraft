@@ -4,7 +4,7 @@ A one-page site for the public beta, with the download buttons, plus the small b
 
 - `public/` is the static page (HTML, CSS, JS modules, images, fonts, and `_headers` with the security headers). No
   build step.
-  - `theme.js` picks light or dark before the first paint; `styles.css` holds the page's colours for both.
+  - `theme.js` picks light or dark before the first paint; `styles.css` holds the page's colors for both.
   - `app-ui.css` is generated from the app's own CSS (see below); `demos.css` lays the demos out around it.
   - `icons.js`, `ink.js`, `window.js` are the app's icons, its annotation drawing and its window markup, ported by hand.
   - `legal.js` drives the header of the privacy policy, the feedback page and the page not found (theme, language list), which copy
@@ -119,7 +119,7 @@ the feedback page and the Linux downloads follow the same pattern (`/privacy`, `
   `data-i18n` (its inner HTML is the key), or in an attribute that is translated as a whole (`alt`, `aria-label`,
   `title`, `placeholder`, `data-alt`, `data-cap`, and the description, `og:` and `twitter:` texts).
 - Texts made by the scripts go through `t('English text')` from `public/i18n.js`, which reads the page's `<html lang>`.
-  A text kept in English in the code (a colour name, an id) is marked with `key('…')` and shown with `t()`.
+  A text kept in English in the code (a color name, an id) is marked with `key('…')` and shown with `t()`.
 - `public/locales/<code>.js` maps each English text to its translation; `public/locales/index.js` lists the languages
   (`RTL` holds the right-to-left ones: the page turns, the app's window does not).
 - `npm run i18n` writes `public/<code>/index.html`, `privacy.html`, `feedback.html`, `linux.html` and `404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It

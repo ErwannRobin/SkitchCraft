@@ -65,7 +65,7 @@ Append one section per run: date, machine, commit, and the `sc-bench` Markdown t
 
 These are dev-machine numbers, not reference-machine numbers: Apple M5, 10 cores, 32 GB, macOS 26.6.2. The bench binary was built at commit 3d658d3.
 
-| Image | Size | File MB | Decode ms | Color ms | Pyramid ms | Total ms | Tile centre ms | Mem ratio | RSS peak MB |
+| Image | Size | File MB | Decode ms | Color ms | Pyramid ms | Total ms | Tile center ms | Mem ratio | RSS peak MB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | JPEG | 4000×3000 | 2.2 | 39 | 0 | 3 | 43 | 0.15 | 1.33 | 557 |
 | JPEG | 8000×6000 | 8.9 | 144 | 0 | 13 | 157 | 0.11 | 1.33 | 740 |

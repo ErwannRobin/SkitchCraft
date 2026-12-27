@@ -21,7 +21,7 @@ The current promo draws the window from the site's hand-ported copies (`site/pub
 fine for a small window inside a motion design, but not for this video:
 
 - the copy has the window, tool strip and status bar only: no command palette, stamp and sticker panel, crop bar,
-  colour adjustments, grid, compare, inspector, history, PDF find…; porting all of them is big work and drifts from the
+  color adjustments, grid, compare, inspector, history, PDF find…; porting all of them is big work and drifts from the
   app at each release;
 - a store reviewer and a user expect the real app.
 
@@ -54,11 +54,11 @@ theme, 1280 × 800 CSS pixels, deviceScaleFactor 2 (2560 × 1600 frames).
 | 1 | Open | Clicks the plain `Dashboard.png` in the welcome screen's recent list (or ⌘O → mock picker). The picture opens, zoom-to-fit. | Opens in a blink, status bar (size, zoom) | 3 |
 | 2 | Arrow + text | Presses **Arrow** (A) in the tool strip, drags a curved arrow to the conversion card; presses **Text** (T), clicks, types "Why did conversion drop?" — the halo shows. | Skitch-style arrow, text halo | 7 |
 | 3 | Steps + shape | **Step** (N): three clicks → 1, 2, 3 on three widgets. **Shape** (R): drags a rounded rectangle round the chart. | Tutorial numbers, shapes | 6 |
-| 4 | Style follows selection | **Select** (V), clicks the rectangle, picks another colour in the tool strip and the thick size in the context bar; ⌘D duplicate, then ⌘Z to undo it. | Restyle, duplicate, undo | 5 |
+| 4 | Style follows selection | **Select** (V), clicks the rectangle, picks another color in the tool strip and the thick size in the context bar; ⌘D duplicate, then ⌘Z to undo it. | Restyle, duplicate, undo | 5 |
 | 5 | Stamps & stickers | Opens the stamp/sticker panel, drops the **Approved** stamp (edits its label), searches "party" in stickers and drops 🎉. | Stamps, emoji stickers | 6 |
 | 6 | Redact | **Redact** (B), method **Pixelate**, drags over the e-mail column: live preview, then burned in. | Safe redaction | 5 |
 | 7 | Share | ⌘C → the app's toast "Copied"; then **Save as** sheet: format list (PNG, JPEG, WebP, PDF, `.skitchcraft`), picks PNG. | Copy, export formats | 5 |
-| 8 | Quick edit | Opens a landscape from the filmstrip; **Crop** (C) with the 16:9 ratio, straightens with the angle slider; **Adjust colours**: drags saturation and temperature. | Crop, straighten, colours | 7 |
+| 8 | Quick edit | Opens a landscape from the filmstrip; **Crop** (C) with the 16:9 ratio, straightens with the angle slider; **Adjust colors**: drags saturation and temperature. | Crop, straighten, colors | 7 |
 | 9 | Folder | ⌘J: the grid view of the sample folder; sorts by date; ⌘I opens the **Inspector** on a photo (camera, lens, GPS). | Real image viewer | 6 |
 | 10 | Compare | Selects two landscapes, **Compare**: zooms one, the other follows (synchronized zoom and pan). | Compare side by side | 5 |
 | 11 | PDF | Opens `Proposal.pdf`: ⌘F "price", ⌘G to the next hit; double-clicks a line and fixes a typo in place; ⌥↓ next page. | Real PDF text, edit in place | 8 |
@@ -200,7 +200,7 @@ be scrubbed live like the promo, so the studio plays a quick draft render, 720p/
 - `smoke.test.mjs`: renders the 15 s cut at 360p, 12 fps, checks frame count, no page errors, the last frame is not
   blank.
 - i18n: typed texts in `promo/locales/`, covered by the existing `promo/test/i18n.test.mjs`.
-- App side: the `demo-video=1` flag and debug hook get a vitest test; no change to normal behaviour.
+- App side: the `demo-video=1` flag and debug hook get a vitest test; no change to normal behavior.
 
 ## 9. Implementation steps (each a PR or a commit group)
 
@@ -244,11 +244,11 @@ be scrubbed live like the promo, so the studio plays a quick draft render, 720p/
 - Scenes are data in one file (`scenes.js`), each step a fixed time, so the timeline and its sound cues are known before
   recording; targets are found by the app's translated labels (`app/src/i18n/locales/`, read as data).
 - Dropped: **Compare** (the mock opens the same picture on both sides, see `CompareView.tsx`), the inspector's camera
-  data (the samples have none), PDF edit in place, straighten, ⌘D (kept to colour, ellipse and undo). History opens
+  data (the samples have none), PDF edit in place, straighten, ⌘D (kept to color, ellipse and undo). History opens
   from the command palette (⌘Y is a native menu item, not in the browser).
 - Storyboards: 15 s 1 2 6; 30 s adds 3 7; 45 s 5 12; 60 s 4 9 11; 90 s all 13 (about 88 s: the pace is calm).
 - Studio: "Promo / App demo" switch; the app demo's player plays a draft (720p, 30 fps) recorded on the server, again
-  when a setting that changes the picture or the sound changes. Sound: the promo's synthesised music and its
+  when a setting that changes the picture or the sound changes. Sound: the promo's synthesized music and its
   ElevenLabs effects (from the cache), no voice-over.
 - Since then: the optional camera of §3 (gentle zooms, on by default, `--no-zoom` for a plain recording), 60 fps
   exports, frames shared between several Chromes, and a scene the app no longer matches is left out with a warning

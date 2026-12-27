@@ -13,6 +13,13 @@ These rules apply to every task in this repository. They replace any older rule 
   `pull-backup/<branch>/<time>` and deletes branches and backups once their PR is merged).
 - Stage files by name; do not commit secrets or local files.
 
+## Spelling
+
+- Use American English everywhere: interface text, site, docs, comments and names (`color`, `center`, `gray`, `license`,
+  `canceled`).
+- Exceptions, kept because stored data or other programs use them: the status and error code `cancelled`, the URL
+  `/account/cancelled`, and the storage key `skitch.customColours`.
+
 ## Translations
 
 - Every user-visible string goes through `t('English text')`.

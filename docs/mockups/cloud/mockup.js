@@ -223,8 +223,8 @@
     const o = opts || {};
     let blocks = '';
     if (o.redact !== false) {
-      const greys = ['#3a3a3c', '#4b4b4e', '#2e2e30', '#58585b', '#424245', '#353537'];
-      for (let y = 0; y < 2; y++) for (let x = 0; x < 9; x++) blocks += `<rect x="${152 + x * 12}" y="${86 + y * 12}" width="12" height="12" fill="${greys[(x * 3 + y * 5) % 6]}"/>`;
+      const grays = ['#3a3a3c', '#4b4b4e', '#2e2e30', '#58585b', '#424245', '#353537'];
+      for (let y = 0; y < 2; y++) for (let x = 0; x < 9; x++) blocks += `<rect x="${152 + x * 12}" y="${86 + y * 12}" width="12" height="12" fill="${grays[(x * 3 + y * 5) % 6]}"/>`;
     }
     const svg = `<svg viewBox="0 0 400 240" role="img" aria-label="${o.alt || 'Picture'}" xmlns="http://www.w3.org/2000/svg">
       <rect width="400" height="240" fill="#ffffff"/>

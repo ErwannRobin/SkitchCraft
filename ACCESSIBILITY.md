@@ -18,10 +18,10 @@ Our target is [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA for the app's i
 - **System settings.** The app follows the system's light or dark theme, *reduce motion* and *increase contrast*
   settings.
 - **Contrast.** Text meets the 4.5:1 ratio of WCAG AA in the light and dark themes, including white text on the accent
-  colour.
+  color.
 - **Windows high contrast** (`forced-colors`). Selected tabs, options, tools and menu rows are shown with the system's
-  highlight colour, the switch shows its state, and colour swatches and stamps keep their real colours. Checked with
-  Chromium's forced-colours emulation, not yet on Windows itself.
+  highlight color, the switch shows its state, and color swatches and stamps keep their real colors. Checked with
+  Chromium's forced-colors emulation, not yet on Windows itself.
 - **Languages.** The interface is in 20 languages, and the page language is set for screen readers. Arabic is shown right
   to left.
 - **SkitchCraft Cloud and the website.** The share page, the web library, the account and sign-in pages and the public
@@ -29,7 +29,7 @@ Our target is [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA for the app's i
 - **No time limits.** Nothing in the app closes or expires while you are working.
 - **Messages that go away.** A notification popup waits while you point at it or while it has the focus. Short
   confirmations ("Copied…") leave after 3 seconds, longer texts stay up to 4.5 seconds, and errors and popups with a
-  button stay 8 to 9 seconds. Every message is kept in the notification centre (Window → Notifications), which the
+  button stay 8 to 9 seconds. Every message is kept in the notification center (Window → Notifications), which the
   "All notifications" button above a popup opens.
 
 ## Known problems
@@ -69,7 +69,7 @@ These are real gaps. Help to fix them is very welcome.
 - Use real `<button>`, `<input>` and `<select>` elements, not clickable `<div>`s.
 - Give icon-only buttons a name with `aria-label={t('…')}` (translated, like all text).
 - Keep the visible focus ring; do not remove `:focus-visible` outlines.
-- Check new colours for a 4.5:1 contrast ratio (3:1 for large text and icons).
+- Check new colors for a 4.5:1 contrast ratio (3:1 for large text and icons).
 - Run `make a11y` before you open a pull request that changes the interface. If you fix a known problem, remove its
   entry from `KNOWN` in `app/e2e/a11y.mjs` (or `app/e2e/site-a11y.mjs`) and from the table above.
 

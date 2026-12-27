@@ -31,7 +31,7 @@ the README screenshots. Every label, picture and text is the app's, in the video
 | `history` | the action history (from the command palette): back to an early step, then to the last |
 | `keyboard` | ⌘K "Upscale 2×", then the shortcut sheet (⌘/) |
 | `share` | ⌘C (copied), then Share and its places, then Save As (⇧⌘S) with every format |
-| `edit` | a landscape from the filmstrip: crop, then Adjust colours (two sliders) |
+| `edit` | a landscape from the filmstrip: crop, then Adjust colors (two sliders) |
 | `folder` | the grid view (⌘J), a photo and its inspector (⌘I) |
 | `pdf` | opens the proposal PDF, finds "bakery", the next hit, the next page |
 | `theme` | Settings: the other theme (dark in a light video), the language list shows 日本語 for a moment and comes back |
@@ -77,7 +77,7 @@ A scene looks for real controls, so a change of the app can break it. Then:
 
 ## Sound
 
-No voice-over: the recording explains itself, muted or not. The music is the promo's synthesised score (free, made
+No voice-over: the recording explains itself, muted or not. The music is the promo's synthesized score (free, made
 here). The UI sounds (clicks, keys, typing, a whoosh at a cut) are the promo's ElevenLabs effects: without
 `ELEVENLABS_API_KEY` only those already in `promo/.cache` play, so generate them once (in the studio's promo,
 "Generate", or any promo render with the key) and every app demo uses them.
@@ -106,7 +106,7 @@ here). The UI sounds (clicks, keys, typing, a whoosh at a cut) are the promo's E
   starts like the 15 s) takes their frames from there and plays them off camera to reach the
   state the next scene starts from; a video whose scenes are all kept opens no Chrome. The studio's drafts are kept
   too (the newest 40), so a draft made once shows at once after a restart. Frames stay under 4 GB, the least recently
-  used going first (`APP_DEMO_CACHE_GB` to change it); delete the folder to empty it. The synthesised music and the
+  used going first (`APP_DEMO_CACHE_GB` to change it); delete the folder to empty it. The synthesized music and the
   mixed soundtracks (for the promo too) are kept in `promo/.cache/sound/` (under 1 GB).
 - Here (4 cores, Chrome's software renderer) a 15 s draft takes about 20 s, half of what it took with one Chrome.
   Larger frames and 60 fps take longer.

@@ -53,7 +53,7 @@ Read: owner bar, typed code, deep links, signed thumbnails, account deletion, de
   - limits are counted in one statement with what they limit, so requests sent together cannot pass them;
   - a delete that crosses an upload of the same picture no longer leaves a link on a missing file, and no file stays for
     ever once its links are gone;
-  - deleting an account can be interrupted and is finished by the daily job; a payment made after it is cancelled;
+  - deleting an account can be interrupted and is finished by the daily job; a payment made after it is canceled;
   - signing out a device also ends the browser sessions of the account, except the one that asks;
   - the sign-in confirmation refuses a form sent from another site;
   - a client that tries many unknown addresses gets `429` before the database is read.

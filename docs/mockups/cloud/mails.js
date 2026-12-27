@@ -10,12 +10,12 @@
      c.logo             the logo (hosted in production: mail clients block data: images)
    The HTML is mail-safe: tables for layout, inline styles, no script, no web font, no external resource but the
    hosted logo. One media query narrows the padding on phones, another one draws the dark theme where the mail client
-   supports it. The layout follows the sign-in mail of #272 (site/src/sign-in-mail.js); colours are the tokens of
+   supports it. The layout follows the sign-in mail of #272 (site/src/sign-in-mail.js); colors are the tokens of
    docs/ui/cloud.md (pink everywhere, 8 px button corners, 16 px body text). */
 (function () {
   'use strict';
 
-  // ---------- Colours (docs/ui/cloud.md §2.1), light then dark ----------
+  // ---------- Colors (docs/ui/cloud.md §2.1), light then dark ----------
   const C = {
     page: '#f4f4f6', card: '#ffffff', box: '#f4f4f6', ink: '#1d1d1f', muted: '#6e6e73', rule: '#e5e5ea',
     brand: '#f0326e', button: '#d42a62', onButton: '#ffffff', link: '#c4184f', track: '#e9e9ec',
@@ -68,7 +68,7 @@
         text: `${label} ${code}\n${caption}`,
       };
     },
-    /** A coloured box: tone warn, danger, ok or info. */
+    /** A colored box: tone warn, danger, ok or info. */
     note(text, tone, c, title) {
       const map = { warn: [C.warnBg, C.warnInk, 'sc-warn'], danger: [C.dangerBg, C.dangerInk, 'sc-danger'], ok: [C.okBg, C.okInk, 'sc-ok'], info: [C.box, C.ink, 'sc-box sc-ink'] };
       const [bg, ink, cls] = map[tone];
@@ -94,7 +94,7 @@
         text: rows.map(([a, b]) => `- ${a}: ${b}`).join('\n'),
       };
     },
-    /** The storage meter: the label says the state too (never colour alone). */
+    /** The storage meter: the label says the state too (never color alone). */
     meter(label, ratio, tone, c) {
       const fill = tone === 'danger' ? C.dangerFill : tone === 'warn' ? C.warnFill : C.button;
       const w = Math.max(2, Math.min(100, Math.round(ratio * 100)));
@@ -322,16 +322,16 @@
       },
     },
     {
-      id: 'cancelled', name: 'Subscription cancelled', group: 'billing', required: true, trigger: '§3.8 · The subscription was cancelled (in the Stripe portal). The same timeline as the app.',
+      id: 'cancelled', name: 'Subscription cancelled', group: 'billing', required: true, trigger: '§3.8 · The subscription was canceled (in the Stripe portal). The same timeline as the app.',
       build(c) {
         const { t, f } = c;
-        const subject = t('Your Pro subscription is cancelled');
+        const subject = t('Your Pro subscription is canceled');
         const preheader = t('Pro until {date}. Nothing is deleted.', { date: f.proEnd });
         return { subject, preheader, ...layout(c, {
           label: t('Billing'), preheader,
           heading: t('Pro ends on {date}', { date: f.proEnd }),
           parts: [
-            part.p(t('Your subscription is cancelled. Here is what happens next:'), { muted: true }),
+            part.p(t('Your subscription is canceled. Here is what happens next:'), { muted: true }),
             part.timeline([
               { when: t('Pro until {date}', { date: f.proEnd }), what: t('Everything stays as it is until then.'), tone: 'now' },
               { when: t('From {date}', { date: f.proEnd }), what: t('The strip comes back on new pictures.') },

@@ -3,7 +3,7 @@
    Light in :root, dark in :root[data-theme="dark"], same dark values for pages without a theme attribute. */
 :root {
   color-scheme: light;
-  /* 2.1 colour */
+  /* 2.1 color */
   --sc-bg: #ffffff;
   --sc-surface: #f4f4f6;
   --sc-surface-raised: #e9e9ec;

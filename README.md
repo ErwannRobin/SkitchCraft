@@ -83,7 +83,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Measure** (advanced mode): reads a distance in pixels by dragging, or the width and height of an item by clicking it (its edges are found automatically); in logical pixels too for Retina captures. A measurement can be stamped on the picture as a dimension arrow.
 - **Stamps**: Approved, Rejected, Warning, Info, Notice, Love, Confidential, On hold, with editable labels.
 - **Emoji stickers** from a searchable panel.
-- Move, resize, rotate, recolour, duplicate and arrange any object; the style follows your selection.
+- Move, resize, rotate, recolor, duplicate and arrange any object; the style follows your selection.
 - **Unlimited undo**, plus an **action history** timeline: jump back to any step, or fork a past version into a new window.
 
 ### 🕶️ Redact safely
@@ -97,7 +97,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - Clickable links, page navigation (⌥↑ / ⌥↓), password-protected documents.
 
 ### 🖼️ View and browse
-- Opens **huge pictures instantly**: a tiled, GPU-rendered pyramid with colour management (embedded ICC profiles converted to sRGB).
+- Opens **huge pictures instantly**: a tiled, GPU-rendered pyramid with color management (embedded ICC profiles converted to sRGB).
 - Opens **JPEG, PNG, WebP, GIF, TIFF, BMP, SVG, HEIC, JPEG XL, camera RAW, PSD** and **GIMP XCF** (flattened), **ICO, TGA, QOI, OpenEXR, HDR** and **OpenRaster**. HEIC and RAW use the system's decoders (macOS, or Windows with Microsoft's HEIF and Raw Image extensions); elsewhere a RAW file shows its embedded preview.
 - **Folder filmstrip** and **grid view** with a thumbnail cache; PDFs show up in the strip with their pages.
 - **Animated GIF, APNG and WebP** play and can be annotated with every tool; **videos** (MP4, MOV, WebM) play and can be rotated or flipped.
@@ -109,7 +109,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 ### 🪄 Quick edits
 - **Crop** with aspect ratios, **straighten** and **perspective** correction.
 - **Rotate** by 90° or any angle, **flip**, **resize**.
-- **Adjust colours**: brightness, contrast, saturation, exposure, temperature.
+- **Adjust colors**: brightness, contrast, saturation, exposure, temperature.
 - On-device smart commands: **remove background** (macOS), **upscale 2× / 4×**, **extend canvas**, **straighten a document**, **fix red eyes**. No cloud involved.
 
 ### 💾 Files and sharing
@@ -120,8 +120,8 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 ### 🧭 Comfort
 - 20 interface languages, following your system or chosen in Settings.
-- Light and dark themes, multiple windows, true full screen, a notification centre with per-type settings.
-- Built with accessibility in mind: keyboard navigation everywhere, labelled controls. See [ACCESSIBILITY.md](ACCESSIBILITY.md) for what works and what does not yet.
+- Light and dark themes, multiple windows, true full screen, a notification center with per-type settings.
+- Built with accessibility in mind: keyboard navigation everywhere, labeled controls. See [ACCESSIBILITY.md](ACCESSIBILITY.md) for what works and what does not yet.
 
 ## How it compares
 
@@ -141,13 +141,13 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 | Copy text from a picture (OCR) | ◐ ³ | — | ✅ | ✅ | — | ✅ |
 | Folder viewer with filmstrip and grid | ✅ | — | — | — | — | — |
 | Open and annotate animated GIFs | ✅ | — | — | — | — | — |
-| Crop, rotate, resize, colour adjustments | ✅ | ◐ | ◐ | ◐ | — | ✅ |
+| Crop, rotate, resize, color adjustments | ✅ | ◐ | ◐ | ◐ | — | ✅ |
 | Scrolling capture | — | — | ✅ | ✅ | — | ✅ |
 | Screen recording | ✅ ⁴ | — | ✅ | — | — | ✅ |
 
 ✅ yes · ◐ partly · — no
 
-¹ Skitch for Windows was discontinued. ² Free with an optional paid licence. ³ macOS only for now. ⁴ Linux needs ffmpeg (Wayland: wf-recorder and slurp).
+¹ Skitch for Windows was discontinued. ² Free with an optional paid license. ³ macOS only for now. ⁴ Linux needs ffmpeg (Wayland: wf-recorder and slurp).
 
 *Based on each product's public documentation as of November 2026. Spotted a mistake? Please open an issue.*
 
@@ -160,7 +160,7 @@ SkitchCraft is free, in public beta. Download it from [skitchcraft.com](https://
 
 The browser version works on your own files, and nothing is uploaded: open or drop pictures, PDFs, videos and
 `.skitchcraft` documents, annotate, edit, copy, save and export (PNG, JPEG, WebP, BMP, TIFF, OpenRaster), capture or
-record the screen, and share. Only the desktop app saves annotated PDFs and animations, edits videos, and recognises
+record the screen, and share. Only the desktop app saves annotated PDFs and animations, edits videos, and recognizes
 text in pictures (except in Chrome with its experimental features on). To let ⌘W / Ctrl+W close the picture instead
 of the browser tab, install the page as an app (Chrome or Edge: "Install app") or use full screen.
 

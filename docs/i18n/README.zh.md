@@ -250,7 +250,7 @@ make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/releas
 ```text
 crates/sc-engine     decode, orientation, ICC→sRGB, tile pyramid, image store, thumbnails
 crates/sc-annotate   annotation model + CPU rasterizer for flattened export
-crates/sc-edit       image edits (crop, rotate, resize, colour, on-device smart commands)
+crates/sc-edit       image edits (crop, rotate, resize, color, on-device smart commands)
 crates/sc-capture    screen capture and global shortcuts
 crates/sc-folder     folder scanning, sorting, thumbnail disk cache
 crates/sc-pdf        PDF saving: annotations, edited text, flattened pages

@@ -1,6 +1,6 @@
 /* Shared styles of the cloud mock-ups. Components follow docs/ui/cloud.md §4 and read only --sc-* tokens.
    The fake app window (top bar, tool strip, canvas) copies the editor chrome of app/src/styles.css: it is not a
-   cloud surface and keeps its own colours, as the real editor will. */
+   cloud surface and keeps its own colors, as the real editor will. */
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
