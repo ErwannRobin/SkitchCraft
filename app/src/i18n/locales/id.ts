@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "Jarak tepi",
   "Corner radius": "Radius sudut",
   "Shadow": "Bayangan",
+  "Reflection": "Pantulan",
   "Strength": "Kekuatan",
   "Shadow strength": "Kekuatan bayangan",
   "Remove backdrop": "Hapus latar hias",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "Lebih kecil",
   "Move (⇧: 50 px)": "Pindahkan (⇧: 50 px)",
   "Show on every desktop": "Tampilkan di semua desktop",
+  "Magnifier": "Kaca pembesar",
+  "A magnifier is still loading its picture. Try again in a moment.": "Sebuah kaca pembesar masih memuat gambarnya. Coba lagi sebentar lagi.",
 };
 export default strings;

@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "ระยะขอบ",
   "Corner radius": "รัศมีมุม",
   "Shadow": "เงา",
+  "Reflection": "แสงสะท้อน",
   "Strength": "ความเข้ม",
   "Shadow strength": "ความเข้มของเงา",
   "Remove backdrop": "เอาฉากหลังออก",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "เล็กลง",
   "Move (⇧: 50 px)": "ย้าย (⇧: 50 px)",
   "Show on every desktop": "แสดงบนทุกเดสก์ท็อป",
+  "Magnifier": "แว่นขยาย",
+  "A magnifier is still loading its picture. Try again in a moment.": "แว่นขยายยังโหลดภาพของตัวเองอยู่ ลองอีกครั้งในอีกสักครู่",
 };
 export default strings;

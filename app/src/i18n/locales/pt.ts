@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "Margem",
   "Corner radius": "Raio dos cantos",
   "Shadow": "Sombra",
+  "Reflection": "Reflexo",
   "Strength": "Intensidade",
   "Shadow strength": "Intensidade da sombra",
   "Remove backdrop": "Remover pano de fundo",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "Menor",
   "Move (⇧: 50 px)": "Mover (⇧: 50 px)",
   "Show on every desktop": "Mostrar em todas as áreas de trabalho",
+  "Magnifier": "Lupa",
+  "A magnifier is still loading its picture. Try again in a moment.": "Uma lupa ainda está a carregar a sua imagem. Tente novamente dentro de momentos.",
 };
 export default strings;

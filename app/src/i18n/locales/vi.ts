@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "Khoảng đệm",
   "Corner radius": "Bán kính góc",
   "Shadow": "Bóng đổ",
+  "Reflection": "Phản chiếu",
   "Strength": "Độ mạnh",
   "Shadow strength": "Độ mạnh của bóng đổ",
   "Remove backdrop": "Bỏ phông nền",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "Nhỏ hơn",
   "Move (⇧: 50 px)": "Di chuyển (⇧: 50 px)",
   "Show on every desktop": "Hiển thị trên mọi màn hình nền",
+  "Magnifier": "Kính lúp",
+  "A magnifier is still loading its picture. Try again in a moment.": "Một kính lúp vẫn đang tải hình của nó. Hãy thử lại sau giây lát.",
 };
 export default strings;

@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "Abstand",
   "Corner radius": "Eckenradius",
   "Shadow": "Schatten",
+  "Reflection": "Spiegelung",
   "Strength": "Stärke",
   "Shadow strength": "Schattenstärke",
   "Remove backdrop": "Kulisse entfernen",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "Kleiner",
   "Move (⇧: 50 px)": "Verschieben (⇧: 50 px)",
   "Show on every desktop": "Auf allen Schreibtischen zeigen",
+  "Magnifier": "Lupe",
+  "A magnifier is still loading its picture. Try again in a moment.": "Eine Lupe lädt ihr Bild noch. Versuche es gleich noch einmal.",
 };
 export default strings;

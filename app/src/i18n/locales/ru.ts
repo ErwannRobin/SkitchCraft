@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "Отступ",
   "Corner radius": "Радиус углов",
   "Shadow": "Тень",
+  "Reflection": "Блик",
   "Strength": "Сила",
   "Shadow strength": "Сила тени",
   "Remove backdrop": "Убрать подложку",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "Мельче",
   "Move (⇧: 50 px)": "Перемещение (⇧: 50 px)",
   "Show on every desktop": "Показывать на всех рабочих столах",
+  "Magnifier": "Лупа",
+  "A magnifier is still loading its picture. Try again in a moment.": "Лупа ещё загружает своё изображение. Попробуйте ещё раз через мгновение.",
 };
 export default strings;

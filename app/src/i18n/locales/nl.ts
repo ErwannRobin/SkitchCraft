@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "Marge",
   "Corner radius": "Hoekradius",
   "Shadow": "Schaduw",
+  "Reflection": "Weerspiegeling",
   "Strength": "Sterkte",
   "Shadow strength": "Schaduwsterkte",
   "Remove backdrop": "Decor verwijderen",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "Kleiner",
   "Move (⇧: 50 px)": "Verplaatsen (⇧: 50 px)",
   "Show on every desktop": "Toon op alle bureaubladen",
+  "Magnifier": "Vergrootglas",
+  "A magnifier is still loading its picture. Try again in a moment.": "Een vergrootglas laadt zijn afbeelding nog. Probeer het zo meteen opnieuw.",
 };
 export default strings;

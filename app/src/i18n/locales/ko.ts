@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "여백",
   "Corner radius": "모서리 반경",
   "Shadow": "그림자",
+  "Reflection": "반사",
   "Strength": "강도",
   "Shadow strength": "그림자 강도",
   "Remove backdrop": "백드롭 제거",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "작게",
   "Move (⇧: 50 px)": "이동 (⇧: 50px)",
   "Show on every desktop": "모든 데스크탑에 표시",
+  "Magnifier": "돋보기",
+  "A magnifier is still loading its picture. Try again in a moment.": "돋보기가 아직 그림을 불러오는 중입니다. 잠시 후 다시 시도하세요.",
 };
 export default strings;

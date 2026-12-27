@@ -1414,6 +1414,7 @@ const strings: Record<string, string> = {
   "Padding": "Kenar boşluğu",
   "Corner radius": "Köşe yarıçapı",
   "Shadow": "Gölge",
+  "Reflection": "Yansıma",
   "Strength": "Yoğunluk",
   "Shadow strength": "Gölge yoğunluğu",
   "Remove backdrop": "Fonu kaldır",
@@ -1436,5 +1437,7 @@ const strings: Record<string, string> = {
   "Smaller": "Küçült",
   "Move (⇧: 50 px)": "Taşı (⇧: 50 px)",
   "Show on every desktop": "Tüm masaüstlerinde göster",
+  "Magnifier": "Büyüteç",
+  "A magnifier is still loading its picture. Try again in a moment.": "Bir büyüteç hâlâ resmini yüklüyor. Birazdan tekrar deneyin.",
 };
 export default strings;
