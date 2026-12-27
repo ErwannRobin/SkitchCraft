@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "Eskiz",
   "Style: not for this tool": "Stil: bu araç için kullanılamaz",
   "Style changed": "Stil değişti",
+  "Fade out": "Solarak kaybolma",
+  "Fade out: new drawings disappear by themselves": "Solarak kaybolma: yeni çizimler kendiliğinden kaybolur",
 };
 export default strings;

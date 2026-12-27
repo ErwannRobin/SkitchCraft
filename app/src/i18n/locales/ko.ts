@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "손그림",
   "Style: not for this tool": "스타일: 이 도구에는 사용할 수 없음",
   "Style changed": "스타일 변경",
+  "Fade out": "페이드 아웃",
+  "Fade out: new drawings disappear by themselves": "페이드 아웃: 새로 그린 그림이 저절로 사라집니다",
 };
 export default strings;

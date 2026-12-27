@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "مرسوم باليد",
   "Style: not for this tool": "النمط: غير متاح لهذه الأداة",
   "Style changed": "تغيّر النمط",
+  "Fade out": "تلاشٍ تلقائي",
+  "Fade out: new drawings disappear by themselves": "تلاشٍ تلقائي: تختفي الرسومات الجديدة من تلقاء نفسها",
 };
 export default strings;
