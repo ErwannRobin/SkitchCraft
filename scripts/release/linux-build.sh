@@ -43,11 +43,13 @@ if use_docker; then
   # target/linux-docker[-arm64], apart from this computer's.
   # The Flatpak runtime is in a Docker volume too: in the image's layers (overlayfs), flatpak-builder cannot update it
   # ("Invalid cross-device link", then a crash). Docker fills the empty volume from the image at its first use.
+  # npm's downloads are in a volume as well, so that a build stopped by the network does not fetch them all again.
   # shellcheck disable=SC2086 # DOCKER_ARGS is a list of options
   docker run --rm --platform "$platform" --privileged ${DOCKER_ARGS:-} \
     -v "$PWD:/src" -w /src \
     -v "skitchcraft-linux$suffix-flatpak:/root/.local/share/flatpak" \
     -v "skitchcraft-linux$suffix-node-modules:/src/app/node_modules" \
+    -v skitchcraft-linux-npm:/root/.npm \
     -v skitchcraft-linux-cargo:/usr/local/cargo/registry \
     -v "skitchcraft-linux$suffix-rustup:/usr/local/rustup" \
     -e SC_IN_DOCKER=1 -e SC_EMULATED -e "CARGO_TARGET_DIR=/src/target/linux-docker$suffix" -e OUT -e FLATPAK -e ARCH \
@@ -65,11 +67,22 @@ if [ "$FLATPAK" = 1 ]; then
 fi
 [ "${CHECK:-0}" != 1 ] || { echo "Linux $ARCH build: the tools are there."; exit 0; }
 
+# npm ci, tried again when it fails: the network can drop a connection during the downloads (ECONNRESET). Each try
+# continues from npm's cache.
+npm_ci() {
+  local try
+  for try in 1 2 3; do
+    (cd app && npm ci --fetch-retries=5 --maxsockets=5) && return
+    [ "$try" = 3 ] || { echo "npm ci failed (try $try of 3): trying again in 10 seconds" >&2; sleep 10; }
+  done
+  die "npm ci failed 3 times: see npm's error above"
+}
+
 if [ "${SC_IN_DOCKER:-}" = 1 ]; then
   rustup toolchain install # the one of rust-toolchain.toml, kept in a Docker volume
-  (cd app && npm ci)
+  npm_ci
 elif [ ! -f app/node_modules/.package-lock.json ]; then
-  (cd app && npm ci)
+  npm_ci
 fi
 
 # Updater signing, when the key is given
