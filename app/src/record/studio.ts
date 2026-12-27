@@ -6,6 +6,7 @@ import type { Annotation, Color, PointerMode, Rect, RecordOptions, RegionShape }
 import type { SnapGuide } from '../annotate/snap';
 import { loadJson, saveJson } from '../ui/storage';
 import { emojiInfo } from '../lib/emoji';
+import { PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH } from '../ui/toolGlyphs';
 
 // ---- preferences
 
@@ -49,10 +50,20 @@ const isToolStyle = (v: unknown): v is Partial<ToolStyle> => {
   const o = v as Record<string, unknown>;
   return isColor(o.color) && (o.outline === undefined || isColor(o.outline)) && typeof o.size === 'string' && o.size in SIZE_FACTORS;
 };
-/** The stored tool style over the defaults (unreadable or missing: the defaults). */
+/** The variants this version can draw (each one has a glyph). */
+const VARIANTS = { shape: SHAPE_GLYPH, pen: PEN_GLYPH, redact: REDACT_GLYPH };
+/**
+ * The stored tool style over the defaults (unreadable or missing: the defaults). Another version of the app may have
+ * stored it: a value this one does not know (a new kind of pen) takes its default, or the bar could not be drawn.
+ */
 export function loadToolStyle(): ToolStyle {
   const s = loadJson<Partial<ToolStyle> | null>(TOOL_STYLE_KEY, null, (v): v is Partial<ToolStyle> | null => v === null || isToolStyle(v));
-  return s ? { ...DEFAULT_STYLE, ...s } : DEFAULT_STYLE;
+  const style: ToolStyle = { ...DEFAULT_STYLE, ...s };
+  const known = (k: keyof typeof VARIANTS) => Object.keys(VARIANTS[k]).includes(style[k]);
+  if (!known('shape')) style.shape = DEFAULT_STYLE.shape;
+  if (!known('pen')) style.pen = DEFAULT_STYLE.pen;
+  if (!known('redact')) style.redact = DEFAULT_STYLE.redact;
+  return style;
 }
 export const saveToolStyle = (style: ToolStyle) => saveJson(TOOL_STYLE_KEY, style);
 
