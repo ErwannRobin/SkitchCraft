@@ -9,6 +9,7 @@
 
 mod arrow;
 mod backdrop;
+mod draft;
 mod emoji;
 mod glass;
 mod icons;
@@ -22,6 +23,10 @@ pub use backdrop::{
     Backdrop, BackdropFill, BackdropGeometry, BackdropLayout, MAX_BACKDROP_PERCENT, PictureBox,
     apply_backdrop, apply_backdrop_around, backdrop_layer, backdrop_layer_around, round_corners,
     round_corners_in,
+};
+pub use draft::{
+    DraftShape, Grain, draft_arrow, draft_disc, draft_ellipse, draft_grain, draft_pill, draft_rect,
+    draft_stroke,
 };
 pub use emoji::{emoji_ids, set_native_emoji};
 pub use glass::{CastShadow, GlassLayer, Outline as GlassOutline, cast_shadow, glass_layers};

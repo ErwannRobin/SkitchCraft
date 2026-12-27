@@ -15,6 +15,7 @@ const DISC: [u8; 4] = [10, 132, 255, 255];
 /// A stamp of radius 50 centered in a 120 px picture: the icon's 24 px grid covers (30, 30)..(90, 90), 2.5 px a unit.
 fn stamp(symbol: StampSymbol, icon: Option<&str>) -> Annotation {
     Annotation::Stamp {
+        draft: None,
         id: "s".into(),
         position: Point { x: 60.0, y: 60.0 },
         symbol,

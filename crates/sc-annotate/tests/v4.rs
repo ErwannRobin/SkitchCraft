@@ -59,6 +59,7 @@ fn new_stamp_symbols_draw() {
         let (w, h) = (60u32, 60u32);
         let mut b = vec![255u8; (w * h * 4) as usize];
         let a = [Annotation::Stamp {
+            draft: None,
             id: "s".into(),
             position: Point { x: 30.0, y: 30.0 },
             symbol,

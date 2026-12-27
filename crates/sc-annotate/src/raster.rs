@@ -4,6 +4,7 @@
 
 use crate::AnnotateError;
 use crate::arrow::{arrow_centerline, arrow_outline};
+use crate::draft;
 use crate::emoji;
 use crate::glass::{self, Outline};
 use crate::icons;
@@ -194,18 +195,18 @@ impl Finish {
         fin
     }
 
-    /// Stroked body: `w + 2o` halo stroke, then the color stroke; optional fill first.
+    /// Stroked body: `w + 2o` halo stroke, then the color stroke; optional fill (an area and its color) first.
     fn stroked(
         path: sk::Path,
         stroke: Option<(Color, f32)>,
-        fill: Option<Color>,
+        fill: Option<(sk::Path, Color)>,
         outline: Color,
         o: f32,
         s: f32,
     ) -> Finish {
         let mut fin = Finish::new(outline, s);
-        if let Some(c) = fill {
-            fin.add_body(Op::Fill(path.clone()), c);
+        if let Some((area, c)) = fill {
+            fin.add_body(Op::Fill(area), c);
         }
         if let Some((c, w)) = stroke {
             fin.add_halo(Op::Stroke(path.clone(), w + 2.0 * o));
@@ -302,6 +303,81 @@ impl Canvas {
             sk::Transform::identity(),
             None,
         );
+    }
+
+    /// [`Canvas::finish`]; with a `grain`, drawn in chalk: border, body and shadow are thinned by the tile, and what was
+    /// under them shows through its gaps.
+    fn finish_with(&mut self, fin: &Finish, grain: Option<draft::Grain>) {
+        let s = fin.s.clamp(0.0, MAX_WIDTH);
+        let (Some(grain), Some((x0, y0, x1, y1))) = (grain, self.bbox(fin, 3.0 * s + 1.0, s))
+        else {
+            return self.finish(fin);
+        };
+        let (w, h) = ((x1 - x0) as usize, (y1 - y0) as usize);
+        let Some(keep) = self.chalk(&grain, (x0, y0), (x1 - x0, y1 - y0)) else {
+            return self.finish(fin);
+        };
+        let least = (grain.least * 255.0).round() as u32;
+        let stride = self.w as usize * 4;
+        let start = y0 as usize * stride + x0 as usize * 4;
+        let before: Vec<u8> = (0..h)
+            .flat_map(|y| &self.pm.data()[start + y * stride..][..w * 4])
+            .copied()
+            .collect();
+        self.finish(fin);
+        let data = self.pm.data_mut();
+        for y in 0..h {
+            let row = &mut data[start + y * stride..][..w * 4];
+            let old = &before[y * w * 4..][..w * 4];
+            let kept = &keep.data()[y * w * 4..][..w * 4];
+            for ((d, o), k) in row
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(old.as_chunks::<4>().0)
+                .zip(kept.as_chunks::<4>().0)
+            {
+                let k = least + (u32::from(k[3]) * (255 - least) + 127) / 255;
+                for (d, o) in d.iter_mut().zip(o) {
+                    *d = ((u32::from(*d) * k + u32::from(*o) * (255 - k) + 127) / 255) as u8;
+                }
+            }
+        }
+    }
+
+    /// The chalk tile laid over the part of the canvas at `at`, of size `(w, h)`: its alpha is what stays of a drawing.
+    fn chalk(
+        &self,
+        grain: &draft::Grain,
+        at: (u32, u32),
+        (w, h): (u32, u32),
+    ) -> Option<sk::Pixmap> {
+        static TILE: std::sync::OnceLock<Option<sk::Pixmap>> = std::sync::OnceLock::new();
+        let tile = TILE
+            .get_or_init(|| sk::Pixmap::decode_png(draft::CHALK).ok())
+            .as_ref()?;
+        let (ax, ay) = pt(grain.anchor)?;
+        let k = f(grain.scale)?;
+        let tf = sk::Transform::from_translate(-(at.0 as f32), -(at.1 as f32))
+            .pre_concat(self.rot)
+            .pre_translate(ax, ay)
+            .pre_scale(k, k)
+            .pre_translate(-(grain.shift.0 as f32), -(grain.shift.1 as f32));
+        let paint = sk::Paint {
+            shader: sk::Pattern::new(
+                tile.as_ref(),
+                sk::SpreadMode::Repeat,
+                sk::FilterQuality::Bilinear,
+                1.0,
+                tf,
+            ),
+            anti_alias: false,
+            ..sk::Paint::default()
+        };
+        let mut out = sk::Pixmap::new(w, h)?;
+        let all = sk::Rect::from_xywh(0.0, 0.0, w as f32, h as f32)?;
+        out.fill_rect(all, &paint, sk::Transform::identity(), None);
+        Some(out)
     }
 
     /// Transparent body: the halo alone, with the body cut out of it, over its own shadow.
@@ -532,6 +608,16 @@ fn poly(points: &[(f32, f32)], close: bool) -> Option<sk::Path> {
     }
     if close {
         pb.close();
+    }
+    pb.finish()
+}
+
+/// `lines` as one path (every line open or closed); `None` when a point is not finite.
+fn polys<L: AsRef<[Point]>>(lines: &[L], close: bool) -> Option<sk::Path> {
+    let mut pb = sk::PathBuilder::new();
+    for line in lines {
+        let pts: Option<Vec<_>> = line.as_ref().iter().map(|p| pt(*p)).collect();
+        pb.push_path(&poly(&pts?, close)?);
     }
     pb.finish()
 }
@@ -1236,8 +1322,32 @@ fn draw(
             via2,
             head,
             outline,
+            draft,
             ..
         } => {
+            if let Some(seed) = *draft {
+                // both are one filled outline; a line keeps the halo of a line
+                let Some(pts) =
+                    draft::draft_arrow(*start, *end, *via, *via2, stroke.width, *head, seed)
+                else {
+                    return Draw::Silent;
+                };
+                let Some(path) = polys(&[pts], true) else {
+                    return Draw::Skipped("invalid coordinates");
+                };
+                let w = stroke.width.clamp(0.0, 1.0e5) as f32;
+                if w <= 0.0 && !*head {
+                    return Draw::Done;
+                }
+                let o = (if *head { 0.12 * w } else { 0.18 * w }).max(1.0);
+                let s = (0.12 * w).max(1.0);
+                let grain = draft::draft_grain(*start, f64::from(w), false, seed);
+                cv.finish_with(
+                    &Finish::filled(path, stroke.color, *outline, o, s),
+                    Some(grain),
+                );
+                return Draw::Done;
+            }
             if !*head {
                 // a plain line: the centerline stroked like a straight pen stroke
                 let Some(center) = arrow_centerline(*start, *end, *via, *via2) else {
@@ -1288,6 +1398,9 @@ fn draw(
             corner_radius,
             rotation,
             outline,
+            spotlight,
+            magnify,
+            draft,
             ..
         } => {
             let Some(r) = sk_rect(bounds) else {
@@ -1297,10 +1410,24 @@ fn draw(
                 return Draw::Skipped("invalid rotation");
             }
             let radius = f(*corner_radius).unwrap_or(0.0).max(0.0);
+            if let Some(seed) = draft.filter(|_| r.width() > 0.0 && r.height() > 0.0) {
+                let tight = spotlight.is_some() || magnify.is_some();
+                let w = line_width(stroke.as_ref());
+                let shape = draft::draft_rect(bounds, f64::from(radius), w, tight, seed);
+                return finish_draft(cv, &shape, bounds, seed, stroke.as_ref(), *fill, *outline);
+            }
             let Some(path) = rrect(r.x(), r.y(), r.width(), r.height(), radius) else {
                 return Draw::Skipped("invalid bounds");
             };
-            finish_shape(cv, path, stroke.as_ref(), *fill, *outline);
+            finish_shape(
+                cv,
+                path.clone(),
+                path,
+                stroke.as_ref(),
+                *fill,
+                *outline,
+                None,
+            );
             Draw::Done
         }
         Annotation::Ellipse {
@@ -1309,6 +1436,9 @@ fn draw(
             fill,
             rotation,
             outline,
+            spotlight,
+            magnify,
+            draft,
             ..
         } => {
             let Some(r) = sk_rect(bounds) else {
@@ -1317,10 +1447,23 @@ fn draw(
             if set_rotation(cv, *rotation, rect_center(&r)).is_none() {
                 return Draw::Skipped("invalid rotation");
             }
+            if let Some(seed) = draft.filter(|_| r.width() > 0.0 && r.height() > 0.0) {
+                let tight = spotlight.is_some() || magnify.is_some();
+                let shape = draft::draft_ellipse(bounds, line_width(stroke.as_ref()), tight, seed);
+                return finish_draft(cv, &shape, bounds, seed, stroke.as_ref(), *fill, *outline);
+            }
             let Some(path) = sk::PathBuilder::from_oval(r) else {
                 return Draw::Skipped("invalid bounds");
             };
-            finish_shape(cv, path, stroke.as_ref(), *fill, *outline);
+            finish_shape(
+                cv,
+                path.clone(),
+                path,
+                stroke.as_ref(),
+                *fill,
+                *outline,
+                None,
+            );
             Draw::Done
         }
         Annotation::Highlight {
@@ -1343,6 +1486,7 @@ fn draw(
             stroke,
             highlighter,
             outline,
+            draft,
             ..
         } => {
             let pts: Vec<_> = points.iter().filter_map(|p| pt(*p)).collect();
@@ -1371,6 +1515,15 @@ fn draw(
             }
             let o = (0.18 * w).max(1.0);
             let s = (0.12 * w).max(1.0);
+            if let Some(seed) = *draft {
+                let width = f64::from(w);
+                let Some(path) = polys(&draft::draft_stroke(points, width, seed), true) else {
+                    return Draw::Skipped("invalid coordinates");
+                };
+                let grain = draft::draft_grain(points[0], width, false, seed);
+                cv.finish_with(&Finish::filled(path, color, *outline, o, s), Some(grain));
+                return Draw::Done;
+            }
             if dot {
                 cv.finish(&Finish::filled(path, color, *outline, o, s));
             } else {
@@ -1446,6 +1599,7 @@ fn draw(
             radius,
             rotation,
             outline,
+            draft,
             ..
         } => {
             let (Some((px, py)), Some(r)) = (pt(*position), f(*radius).filter(|r| *r > 0.0)) else {
@@ -1455,14 +1609,11 @@ fn draw(
                 return Draw::Skipped("invalid rotation");
             }
             let r = r.min(MAX_WIDTH);
-            if let Some(c) = sk::PathBuilder::from_circle(px, py, r) {
-                cv.finish(&Finish::filled(
-                    c,
-                    *color,
-                    *outline,
-                    (0.1 * r).max(1.5),
-                    0.08 * r,
-                ));
+            if let Some(c) = disc(*position, px, py, r, *draft) {
+                cv.finish_with(
+                    &Finish::filled(c, *color, *outline, (0.1 * r).max(1.5), 0.08 * r),
+                    disc_grain(*position, r, *draft),
+                );
             }
             let Some(font) = fonts.bold_or_regular() else {
                 font_warning(report, warned_font);
@@ -1488,6 +1639,7 @@ fn draw(
             label,
             rotation,
             outline,
+            draft,
         } => {
             let (Some((px, py)), Some(r)) = (pt(*position), f(*radius).filter(|r| *r > 0.0)) else {
                 return Draw::Skipped("invalid position or radius");
@@ -1502,7 +1654,7 @@ fn draw(
                 .as_deref()
                 .filter(|l| !l.is_empty())
                 .map(|l| l.chars().take(MAX_LABEL_CHARS).collect());
-            let mut fin = sk::PathBuilder::from_circle(px, py, r)
+            let mut fin = disc(*position, px, py, r, *draft)
                 .map(|c| Finish::filled(c, *color, *outline, o, s));
             let mut label_path = None;
             if let Some(label) = &label {
@@ -1513,9 +1665,21 @@ fn draw(
                         let pad = 0.45 * r;
                         let tw = text::line_width(font, ts, label);
                         let left = px - r - pad - tw - pad;
-                        if let Some(pill) =
-                            rrect(left, py - 0.575 * r, px - left, 1.15 * r, 0.575 * r)
-                        {
+                        let pill = match *draft {
+                            Some(seed) => {
+                                let r = f64::from(r);
+                                let left = f64::from(left);
+                                let area = Rect {
+                                    x: left,
+                                    y: position.y - 0.575 * r,
+                                    width: position.x - left,
+                                    height: 1.15 * r,
+                                };
+                                polys(&[draft::draft_pill(&area, 0.575 * r, r, seed)], true)
+                            }
+                            None => rrect(left, py - 0.575 * r, px - left, 1.15 * r, 0.575 * r),
+                        };
+                        if let Some(pill) = pill {
                             let dark = Color {
                                 r: 24,
                                 g: 24,
@@ -1542,7 +1706,7 @@ fn draw(
                 }
             }
             if let Some(fin) = &fin {
-                cv.finish(fin);
+                cv.finish_with(fin, disc_grain(*position, r, *draft));
             }
             if let Some(p) = label_path {
                 cv.fill_path(&p, WHITE);
@@ -1844,13 +2008,61 @@ fn halo_silhouette(glyph: &sk::Pixmap, color: Color, o: f32) -> sk::Pixmap {
     halo
 }
 
-/// Finish for rect/ellipse: halo `max(1, 0.18 w)`, shadow `max(1, 0.12 w)`.
+/// Width of the line of a shape; 0 without one.
+fn line_width(stroke: Option<&crate::model::Stroke>) -> f64 {
+    stroke
+        .and_then(stroke_of)
+        .map_or(0.0, |(_, w)| f64::from(w))
+}
+
+/// [`finish_shape`] for a rectangle or an ellipse in the Draft style.
+fn finish_draft(
+    cv: &mut Canvas,
+    shape: &draft::DraftShape,
+    bounds: &Rect,
+    seed: u32,
+    stroke: Option<&crate::model::Stroke>,
+    fill: Option<Color>,
+    outline: Color,
+) -> Draw {
+    let (Some(area), Some(lines)) = (polys(&[&shape.area], true), polys(&shape.strokes, true))
+    else {
+        return Draw::Skipped("invalid bounds");
+    };
+    let w = match line_width(stroke) {
+        w if w > 0.0 => w,
+        _ => draft::area_width(bounds.width.min(bounds.height)),
+    };
+    let corner = Point {
+        x: bounds.x,
+        y: bounds.y,
+    };
+    let grain = draft::draft_grain(corner, w, false, seed);
+    let Some((c, w)) = stroke.and_then(stroke_of) else {
+        finish_shape(cv, area.clone(), area, None, fill, outline, Some(grain));
+        return Draw::Done;
+    };
+    // the lines are outlines to fill: their border is a ring around them
+    let mut fin = Finish::new(outline, (0.12 * w).max(1.0));
+    if let Some(ink) = fill {
+        fin.add_body(Op::Fill(area), ink);
+    }
+    fin.add_halo(Op::Stroke(lines.clone(), 2.0 * (0.18 * w).max(1.0)));
+    fin.add_body(Op::Fill(lines), c);
+    cv.finish_with(&fin, Some(grain));
+    Draw::Done
+}
+
+/// Finish for rect/ellipse: halo `max(1, 0.18 w)`, shadow `max(1, 0.12 w)`. `area` is filled, `path` is stroked: the same
+/// for a clean shape.
 fn finish_shape(
     cv: &mut Canvas,
+    area: sk::Path,
     path: sk::Path,
     stroke: Option<&crate::model::Stroke>,
     fill: Option<Color>,
     outline: Color,
+    grain: Option<draft::Grain>,
 ) {
     let st = stroke.and_then(stroke_of);
     let w = st.map_or(0.0, |s| s.1);
@@ -1862,11 +2074,26 @@ fn finish_shape(
     if st.is_none() {
         // Fill only: shadow and a halo ring around the fill.
         if let Some(c) = fill {
-            cv.finish(&Finish::filled(path, c, outline, o, s));
+            cv.finish_with(&Finish::filled(area, c, outline, o, s), grain);
         }
         return;
     }
-    cv.finish(&Finish::stroked(path, st, fill, outline, o, s));
+    let fin = Finish::stroked(path, st, fill.map(|c| (area, c)), outline, o, s);
+    cv.finish_with(&fin, grain);
+}
+
+/// The grain of a draft marker or stamp.
+fn disc_grain(center: Point, r: f32, draft: Option<u32>) -> Option<draft::Grain> {
+    let width = draft::area_width(2.0 * f64::from(r));
+    draft.map(|seed| draft::draft_grain(center, width, true, seed))
+}
+
+/// The disc of a marker or a stamp at `center` (`(px, py)` once checked), clean or in the Draft style.
+fn disc(center: Point, px: f32, py: f32, r: f32, draft: Option<u32>) -> Option<sk::Path> {
+    match draft {
+        Some(seed) => polys(&[draft::draft_disc(center, f64::from(r), seed)], true),
+        None => sk::PathBuilder::from_circle(px, py, r),
+    }
 }
 
 /// Glyphs in `ink`, centered horizontally on `cx` with the given baseline.

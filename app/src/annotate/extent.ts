@@ -1,7 +1,8 @@
 // The canvas grows when annotations go outside the picture (docs/layers-selection.md section 4). Pure.
 import { isLinkNote } from '../viewer/pdfLinks';
 import type { Annotation, Padding, Rect } from '../lib/types';
-import { annotationBounds, translateAnnotation, type Measure } from './geometry';
+import { drawnBounds } from './draft';
+import { translateAnnotation, type Measure } from './geometry';
 
 const EPS = 1e-6;
 const finite = (r: Rect) => Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.width) && Number.isFinite(r.height);
@@ -16,7 +17,7 @@ export function canvasExtent(docW: number, docH: number, annotations: Annotation
   let x0 = 0, y0 = 0, x1 = docW, y1 = docH;
   for (const a of annotations) {
     if (isLinkNote(a) || a.kind === 'redaction') continue;
-    const b = annotationBounds(a, measure);
+    const b = drawnBounds(a, measure);
     if (!finite(b)) continue;
     x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
     x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);

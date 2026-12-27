@@ -4,11 +4,12 @@ import {
   COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, paletteTools, shapeFillOf, shapeFillPatch, shapeFills,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeFill, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
+import { canBeDraft } from '../annotate/draft';
 import { canBeTransparent } from '../annotate/restyle';
 import type { Color } from '../lib/types';
 import { TOOL_LABEL } from './commands';
 import { GlyphIcon, PenIcon, RedactIcon, ShapeIcon, ToolIcon } from './icons';
-import { FILL_GLYPH, type Glyph } from './toolGlyphs';
+import { FILL_GLYPH, STYLE_GLYPH, type Glyph } from './toolGlyphs';
 import { PopList, keepTyping, usePopover } from './Popover';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
@@ -213,6 +214,35 @@ function SizeWell({ annot, size: current, ctx, glyph, disabled }: { annot: Annot
   );
 }
 
+const STYLES = [{ id: 'clean', label: 'Clean', draft: false }, { id: 'draft', label: 'Draft', draft: true }] as const;
+
+/** Advanced mode: Clean or Draft (drawn by hand), for the next elements and the selection; grayed out when nothing there takes a style. */
+function StyleWell({ draft, off, onPick }: { draft: boolean; off?: boolean; onPick(draft: boolean): void }) {
+  const pop = usePopover();
+  useEffect(() => { if (off) pop.setOpen(false); }, [off, pop.setOpen]);
+  const now = STYLES[draft ? 1 : 0], title = off ? t('Style: not for this tool') : `${t('Style')}: ${t(now.label)}`;
+  return (
+    <div className="tool-wrap" ref={pop.root}>
+      <button type="button" data-trigger className={`tool${off ? '' : ' has-variants'}`} aria-label={title} title={title} disabled={off} aria-haspopup="menu" aria-expanded={!off && pop.open}
+        onClick={() => { if (!off) pop.setOpen(!pop.open); }}>
+        <GlyphIcon g={STYLE_GLYPH[now.id]} />
+      </button>
+      {pop.open && !off && (
+        <Flyout>
+        <PopList label={t('Style')} cols={STYLES.length} className="side flyout">
+          {STYLES.map((s) => (
+            <button key={s.id} type="button" data-item role="menuitemradio" aria-checked={s.draft === draft} aria-label={t(s.label)} title={t(s.label)} className="pop-item icon-item"
+              onClick={() => { onPick(s.draft); pop.close(); }}>
+              <GlyphIcon g={STYLE_GLYPH[s.id]} />
+            </button>
+          ))}
+        </PopList>
+        </Flyout>
+      )}
+    </div>
+  );
+}
+
 /** The active tool is drawn in the current ink color; a very dark ink gets a light well (dark theme) and a very pale
  *  one a dark well (light theme), so it stays visible. */
 function inkVars(c: Color): { style: CSSProperties; dark: boolean; light: boolean } {
@@ -229,6 +259,9 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
   const { tool, style } = annot, picked = annot.annotations.filter((a) => annot.selectedIds.includes(a.id));
   const clearable = picked.length ? picked.some(canBeTransparent)
     : !(tool === 'pen' && style.pen === 'highlighter') && !(tool === 'shape' && style.shape === 'highlightBox') && tool !== 'stamp';
+  // the style is for arrows, lines, shapes, pen strokes, steps and stamps; with no tool in hand it is set for the next ones
+  const styled = picked.length ? picked.some(canBeDraft)
+    : tool === 'select' || tool === 'arrow' || (tool === 'shape' && style.shape !== 'highlightBox') || (tool === 'pen' && style.pen === 'pen') || tool === 'marker' || (tool === 'stamp' && annot.stampItem?.type !== 'emoji');
   // a transparent element is only its border: "none" is not offered then
   const borders = shown.color.a === 0 ? OUTLINE_CHOICES.filter((c) => c.color.a > 0) : OUTLINE_CHOICES;
   const selected = annot.annotations.find((a) => annot.selectedIds.includes(a.id));
@@ -241,6 +274,7 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
       <ColorWell label={t('Color')} choices={clearable ? COLOR_CHOICES : PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} disabled={disabled} />
       <ColorWell label={t('Border')} choices={borders} value={borderFor(shown.color, shown.outline)} onPick={(outline) => annot.setStyle({ outline })} ring disabled={disabled} />
       <SizeWell annot={annot} size={shown.size} ctx={sizeCtx} glyph={glyph} disabled={disabled} />
+      {advanced && <StyleWell draft={shown.draft} off={disabled || !styled} onPick={(draft) => annot.setStyle({ draft })} />}
     </nav>
   );
 }

@@ -20,6 +20,9 @@ export interface ToolStyle {
   /** Halo ("border") color for new annotations; alpha 0 = none. */
   outline: Color;
   size: SizeId;
+  /** Style (advanced mode; simple mode draws clean): arrows, lines, shapes, pen strokes, step markers and stamps look drawn by
+   * hand (annotate/draft.ts); false = clean. */
+  draft: boolean;
   shape: ShapeVariant;
   /** P0: rect / round rect / ellipse are filled with `color` (highlightBox ignores it). */
   shapeFill: boolean;
@@ -114,6 +117,7 @@ export const DEFAULT_STYLE: ToolStyle = {
   color: PALETTE[0].color,
   outline: OUTLINE_WHITE,
   size: 'l',
+  draft: false,
   shape: 'roundRect',
   shapeFill: false,
   shapeSpotlight: false,
@@ -179,7 +183,7 @@ export interface AnnotatorApi {
   tool: ToolId;
   setTool(tool: ToolId): void;
   style: ToolStyle;
-  /** With a selection, color / outline / size also restyle it (one undo step). While a text is typed, the size goes to it alone. */
+  /** With a selection, color / outline / size / draft also restyle it (one undo step). While a text is typed, the size goes to it alone. */
   setStyle(patch: Partial<ToolStyle>): void;
   /** Shift + wheel: moves the size `delta` steps (positive = bigger); with a selection, each selected element steps from its
    * own size, live. Steps within 600 ms merge into one undo step. */

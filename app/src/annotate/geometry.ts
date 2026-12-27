@@ -11,7 +11,8 @@ export const RED: Color = { r: 232, g: 48, b: 48, a: 255 };
 export const PILL_FILL: Color = { r: 24, g: 24, b: 24, a: 255 };
 
 type Vec = { x: number; y: number };
-const lerp2 = (a: Vec, c: Vec, b: Vec, t: number): Vec => {
+/** Point at `t` of the quadratic Bézier curve from `a` to `b` with control point `c`. */
+export const bezier2 = (a: Vec, c: Vec, b: Vec, t: number): Vec => {
   const u = 1 - t;
   return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
 };
@@ -39,7 +40,7 @@ export function arrowCenter(start: Point, end: Point, via: Point | null | undefi
     const C = arrowControl(start, end, via);
     const chord = Math.hypot(end.x - start.x, end.y - start.y);
     return {
-      at: (t) => lerp2(start, C, end, t),
+      at: (t) => bezier2(start, C, end, t),
       tan: (t) => {
         const dx = 2 * (1 - t) * (C.x - start.x) + 2 * t * (end.x - C.x), dy = 2 * (1 - t) * (C.y - start.y) + 2 * t * (end.y - C.y);
         const m = Math.hypot(dx, dy);
@@ -137,13 +138,11 @@ export function arrowCurve(start: Point, end: Point, via: Point | null | undefin
 }
 
 /**
- * Curved, tapered arrow outline (geometry rules v3): one closed polygon of 102 points (230 with two bends), or null when
- * the centerline is shorter than 1 px or an input is not finite. Mirrors `arrow_outline` in sc-annotate.
+ * The arrow's own axes: its length `L` and `map(s, d)`, the point at arc length `s` along the centerline and `d` to its
+ * side. Null when the centerline is shorter than 1 px or an input is not finite. Mirrors `Frame` in sc-annotate.
  */
-export function arrowOutline(start: Point, end: Point, via: Point | null | undefined, via2: Point | null | undefined, width: number): Point[] | null {
-  const w = width;
-  if (![start.x, start.y, end.x, end.y, w].every(Number.isFinite)) return null;
-  if ([via, via2].some((v) => v && !(Number.isFinite(v.x) && Number.isFinite(v.y)))) return null;
+export function arrowFrame(start: Point, end: Point, via: Point | null | undefined, via2: Point | null | undefined): { L: number; map(s: number, d: number): Point } | null {
+  if ([start, end, via, via2].some((v) => v && !(Number.isFinite(v.x) && Number.isFinite(v.y)))) return null;
   const center = arrowCenter(start, end, via, via2);
   const SAMPLES = 64;
   const ell = [0];
@@ -166,25 +165,34 @@ export function arrowOutline(start: Point, end: Point, via: Point | null | undef
     const T = tangent(t);
     return { p: center.at(t), n: { x: -T.y, y: T.x } };
   };
-  const map = (s: number, d: number): Point => { const f = frame(s); return { x: f.p.x + d * f.n.x, y: f.p.y + d * f.n.y }; };
+  return { L, map: (s, d) => { const f = frame(s); return { x: f.p.x + d * f.n.x, y: f.p.y + d * f.n.y }; } };
+}
+
+/**
+ * Curved, tapered arrow outline (geometry rules v3): one closed polygon of 102 points (230 with two bends), or null when
+ * the centerline is shorter than 1 px or an input is not finite. Mirrors `arrow_outline` in sc-annotate.
+ */
+export function arrowOutline(start: Point, end: Point, via: Point | null | undefined, via2: Point | null | undefined, width: number): Point[] | null {
+  const w = width, axes = Number.isFinite(w) ? arrowFrame(start, end, via, via2) : null;
+  if (!axes) return null;
+  const { L, map } = axes;
 
   const h = Math.min(Math.max(3.6 * w, 12), 0.6 * L);
   const hw = 0.48 * h;
   const t1 = Math.min(0.5 * w, 0.8 * hw);
   const t0 = Math.min(Math.max(0.5, 0.15 * w), t1);
   const sn = L - 0.75 * h, sb = L - h;
-  const bez = (a: Vec, c: Vec, b: Vec, t: number): Vec => lerp2(a, c, b, t);
 
   const steps = shaftSteps(via, via2);
   const side = (sg: number): Point[] => {
     const out: Point[] = [];
     for (let i = 0; i <= steps; i++) { const f = i / steps; out.push(map(f * sn, sg * (t0 + (t1 - t0) * Math.pow(f, 0.7)))); }
     for (let j = 1; j <= 8; j++) {
-      const q = bez({ x: sn, y: sg * t1 }, { x: sn - 0.05 * h, y: sg * (t1 + hw) / 2 }, { x: sb, y: sg * hw }, j / 8);
+      const q = bezier2({ x: sn, y: sg * t1 }, { x: sn - 0.05 * h, y: sg * (t1 + hw) / 2 }, { x: sb, y: sg * hw }, j / 8);
       out.push(map(q.x, q.y));
     }
     for (let j = 1; j <= 7; j++) {
-      const q = bez({ x: sb, y: sg * hw }, { x: L - 0.5 * h, y: sg * 0.56 * hw }, { x: L, y: 0 }, j / 8);
+      const q = bezier2({ x: sb, y: sg * hw }, { x: L - 0.5 * h, y: sg * 0.56 * hw }, { x: L, y: 0 }, j / 8);
       out.push(map(q.x, q.y));
     }
     return out;
@@ -320,7 +328,7 @@ export const newId = () => `a${Date.now().toString(36)}${(counter++).toString(36
 // ---------- rotation, bounds, hit-testing, editing (pure) ----------
 
 export type Measure = (line: string, size: number) => number;
-const approxMeasure: Measure = (s, size) => s.length * size * 0.58;
+export const approxMeasure: Measure = (s, size) => s.length * size * 0.58;
 
 export const padRect = (r: Rect, p: number): Rect => ({ x: r.x - p, y: r.y - p, width: r.width + 2 * p, height: r.height + 2 * p });
 export const rectCenter = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
