@@ -574,7 +574,7 @@ const strings: Record<string, string> = {
   "Export": "내보내기",
   "Lossless WebP": "무손실 WebP",
   "Compress (much smaller file)": "압축 (훨씬 작은 파일)",
-  "Keeps at most 256 colors, like TinyPNG: ideal for screenshots, photos may lose fine shades.": "TinyPNG처럼 최대 256색만 유지합니다. 스크린샷에 적합하며, 사진은 미세한 색조가 사라질 수 있습니다.",
+  "Keeps at most 256 colors: ideal for screenshots, photos may lose fine shades.": "최대 256색만 유지합니다. 스크린샷에 적합하며, 사진은 미세한 색조가 사라질 수 있습니다.",
   "Compress PNG (at most 256 colors)": "PNG 압축 (최대 256색)",
   "Keeps annotations on their own layer; they become pixels when reopened.": "주석은 별도의 레이어에 보관되며, 다시 열면 픽셀이 됩니다.",
   "Annotations are flattened into the exported image.": "주석이 내보낼 이미지에 병합됩니다.",
