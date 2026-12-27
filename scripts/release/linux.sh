@@ -13,6 +13,7 @@
 #                  be newer than the release online: make version makes the next one)
 #   FLATPAK=0      no Flatpak
 #   YES=1          upload without asking
+#   CHECK=1        only check that the tools and the key are there, build nothing (make release-all starts with it)
 #
 # The upload is scripts/release/upload.sh: `make release-linux-upload` runs it alone, without building again.
 #
@@ -33,6 +34,7 @@ KEY=${KEY:-$HOME/.tauri/skitchcraft.key}
 PUBLISH=${PUBLISH:-1}
 
 [ -f "$KEY" ] || die "no updater key at $KEY (docs/beta.md, step 2; or set KEY=path)"
+[ "${CHECK:-0}" != 1 ] || exec scripts/release/linux-build.sh # it reads CHECK too
 
 conf=app/src-tauri/tauri.conf.json
 version=$(node -p "require('./$conf').version")

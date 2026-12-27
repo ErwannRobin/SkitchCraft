@@ -9,6 +9,7 @@
 #   OUT=path       where this version's files go (default target/release-linux/<version>/linux, or linux-arm64 for
 #                  aarch64; in Docker, a path inside the repository)
 #   FLATPAK=0      no Flatpak
+#   CHECK=1        only check that the tools are there, build nothing
 #   DOCKER=1       build in Docker on Linux too
 #   DOCKER_ARGS=…  more `docker run` options (a proxy, for example: "--network host -e HTTPS_PROXY")
 #
@@ -27,7 +28,9 @@ FLATPAK=${FLATPAK:-1}
 
 if use_docker; then
   command -v docker >/dev/null || die "Docker is needed to build for Linux here (Docker Desktop, or OrbStack on a Mac)"
+  docker version >/dev/null 2>&1 || die "Docker is not running: start it (Docker Desktop, or OrbStack on a Mac)"
   docker image inspect "$image" >/dev/null 2>&1 || die "no $image Docker image: run ARCH=$ARCH make release-linux-setup"
+  [ "${CHECK:-0}" != 1 ] || { echo "Linux $ARCH build: Docker and its image are there."; exit 0; }
   # Docker emulates a processor other than its own (x86_64 on an Apple silicon Mac): scripts/flatpak.sh then builds
   # the Flatpak without the sandbox's seccomp filter, which the emulator cannot load.
   docker_arch=$(docker info --format '{{.Architecture}}')
@@ -55,6 +58,12 @@ fi
 
 [ "$machine" = "$ARCH" ] || die "this computer is $machine, not $ARCH: build $ARCH in Docker (DOCKER=1, emulated)"
 pkg-config --exists webkit2gtk-4.1 || die "WebKitGTK 4.1 is missing: run make release-linux-setup"
+if [ "$FLATPAK" = 1 ]; then
+  for tool in flatpak flatpak-builder; do
+    command -v "$tool" >/dev/null || die "$tool is missing: run make release-linux-setup (or set FLATPAK=0)"
+  done
+fi
+[ "${CHECK:-0}" != 1 ] || { echo "Linux $ARCH build: the tools are there."; exit 0; }
 
 if [ "${SC_IN_DOCKER:-}" = 1 ]; then
   rustup toolchain install # the one of rust-toolchain.toml, kept in a Docker volume
