@@ -4514,7 +4514,7 @@ dependencies = [
 
 [[package]]
 name = "sc-annotate"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ab_glyph",
  "base64 0.23.1",
@@ -4530,7 +4530,7 @@ dependencies = [
 
 [[package]]
 name = "sc-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -4580,7 +4580,7 @@ dependencies = [
 
 [[package]]
 name = "sc-bench"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "image",
  "lcms2",
@@ -4593,7 +4593,7 @@ dependencies = [
 
 [[package]]
 name = "sc-capture"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "arboard",
  "block2",
@@ -4618,7 +4618,7 @@ dependencies = [
 
 [[package]]
 name = "sc-db"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "image",
  "libc",
@@ -4632,7 +4632,7 @@ dependencies = [
 
 [[package]]
 name = "sc-edit"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "image",
  "objc2",
@@ -4650,7 +4650,7 @@ dependencies = [
 
 [[package]]
 name = "sc-engine"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "block2",
  "bytemuck",
@@ -4685,14 +4685,14 @@ dependencies = [
 
 [[package]]
 name = "sc-ffmpeg"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "sc-folder"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "dunce",
@@ -4713,7 +4713,7 @@ dependencies = [
 
 [[package]]
 name = "sc-meta"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kamadak-exif",
  "serde",
@@ -4723,7 +4723,7 @@ dependencies = [
 
 [[package]]
 name = "sc-ora"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "image",
  "quick-xml",
@@ -4734,7 +4734,7 @@ dependencies = [
 
 [[package]]
 name = "sc-oscodec"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -4745,7 +4745,7 @@ dependencies = [
 
 [[package]]
 name = "sc-pdf"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "flate2",
  "image",
@@ -4756,7 +4756,7 @@ dependencies = [
 
 [[package]]
 name = "sc-savefile"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "tempfile",
 ]
