@@ -4,7 +4,7 @@
 
 /// Whether a build offers SkitchCraft Cloud when `SKITCHCRAFT_CLOUD` is neither 1 nor 0 (same as `CLOUD_DEFAULT` in
 /// `app/build-info.mjs`).
-const CLOUD_DEFAULT: bool = false;
+const CLOUD_DEFAULT: bool = true;
 
 /// Whether this build offers SkitchCraft Cloud.
 pub const ENABLED: bool = is_on(option_env!("SKITCHCRAFT_CLOUD"), CLOUD_DEFAULT);
