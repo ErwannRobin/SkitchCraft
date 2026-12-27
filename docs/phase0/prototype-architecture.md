@@ -109,6 +109,7 @@ type Annotation =
   | { kind: 'arrow';     id; start: Point; end: Point; stroke: Stroke; via?: Point | null; via2?: Point | null; head?: boolean; outline?: Color; draft?: number }
   | { kind: 'rect';      id; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
   | { kind: 'ellipse';   id; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
+  | { kind: 'triangle';  id; bounds: Rect; stroke: Stroke | null; fill: Color | null; apex?: number; rotation?: number; outline?: Color }
   | { kind: 'text';      id; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color }
   | { kind: 'marker';    id; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color; draft?: number }
   | { kind: 'stamp';     id; position: Point; symbol: StampSymbol; icon?: string; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color; draft?: number }
@@ -118,7 +119,7 @@ type Annotation =
   | { kind: 'pen';       id; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color; draft?: number };
 ```
 
-Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rotation` 0, `via` and `via2` none, `outline` opaque white. Serialization may omit defaults.
+Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rotation` 0, `apex` 0.5, `via` and `via2` none, `outline` opaque white. Serialization may omit defaults.
 
 ### Geometry rules (v3)
 
@@ -134,22 +135,22 @@ Both renderers follow these rules, so the screen matches the export. All lengths
 
 The geometry is one set of pure functions on each side (`annotate/magnifier.ts`, `crates/sc-annotate/src/magnifier.rs`), tested on the same cases (`crates/sc-annotate/tests/fixtures/magnifier_geometry.json`). On screen, `MagnifierItem.tsx` is a clipped, scaled group: one image of the picture behind the shape and a second drawing of the stack entries under it (`paintStack.ts`), 3 deep at most for magnifiers behind magnifiers (the exporter has no limit). That image (`PicturePatch`) is the picture's tiles with the image layers drawn in and then every redaction burned into the pixels (`annotate/patch.ts`), so no element of a magnifier holds a pixel a redaction hides, not even in the copy of the layer the web build exports (checked on real exports by `app/e2e/web-export.mjs`, and pixel by pixel on reduced levels by `annotate/patchCoarse.test.ts`). The web build's export waits for the magnifiers still reading their tiles (`annotate/patchPending.ts`), 8 s at most, then fails with a message rather than write one without its picture. In Rust, `magnify` in `raster.rs` copies only the pixels it needs; `render_over` draws on a transparent layer over a given picture, so the `Annotations` layer of an OpenRaster file and the overlay of a PDF page hold the same enlarged pixels as a flat export. Edited lines of a PDF page's own text are page content: under everything drawn on the page, so a magnifier shows them wherever it is in the list. Known difference: on screen the annotations behind a magnifier are drawn again as vectors (sharp), in exports they are enlarged pixels.
 
-**Rotation** (rect, ellipse, highlight, text, marker, stamp, emoji). `rotation` is in degrees, clockwise on screen (y points down), the same convention as SVG `rotate(θ px py)` and tiny-skia `Transform::from_rotate_at(θ, px, py)`. Pivots, from model data only:
+**Rotation** (rect, ellipse, triangle, highlight, text, marker, stamp, emoji). `rotation` is in degrees, clockwise on screen (y points down), the same convention as SVG `rotate(θ px py)` and tiny-skia `Transform::from_rotate_at(θ, px, py)`. Pivots, from model data only:
 
 | Kind | Pivot |
 |---|---|
-| rect, ellipse, highlight | center of `bounds` |
+| rect, ellipse, triangle, highlight | center of `bounds` |
 | text | `position` (top-left of the first line box) |
 | marker, stamp | `position` (disc center; a stamp label rotates with its disc) |
 | emoji | `center` |
 
 Arrows and pens have no `rotation`: rotating them moves their points (`start`, `end`, `via`, `via2`, `points`). Redactions are never rotated. A non-finite rotation is invalid geometry (skipped with a warning). The shadow is computed from the rotated silhouette and keeps falling straight down (offset (0, s) in document axes). SVG: the shadow filter sits on an outer, unrotated group; the rotation on an inner group.
 
-**Finish.** Arrow, rect, ellipse, pen (except highlighter), text, marker, stamp and emoji get a halo and a soft drop shadow. Draw order: shadow, then halo, then body.
+**Finish.** Arrow, rect, ellipse, triangle, pen (except highlighter), text, marker, stamp and emoji get a halo and a soft drop shadow. Draw order: shadow, then halo, then body.
 
 - **Halo color** = `outline` (default opaque white). Alpha 0 means no halo. The halo is drawn with the outline's own alpha.
   - Filled bodies (arrow polygon, circles, label pill, text glyphs) are stroked with width 2·o under the fill.
-  - Stroked bodies (rect, ellipse, pen) are stroked first in the outline color with width w + 2·o, then in color with width w.
+  - Stroked bodies (rect, ellipse, triangle, pen) are stroked first in the outline color with width w + 2·o, then in color with width w.
   - Joins and caps are round.
 - **Halo width o:**
   - stroked shapes: max(1, 0.18·w)
@@ -182,13 +183,13 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
   - Total: 2·(n + 1 + 8 + 7) + 1 + 5 = 102 points, 230 with two bends.
 - Rust: `arrow_outline(start, end, via, via2, width) -> Option<Vec<Point>>`. TS: `arrowOutline(start, end, via, via2, width): Point[] | null`. Parity fixture: `crates/sc-annotate/tests/fixtures/arrow_outline.json` (written by the Rust test with `UPDATE_FIXTURES=1`, checked by both test suites, tolerance 1e−6 px).
 - **Drawing** (`annotate/arrowPath.ts`). The arrow tool turns the path of the pointer into 0, 1 or 2 bends, for the preview and the final arrow alike. The path is resampled evenly and measured against the straight line from start to end. One bend: the arc that encloses the same area with that line, when it is high enough (`BEND_LIMITS`: a share of the length, and a minimum in screen px, so the zoom and the picture's size do not matter). Two bends: only when the path has a clear bow on each side of the line. A shape already shown is kept a little below its limit, so the preview does not flicker. ⇧: always straight, at a snapped angle.
-- **Document version.** A `.skitchcraft` file with a two-bend arrow is version 3 (an older app would draw it with one bend); other documents keep version 1 or 2.
+- **Document version.** A `.skitchcraft` file with a two-bend arrow is version 3 (an older app would draw it with one bend); without one (and without a triangle, version 4) a document keeps version 1 or 2.
 
 **Draft style** (arrow, line, rect, ellipse, marker, stamp, pen; optional `draft`, issue #352). The shape is drawn as if by hand. `draft` is a seed: a whole number from 0 to 2^32 − 1; absent, or anything else, is a clean shape.
 
 - The wobble comes from the seed and the size only, never from the position or the `id`: copies keep their look. It changes smoothly with the size, so nothing flickers during a resize.
 - Arrow and line: one filled outline, its centerline swaying and its width uneven, along the same centerline as the clean one (one or two bends); both ends stay on the handles. Rect with sharp corners: four lines that cross at the corners. Rounded rect and ellipse: one line that does not close: it starts outside and ends past its start, inside, with a gap of min(1.9 × line width, 0.2 × shorter side) between the middles of both ends. It is thick at the top and the bottom and thin on the sides (0.56 to 1.12 × the line width), with flat ends. Marker disc, stamp disc and label pill: a wobbly outline; numbers, symbols and labels do not change.
-- Pen: the line stays where it was drawn, only its width is uneven (0.7 to 1.14 × the line width), along the length from the start: what is drawn does not change while the stroke goes on. It is a set of outlines that overlap, filled together: a quad per piece of line, a disc at both ends and on each turn of 30° or more. The highlighter has no Draft style.
+- Pen: the line stays where it was drawn, only its width is uneven (0.7 to 1.14 × the line width), along the length from the start: what is drawn does not change while the stroke goes on. It is a set of outlines that overlap, filled together: a quad per piece of line, a disc at both ends and on each turn of 30° or more. The highlighter has no Draft style, and neither has a triangle. Smart draw: the clean shape keeps the seed of the free drawing.
 - Chalk: border, body and shadow are drawn, then thinned by one shared tile (`assets/textures/chalk.png`, 256 × 256, only its alpha counts), and the picture shows through the gaps. The tile starts on the start of an arrow or a pen stroke, the corner of a box or the center of a disc, shifted by the seed, and turns with the shape. One of its pixels is clamp(line width / 10, 1, 2.5) px wide; without a line, the width is 0.12 × the shorter side (or the diameter). Under a number, symbol or label at least 65 % of the color stays, and the writing itself has no grain. `node scripts/chalk-texture.mjs` writes the tile; a change to it changes the look of saved documents.
 - The fill follows the wobbly edge; on an open line it stops at the inner end. Halo and shadow follow the drawn lines, with the widths above.
 - A spotlight or a magnifier keeps its clean area (hole, enlarged picture, glass): its line is even, strays less than half its width, and its ends cross instead of leaving a gap, so it always covers that edge.
@@ -199,6 +200,8 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
 **Rect.** Rounded rectangle with corner radius min(cornerRadius, width/2, height/2). Fill first (if any), then the stroke, centered on the outline.
 
 **Ellipse.** Inscribed in the bounds. Fill first, then stroke.
+
+**Triangle.** Corners, before the rotation: (x + `apex`·width, y), (x + width, y + height), (x, y + height), with `apex` clamped to 0..1 (absent or not finite: 0.5). With `rotation` this gives every triangle. Fill first, then stroke, with round joins. It is never a spotlight nor a magnifier. An image edit (flip, resize, perspective…) moves its three corners, then finds the box again (`triangleFrom` in `geometry.ts`). A document with one is version 4 (an older app does not know the kind).
 
 **Highlight.** Filled rect, normal source-over at `color.a`. No halo, no shadow.
 
