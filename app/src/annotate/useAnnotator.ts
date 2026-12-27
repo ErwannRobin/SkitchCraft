@@ -36,7 +36,7 @@ import type { Fetch } from './PixelatePreview';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
-import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
+import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, borderFor, highlightInk, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
@@ -294,21 +294,21 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     return styleR.current.shape === 'line' ? snapLineAngle(a, b) : snapBoxRatio(a, b);
   };
   const build = (a: Point, b: Point, straight = false): Annotation | null => {
-    const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
+    const s = styleR.current, w = wOf(s), id = newId(), outline = borderFor(s.color, s.outline);
     switch (toolR.current) {
       case 'arrow': return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: ARROW_WIDTH * w }, outline };
       case 'shape': {
         if (s.shape === 'line') return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: w }, outline, head: false };
-        const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: 255 } : null;
+        const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: s.color.a && 255 } : null;
         // one dim layer for the picture: a new spotlight takes the strength of the ones already there
         const lit = s.shapeSpotlight ? { spotlight: dimForNew(hR.current.list, s.spotlightDim) } : {};
         if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit };
-        if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: { ...s.color, a: 115 } };
+        if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: highlightInk(s.color) };
         return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit };
       }
       case 'pen':
         return s.pen === 'highlighter'
-          ? { kind: 'pen', id, points: straight ? [a, b] : [...pen.current], stroke: { color: { ...s.color, a: 115 }, width: 6 * w }, highlighter: true }
+          ? { kind: 'pen', id, points: straight ? [a, b] : [...pen.current], stroke: { color: highlightInk(s.color), width: 6 * w }, highlighter: true }
           : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline };
       // masking tools stay on the picture: what is drawn past its edges is cut off (and never grows the canvas)
       case 'redact': {
@@ -448,7 +448,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const s = styleR.current, radius = 5 * wOf(s), id = newId();
     push((l) => {
       const number = nextStepNumber(l, stepStartR.current);
-      return [...l, { kind: 'marker', id, position: p, number, color: s.color, radius, outline: s.outline }];
+      return [...l, { kind: 'marker', id, position: p, number, color: s.color, radius, outline: borderFor(s.color, s.outline) }];
     });
   };
 
@@ -653,7 +653,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (ex?.kind === 'text') editExisting(ex);
         else {
           const s = styleR.current, size = 8 * wOf(s);
-          openEditor({ id: null, at: { x: dg.at.x, y: dg.at.y - 0.5 * size }, content: '', size, color: s.color, outline: s.outline, rotation: 0, background: textBgR.current });
+          openEditor({ id: null, at: { x: dg.at.x, y: dg.at.y - 0.5 * size }, content: '', size, color: s.color, outline: borderFor(s.color, s.outline), rotation: 0, background: textBgR.current });
         }
         break;
       }
@@ -1018,7 +1018,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const st = styleR.current, w = wOf(st), { values, logical } = primaryValues(m, rulerScaleNow());
     const label = (v: number) => t(logical ? '{size} pt' : '{size} px', { size: formatLength(Math.round(v * 10) / 10) });
     const list = stampMeasurement(m, { width: label(values.width), height: label(values.height), distance: label(values.distance ?? 0) },
-      { color: st.color, outline: st.outline, arrowWidth: ARROW_WIDTH * w, textSize: Math.max(10, 4 * w), area, measure: measureText });
+      { color: st.color, outline: borderFor(st.color, st.outline), arrowWidth: ARROW_WIDTH * w, textSize: Math.max(10, 4 * w), area, measure: measureText });
     if (!list.length) return false;
     insertAnnotations(list, false); // the tool stays, for the next measurement
     setRuler(null); setRulerHover(null);

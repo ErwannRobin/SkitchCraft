@@ -74,9 +74,20 @@ enum Op {
 
 impl Op {
     fn draw(&self, pm: &mut sk::Pixmap, c: Color, tf: sk::Transform) {
+        self.paint(pm, &paint(c), tf);
+    }
+
+    /// Erases the shape from `pm`.
+    fn cut(&self, pm: &mut sk::Pixmap, tf: sk::Transform) {
+        let mut p = paint(WHITE);
+        p.blend_mode = sk::BlendMode::DestinationOut;
+        self.paint(pm, &p, tf);
+    }
+
+    fn paint(&self, pm: &mut sk::Pixmap, paint: &sk::Paint, tf: sk::Transform) {
         match self {
-            Op::Fill(p) => pm.fill_path(p, &paint(c), sk::FillRule::Winding, tf, None),
-            Op::Stroke(p, w) => pm.stroke_path(p, &paint(c), &round_stroke(*w), tf, None),
+            Op::Fill(p) => pm.fill_path(p, paint, sk::FillRule::Winding, tf, None),
+            Op::Stroke(p, w) => pm.stroke_path(p, paint, &round_stroke(*w), tf, None),
         }
     }
 
@@ -229,10 +240,13 @@ impl Canvas {
     /// limited to the annotation bounds (opaque body, halo at its own alpha) and
     /// composited at the body alpha.
     fn finish(&mut self, fin: &Finish) {
-        self.shadow(fin);
         if fin.alpha == 0 {
+            if !fin.halo.is_empty() {
+                self.hollow(fin);
+            }
             return;
         }
+        self.shadow(fin);
         let rot = self.rot;
         let layer_box = if fin.alpha == 255 {
             None
@@ -283,6 +297,48 @@ impl Canvas {
             y0 as i32,
             layer.as_ref(),
             &pp,
+            sk::Transform::identity(),
+            None,
+        );
+    }
+
+    /// Transparent body: the halo alone, with the body cut out of it, over its own shadow.
+    fn hollow(&mut self, fin: &Finish) {
+        let s = fin.s.clamp(0.0, MAX_WIDTH);
+        let rot = self.rot;
+        let paint_ring = |pm: &mut sk::Pixmap, c: Color, tf: sk::Transform| {
+            for op in &fin.halo {
+                op.draw(pm, c, tf);
+            }
+            for (op, _) in &fin.body {
+                op.cut(pm, tf);
+            }
+        };
+        if let Some(region) = self.bbox(fin, 3.0 * s, s) {
+            let tf = sk::Transform::from_translate(-(region.0 as f32), -(region.1 as f32) + s)
+                .pre_concat(rot);
+            let black = Color {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 255,
+            };
+            self.shadow_with(region, s, 255, |mask| paint_ring(mask, black, tf));
+        }
+        let Some((x0, y0, x1, y1)) = self.bbox(fin, 0.0, 0.0) else {
+            return;
+        };
+        // no budget here: the ring cannot be drawn without its layer, which is never larger than the canvas
+        let Some(mut layer) = sk::Pixmap::new(x1 - x0, y1 - y0) else {
+            return;
+        };
+        let tf = sk::Transform::from_translate(-(x0 as f32), -(y0 as f32)).pre_concat(rot);
+        paint_ring(&mut layer, fin.outline, tf);
+        self.pm.draw_pixmap(
+            x0 as i32,
+            y0 as i32,
+            layer.as_ref(),
+            &sk::PixmapPaint::default(),
             sk::Transform::identity(),
             None,
         );
@@ -996,7 +1052,13 @@ fn draw(
                 return Draw::Done;
             };
             let fs = (1.1 * r).min(MAX_FONT_SIZE as f32);
-            glyphs_centered(cv, font, fs, px, py + 0.38 * fs, &number.to_string());
+            // without a disc under it, the number takes the border's colour
+            let ink = if color.a == 0 && outline.a > 0 {
+                *outline
+            } else {
+                WHITE
+            };
+            glyphs_centered(cv, font, fs, px, py + 0.38 * fs, &number.to_string(), ink);
             Draw::Done
         }
         Annotation::Stamp {
@@ -1390,7 +1452,7 @@ fn finish_shape(
     cv.finish(&Finish::stroked(path, st, fill, outline, o, s));
 }
 
-/// White glyphs centred horizontally on `cx` with the given baseline.
+/// Glyphs in `ink`, centred horizontally on `cx` with the given baseline.
 fn glyphs_centered(
     cv: &mut Canvas,
     font: &ab_glyph::FontArc,
@@ -1398,12 +1460,13 @@ fn glyphs_centered(
     cx: f32,
     baseline: f32,
     s: &str,
+    ink: Color,
 ) {
     let w = text::line_width(font, size, s);
     let mut pb = sk::PathBuilder::new();
     text::add_line_outline(&mut pb, font, size, cx - w / 2.0, baseline, s);
     if let Some(p) = pb.finish() {
-        cv.fill_path(&p, WHITE);
+        cv.fill_path(&p, ink);
     }
 }
 
@@ -1511,7 +1574,7 @@ fn stamp_symbol(
                 return;
             };
             let fs = (1.25 * r).min(MAX_FONT_SIZE as f32);
-            glyphs_centered(cv, font, fs, px, py + 0.43 * fs, "i");
+            glyphs_centered(cv, font, fs, px, py + 0.43 * fs, "i", WHITE);
         }
         StampSymbol::Question | StampSymbol::Exclamation => {
             let Some(font) = font else {
@@ -1524,7 +1587,7 @@ fn stamp_symbol(
             } else {
                 "!"
             };
-            glyphs_centered(cv, font, fs, px, py + 0.43 * fs, g);
+            glyphs_centered(cv, font, fs, px, py + 0.43 * fs, g, WHITE);
         }
     }
 }

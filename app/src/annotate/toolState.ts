@@ -62,6 +62,11 @@ export const PALETTE: { name: string; color: Color }[] = [
   { name: 'White', color: { r: 255, g: 255, b: 255, a: 255 } },
 ];
 
+/** No ink: only the border of the element is drawn, the picture shows through the rest. */
+export const TRANSPARENT: Color = { r: 255, g: 255, b: 255, a: 0 };
+/** What the strip's colour well offers: the palette, then transparent. */
+export const COLOUR_CHOICES: { name: string; color: Color }[] = [...PALETTE, { name: 'Transparent', color: TRANSPARENT }];
+
 export const OUTLINE_WHITE: Color = { r: 255, g: 255, b: 255, a: 255 };
 export const OUTLINE_NONE: Color = { r: 255, g: 255, b: 255, a: 0 };
 /** Border choices: white (default), black, none, then the palette colours. */
@@ -71,6 +76,11 @@ export const OUTLINE_CHOICES: { name: string; color: Color }[] = [
   { name: 'None', color: OUTLINE_NONE },
   ...PALETTE.filter((p) => p.name !== 'White' && p.name !== 'Black'),
 ];
+
+/** The border a new element gets: with a transparent colour the border is all there is to see, so it is never "none". */
+export const borderFor = (color: Color, outline: Color): Color => (color.a === 0 && outline.a === 0 ? OUTLINE_WHITE : outline);
+/** The colour of a highlight (translucent): it has no border, so a transparent colour gives the classic yellow. */
+export const highlightInk = (c: Color): Color => ({ ...(c.a === 0 ? PALETTE.find((p) => p.name === 'Yellow')!.color : c), a: 115 });
 
 /** The old S is gone: each step is the next bigger one (S was M, M was L, L was XL), with two new big steps. */
 export const SIZE_FACTORS: Record<SizeId, number> = { s: 1, m: 1.6, l: 2.4, xl: 3.4, xxl: 4.8 };

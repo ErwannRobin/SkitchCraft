@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
-  OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, paletteTools, shapeFillOf, shapeFillPatch,
+  COLOUR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, paletteTools, shapeFillOf, shapeFillPatch,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeFill, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
+import { canBeTransparent } from '../annotate/restyle';
 import type { Color } from '../lib/types';
 import { TOOL_LABEL } from './commands';
 import { GlyphIcon, PenIcon, RedactIcon, ShapeIcon, ToolIcon } from './icons';
@@ -225,6 +226,12 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
   // with a selection, the wells show (and change) the selected element's settings
   const shown = { ...annot.style, ...(annot.selectionStyle ?? {}) };
   const ink = inkVars(shown.color);
+  // transparent is offered where it can apply: not for highlights and stamps
+  const { tool, style } = annot, picked = annot.annotations.filter((a) => annot.selectedIds.includes(a.id));
+  const clearable = picked.length ? picked.some(canBeTransparent)
+    : !(tool === 'pen' && style.pen === 'highlighter') && !(tool === 'shape' && style.shape === 'highlightBox') && tool !== 'stamp';
+  // a transparent element is only its border: "none" is not offered then
+  const borders = shown.color.a === 0 ? OUTLINE_CHOICES.filter((c) => c.color.a > 0) : OUTLINE_CHOICES;
   const selected = annot.annotations.find((a) => annot.selectedIds.includes(a.id));
   const sizeCtx = sizeContext(annot.tool, annot.tool === 'pen' ? annot.style.pen : annot.style.shape, selected ? sizeSubject(selected) : null);
   const glyph = sizeToolGlyph(annot.tool, annot.style.shape, annot.style.pen, selected);
@@ -232,8 +239,8 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
     <nav className="palette" aria-label={t('Annotation tools')} style={ink.style} data-ink={ink.dark ? 'dark' : ink.light ? 'light' : undefined}>
       <div className="tools">{paletteTools(advanced).filter((t) => t !== 'select').map((t) => <ToolButton key={t} tool={t} annot={annot} disabled={disabled} />)}</div>
       <hr className="divider" />
-      <ColorWell label={t('Colour')} choices={PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} disabled={disabled} />
-      <ColorWell label={t('Border')} choices={OUTLINE_CHOICES} value={shown.outline} onPick={(outline) => annot.setStyle({ outline })} ring disabled={disabled} />
+      <ColorWell label={t('Colour')} choices={clearable ? COLOUR_CHOICES : PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} disabled={disabled} />
+      <ColorWell label={t('Border')} choices={borders} value={borderFor(shown.color, shown.outline)} onPick={(outline) => annot.setStyle({ outline })} ring disabled={disabled} />
       <SizeWell annot={annot} size={shown.size} ctx={sizeCtx} glyph={glyph} disabled={disabled} />
     </nav>
   );

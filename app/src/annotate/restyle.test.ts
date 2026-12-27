@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { EMPTY_HISTORY, historyPush, historyUndo } from './history';
-import { STAMPS, stepSizeId, type PlaceItem } from './toolState';
+import { STAMPS, TRANSPARENT, stepSizeId, type PlaceItem } from './toolState';
 import { armedOfKind, armedShowsKind, boxShapeOf, convertBoxShape, fillAnnotation, restyleAnnotation, stampOfKind, stampShowsKind, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
@@ -50,6 +50,29 @@ describe('restyleAnnotation with fill', () => {
     expect(s.list[0]).toMatchObject({ fill: PINK });
     expect(s.list[2]).toBe(hl);
     expect(historyUndo(s).list).toEqual(list);
+  });
+});
+
+describe('a transparent colour', () => {
+  const NONE: Color = { r: 255, g: 255, b: 255, a: 0 }, WHITE: Color = { ...NONE, a: 255 };
+  it('goes to the stroke and the fill, and is read back', () => {
+    const a = restyleAnnotation(filledRect, TRANSPARENT, undefined);
+    expect(a).toMatchObject({ stroke: { color: TRANSPARENT }, fill: TRANSPARENT });
+    expect(styleOfAnnotation(a, 2)).toMatchObject({ color: TRANSPARENT, shapeFill: true });
+    expect(fillAnnotation(restyleAnnotation(rect, TRANSPARENT, undefined), true)).toMatchObject({ fill: TRANSPARENT });
+    expect(restyleAnnotation(a, BLUE, undefined)).toMatchObject({ stroke: { color: BLUE }, fill: BLUE });
+  });
+  it('always keeps a border to see', () => {
+    const bare = { ...arrow, outline: NONE } as Annotation;
+    expect(restyleAnnotation(bare, TRANSPARENT, undefined)).toMatchObject({ outline: WHITE });
+    expect(restyleAnnotation({ ...arrow, stroke: stroke(TRANSPARENT) } as Annotation, undefined, undefined, NONE)).toMatchObject({ outline: WHITE });
+    expect(restyleAnnotation(arrow, undefined, undefined, NONE)).toMatchObject({ outline: NONE });
+  });
+  it('leaves highlights and stamps as they are, and a transparent box made a highlight is yellow', () => {
+    expect(restyleAnnotation(hl, TRANSPARENT, undefined)).toBe(hl);
+    const stamp: Annotation = { kind: 'stamp', id: 's', position: { x: 0, y: 0 }, symbol: 'check', color: BLUE, radius: 5, label: null };
+    expect(restyleAnnotation(stamp, TRANSPARENT, undefined)).toBe(stamp);
+    expect(convertBoxShape(restyleAnnotation(rect, TRANSPARENT, undefined), 'highlightBox', 2)).toMatchObject({ color: { r: 255, g: 204, b: 0, a: 115 } });
   });
 });
 

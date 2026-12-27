@@ -998,3 +998,35 @@ fn headless_arrow_is_a_plain_line() {
     assert_eq!(thick(20), thick(90), "constant width");
     assert!((7..=9).contains(&thick(50)), "{}", thick(50));
 }
+
+#[test]
+fn transparent_colour_leaves_only_the_border() {
+    let clear = Color { a: 0, ..WHITE };
+    let green = Color {
+        r: 0,
+        g: 255,
+        b: 0,
+        a: 255,
+    };
+    let shape = |outline| Annotation::Rect {
+        spotlight: None,
+        id: "t".into(),
+        bounds: r(20.0, 20.0, 60.0, 60.0),
+        stroke: Some(st(clear, 10.0)),
+        fill: Some(clear),
+        corner_radius: 0.0,
+        rotation: 0.0,
+        outline,
+    };
+    let mut b = canvas(100, 100);
+    run(100, 100, &mut b, &[shape(green)]);
+    // stroke x 15..25, halo o = 1.8 spans 13.2..15: the ring is drawn, the body shows the picture
+    assert_eq!(px(&b, 100, 14, 50), [0, 255, 0, 255]);
+    assert_eq!(px(&b, 100, 50, 50), [255; 4]);
+    let inside = px(&b, 100, 20, 50);
+    assert_eq!((inside[0], inside[1]), (inside[2], inside[2]), "{inside:?}");
+    // no border either: nothing is drawn
+    let mut b = canvas(100, 100);
+    run(100, 100, &mut b, &[shape(clear)]);
+    assert_eq!(b, canvas(100, 100));
+}
