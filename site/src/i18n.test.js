@@ -239,18 +239,21 @@ test('robots.txt points to the sitemap', async () => {
   assert.match(await readFile(`${PUBLIC}robots.txt`, 'utf8'), /^Sitemap: https:\/\/skitchcraft\.com\/sitemap\.xml$/m);
 });
 
-test('every English page but the page not found sends a visitor to their language before the first paint', async () => {
+test('every English page sends a visitor to their language before the first paint', async () => {
   for (const [name, page] of Object.entries({ index: html, privacy, feedback, linux, cloud, pricing, terms, assets })) {
     assert.ok(page.indexOf('<script src="/lang.js"></script>') !== -1, name);
     assert.ok(page.indexOf('<script src="/lang.js"></script>') < page.indexOf('<script src="/theme.js"></script>'), name);
   }
-  assert.doesNotMatch(lost, /lang\.js/);
+  // The page not found answers any address: its script says so.
+  assert.ok(lost.indexOf('<script src="/lang.js" data-lost></script>') !== -1);
+  assert.ok(lost.indexOf('<script src="/lang.js" data-lost></script>') < lost.indexOf('<script src="/theme.js"></script>'));
   const src = await readFile(`${PUBLIC}lang.js`, 'utf8');
-  const run = (pathname, languages, picked = null, search = '', hash = '') => {
+  const run = (pathname, languages, picked = null, search = '', hash = '', isLost = false) => {
     let to = null;
     const location = { pathname, search, hash, replace: (url) => { to = url; } };
     const localStorage = { getItem: () => picked };
-    new Function('location', 'navigator', 'localStorage', src)(location, { languages, language: languages[0] }, localStorage);
+    const document = { referrer: '', currentScript: { hasAttribute: (name) => isLost && name === 'data-lost' } };
+    new Function('location', 'navigator', 'localStorage', 'document', src)(location, { languages, language: languages[0] }, localStorage, document);
     return to;
   };
   assert.equal(run('/', ['fr-FR', 'en']), '/fr/');
@@ -266,6 +269,15 @@ test('every English page but the page not found sends a visitor to their languag
   assert.equal(run('/', ['en'], 'ko'), '/ko/');
   assert.equal(run('/fr/', ['de']), null);
   assert.equal(run('/s/abc', ['de']), null);
+  const runLost = (pathname, languages, picked = null, search = '', hash = '') => run(pathname, languages, picked, search, hash, true);
+  assert.equal(runLost('/nothing', ['fr-FR', 'en']), '/fr/nothing');
+  assert.equal(runLost('/a/b.html', ['de'], null, '?x=1', '#top'), '/de/a/b.html?x=1#top');
+  assert.equal(runLost('/nothing', ['fr'], 'en'), null);
+  assert.equal(runLost('/nothing', ['fr'], 'ko'), '/ko/nothing');
+  assert.equal(runLost('/nothing', ['nb-NO']), null);
+  assert.equal(runLost('/fr/nothing', ['fr']), null); // no loop
+  assert.equal(runLost('/fr/nothing', ['de'], 'ko'), null);
+  assert.equal(runLost('//example.com', ['fr']), '/fr//example.com'); // never another site
 });
 
 test('/pricing, written in released apps, leads to the new address in every language', async () => {
