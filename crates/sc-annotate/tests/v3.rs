@@ -50,6 +50,7 @@ fn run(w: u32, h: u32, buf: &mut [u8], a: &[Annotation]) -> RenderReport {
 }
 fn fill_rect(bounds: Rect, rotation: f64, outline: Color) -> Annotation {
     Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -208,6 +209,7 @@ fn checkerboard(w: u32, h: u32) -> Vec<u8> {
 #[test]
 fn redactions_apply_before_annotations_whatever_the_array_order() {
     let arrow = Annotation::Arrow {
+        draft: None,
         id: "a".into(),
         start: p(10.0, 40.0),
         end: p(190.0, 40.0),
@@ -419,6 +421,7 @@ fn arrow_outline_rejects_degenerate_input() {
 #[test]
 fn bent_arrow_passes_through_via() {
     let arrow = Annotation::Arrow {
+        draft: None,
         id: "a".into(),
         start: p(10.0, 100.0),
         end: p(310.0, 100.0),
@@ -469,6 +472,7 @@ fn solid_wins_over_overlapping_pixelate_in_either_order() {
 #[test]
 fn oversized_translucency_layer_is_drawn_directly_with_warning() {
     let translucent = Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,

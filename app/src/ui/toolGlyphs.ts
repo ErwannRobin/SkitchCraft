@@ -75,6 +75,12 @@ export const FILL_GLYPH: Record<ShapeFill, Glyph> = {
   spotlight: [{ d: rrect(2.6, 4.2, 18.8, 15.6, 2.6) + HOLE, opacity: 0.5 }, { d: HOLE, stroke: 1.8 }],
 };
 
+/** The Style button: one smooth curve, or a scribble. */
+export const STYLE_GLYPH: Record<'clean' | 'draft', Glyph> = {
+  clean: [{ d: 'M3.6 15.6c3.4-9.4 6.4-9.4 8.4-3.6s5 5.8 8.4-3.6', stroke: 2.6 }],
+  draft: [{ d: 'M3.2 8.4c4.2-1.9 9.6-3.8 11.1-2.9 1.9 1.1-9.7 6.1-8.7 7.8.9 1.5 11.3-4.7 12.5-3 1.1 1.6-7.9 5.9-7 7.5.8 1.5 6.3-1.7 9.5-2.4', stroke: 2.2 }],
+};
+
 export function toolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, redact: RedactVariant): Glyph {
   switch (tool) {
     case 'shape': return SHAPE_GLYPH[shape];

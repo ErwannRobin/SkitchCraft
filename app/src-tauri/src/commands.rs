@@ -2910,6 +2910,7 @@ mod tests {
                 via2: None,
                 head: true,
                 outline: Color::WHITE,
+                draft: None,
             },
             Annotation::Highlight {
                 id: "h".into(),
@@ -3190,6 +3191,7 @@ mod tests {
                 magnify: None,
                 glass: false,
                 cast_shadow: false,
+                draft: None,
             },
         );
         let ora = dir.path().join("o.ora");

@@ -1,5 +1,6 @@
 // Names for the steps of the history, worked out by comparing each state with the one before it. Pure.
 import type { Annotation } from '../lib/types';
+import { canBeDraft } from './draft';
 import { isLinkNote } from '../viewer/pdfLinks';
 import type { HistoryState } from './useAnnotator';
 
@@ -17,6 +18,8 @@ const moved = (x: Annotation, y: Annotation) => {
   const strip = (a: Annotation) => JSON.stringify(a, (k, v) => (['position', 'bounds', 'start', 'end', 'via', 'via2', 'points', 'x', 'y'].includes(k) ? undefined : v));
   return strip(x) === strip(y);
 };
+
+const cleaned = (a: Annotation) => (canBeDraft(a) ? { ...a, draft: undefined } : a);
 
 export function describeStep(a: HistoryState, b: HistoryState): StepName {
   if ((a.image?.docId ?? null) !== (b.image?.docId ?? null)) return { text: b.image ? 'Image edited' : 'Original image' };
@@ -44,6 +47,7 @@ export function describeStep(a: HistoryState, b: HistoryState): StepName {
     return one(removed) ? { text: 'Deleted {what}', vars: one(removed)!, kind: removed[0].kind } : { text: 'Deleted {n} items', vars: { n: removed.length } };
   }
   if (changed.length && !added.length && !removed.length) {
+    if (changed.every((x) => same(cleaned(before.get(x.id)!), cleaned(x)))) return { text: 'Style changed' };
     const allMoved = changed.every((x) => moved(before.get(x.id)!, x));
     if (allMoved) return one(changed) ? { text: 'Moved {what}', vars: one(changed)!, kind: changed[0].kind } : { text: 'Moved {n} items', vars: { n: changed.length } };
     return one(changed) ? { text: 'Changed {what}', vars: one(changed)!, kind: changed[0].kind } : { text: 'Changed {n} items', vars: { n: changed.length } };

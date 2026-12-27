@@ -1,6 +1,7 @@
 import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH, roundedCornerRadius } from './geometry';
 import { SIZE_FACTORS, STAMPS, borderFor, highlightInk, stepSizeId, type PlaceItem, type SizeId, type StampId, type ToolStyle } from './toolState';
+import { canBeDraft, draftSeed } from './draft';
 import { iconOf } from '../lib/stampIcons';
 import { t } from '../i18n';
 import { clampDim, isSpotlight } from './spotlight';
@@ -162,7 +163,7 @@ export function restyleAnnotation(a: Annotation, color: Color | undefined, w: nu
 
 /** The color, border, size step and fill an element was drawn with (what the chrome shows while it is selected). */
 export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyle> {
-  const out: Partial<ToolStyle> = {};
+  const out: Partial<ToolStyle> = canBeDraft(a) ? { draft: draftSeed(a) !== null } : {};
   let w: number | null = null;
   switch (a.kind) {
     case 'arrow': out.color = a.stroke.color; w = a.stroke.width / (a.head === false ? 1 : ARROW_WIDTH); break;
@@ -246,7 +247,8 @@ export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotat
   const stroke = box.kind === 'highlight' ? { color: color, width: w } : box.stroke;
   const fill = box.kind === 'highlight' ? null : box.fill;
   const outline = box.kind === 'highlight' ? undefined : box.outline;
-  const halo = { ...(outline ? { outline } : {}), ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}), ...(isMagnifier(box) ? { magnify: box.magnify, ...(box.glass ? { glass: true } : {}), ...(box.castShadow ? { castShadow: true } : {}) } : {}) };
+  const seed = draftSeed(box);
+  const halo = { ...(outline ? { outline } : {}), ...(seed !== null ? { draft: seed } : {}), ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}), ...(isMagnifier(box) ? { magnify: box.magnify, ...(box.glass ? { glass: true } : {}), ...(box.castShadow ? { castShadow: true } : {}) } : {}) };
   if (to === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, ...halo, ...turn };
   const cornerRadius = to === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, stroke?.width ?? w) : 0;
   return { kind: 'rect', id, bounds, stroke, fill, cornerRadius, ...halo, ...turn };

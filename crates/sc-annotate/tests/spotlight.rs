@@ -36,6 +36,7 @@ fn turned(id: &str, bounds: Rect, shape: SpotlightShape, dim: f64, rotation: f64
     let (id, spotlight, outline) = (id.into(), Some(dim), CLEAR);
     match shape {
         SpotlightShape::Rect => Annotation::Rect {
+            draft: None,
             id,
             bounds,
             stroke: None,
@@ -49,6 +50,7 @@ fn turned(id: &str, bounds: Rect, shape: SpotlightShape, dim: f64, rotation: f64
             cast_shadow: false,
         },
         SpotlightShape::Ellipse => Annotation::Ellipse {
+            draft: None,
             id,
             bounds,
             stroke: None,
@@ -76,6 +78,7 @@ const RED: Color = Color {
 };
 fn red_box(id: &str, bounds: Rect) -> Annotation {
     Annotation::Rect {
+        draft: None,
         id: id.into(),
         bounds,
         stroke: None,
@@ -114,6 +117,7 @@ fn the_shape_keeps_its_outline_over_the_dim_layer() {
     let (w, h) = (60u32, 40u32);
     let mut b = canvas(w, h);
     let shape = Annotation::Rect {
+        draft: None,
         id: "s".into(),
         bounds: r(15.0, 10.0, 30.0, 20.0),
         stroke: Some(sc_annotate::Stroke {

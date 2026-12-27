@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "Tüm masaüstlerinde göster",
   "Magnifier": "Büyüteç",
   "A magnifier is still loading its picture. Try again in a moment.": "Bir büyüteç hâlâ resmini yüklüyor. Birazdan tekrar deneyin.",
+  "Style": "Stil",
+  "Clean": "Düzgün",
+  "Draft": "Eskiz",
+  "Style: not for this tool": "Stil: bu araç için kullanılamaz",
+  "Style changed": "Stil değişti",
 };
 export default strings;

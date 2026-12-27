@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "모든 데스크탑에 표시",
   "Magnifier": "돋보기",
   "A magnifier is still loading its picture. Try again in a moment.": "돋보기가 아직 그림을 불러오는 중입니다. 잠시 후 다시 시도하세요.",
+  "Style": "스타일",
+  "Clean": "깔끔하게",
+  "Draft": "손그림",
+  "Style: not for this tool": "스타일: 이 도구에는 사용할 수 없음",
+  "Style changed": "스타일 변경",
 };
 export default strings;

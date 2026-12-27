@@ -1,6 +1,7 @@
 // What the annotation layer draws, from the bottom up, and the part of it a magnifier shows enlarged. Pure.
 import type { Annotation, Rect } from '../lib/types';
-import { annotationBounds, padRect, rectsIntersect, type Measure } from './geometry';
+import { drawnBounds } from './draft';
+import { padRect, rectsIntersect, type Measure } from './geometry';
 import { isMagnifier, lensOf } from './magnifier';
 
 /** One thing drawn: an annotation (`live`: the one being drawn) or the spotlights' dim layer. */
@@ -41,7 +42,7 @@ export function paintStack(ordered: Annotation[], o: { dimAt?: string; draft?: A
 
 /** The area an annotation may paint on: its body, its halo and the tail of its shadow (a generous bound). */
 function reach(a: Annotation, measure?: Measure): Rect {
-  const b = annotationBounds(a, measure), pad = 0.7 * Math.min(b.width, b.height);
+  const b = drawnBounds(a, measure), pad = 0.7 * Math.min(b.width, b.height);
   return padRect(b, (Number.isFinite(pad) ? pad : 0) + 2);
 }
 

@@ -51,6 +51,7 @@ fn color(c: [u8; 4]) -> Color {
 }
 fn rect(id: &str, bounds: Rect, fill: Option<Color>, magnify: Option<f64>) -> Annotation {
     Annotation::Rect {
+        draft: None,
         id: id.into(),
         bounds,
         stroke: None,
@@ -73,6 +74,7 @@ fn boxed(id: &str, bounds: Rect, c: [u8; 4]) -> Annotation {
 }
 fn round(id: &str, bounds: Rect, zoom: f64) -> Annotation {
     Annotation::Ellipse {
+        draft: None,
         id: id.into(),
         bounds,
         stroke: None,
@@ -257,6 +259,7 @@ fn it_shows_the_annotations_before_it_and_not_those_after_it() {
 fn a_spotlight_before_it_dims_what_it_shows_once() {
     let (w, h) = (60, 60);
     let spotlight = Annotation::Rect {
+        draft: None,
         id: "s".into(),
         bounds: r(20.0, 20.0, 10.0, 10.0),
         stroke: None,

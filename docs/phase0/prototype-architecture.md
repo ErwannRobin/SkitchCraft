@@ -106,16 +106,16 @@ type Color = { r: number; g: number; b: number; a: number };          // 0..255
 type Stroke = { color: Color; width: number };                        // width in document px
 type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation';
 type Annotation =
-  | { kind: 'arrow';     id; start: Point; end: Point; stroke: Stroke; via?: Point | null; via2?: Point | null; head?: boolean; outline?: Color }
-  | { kind: 'rect';      id; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean }
-  | { kind: 'ellipse';   id; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean }
+  | { kind: 'arrow';     id; start: Point; end: Point; stroke: Stroke; via?: Point | null; via2?: Point | null; head?: boolean; outline?: Color; draft?: number }
+  | { kind: 'rect';      id; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
+  | { kind: 'ellipse';   id; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
   | { kind: 'text';      id; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color }
-  | { kind: 'marker';    id; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color }
-  | { kind: 'stamp';     id; position: Point; symbol: StampSymbol; icon?: string; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
+  | { kind: 'marker';    id; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color; draft?: number }
+  | { kind: 'stamp';     id; position: Point; symbol: StampSymbol; icon?: string; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color; draft?: number }
   | { kind: 'emoji';     id; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
   | { kind: 'highlight'; id; bounds: Rect; color: Color; rotation?: number }       // color.a = opacity
   | { kind: 'redaction'; id; bounds: Rect; method: 'solid' | 'pixelate' }
-  | { kind: 'pen';       id; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color };
+  | { kind: 'pen';       id; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color; draft?: number };
 ```
 
 Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rotation` 0, `via` and `via2` none, `outline` opaque white. Serialization may omit defaults.
@@ -183,6 +183,18 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
 - Rust: `arrow_outline(start, end, via, via2, width) -> Option<Vec<Point>>`. TS: `arrowOutline(start, end, via, via2, width): Point[] | null`. Parity fixture: `crates/sc-annotate/tests/fixtures/arrow_outline.json` (written by the Rust test with `UPDATE_FIXTURES=1`, checked by both test suites, tolerance 1e−6 px).
 - **Drawing** (`annotate/arrowPath.ts`). The arrow tool turns the path of the pointer into 0, 1 or 2 bends, for the preview and the final arrow alike. The path is resampled evenly and measured against the straight line from start to end. One bend: the arc that encloses the same area with that line, when it is high enough (`BEND_LIMITS`: a share of the length, and a minimum in screen px, so the zoom and the picture's size do not matter). Two bends: only when the path has a clear bow on each side of the line. A shape already shown is kept a little below its limit, so the preview does not flicker. ⇧: always straight, at a snapped angle.
 - **Document version.** A `.skitchcraft` file with a two-bend arrow is version 3 (an older app would draw it with one bend); other documents keep version 1 or 2.
+
+**Draft style** (arrow, line, rect, ellipse, marker, stamp, pen; optional `draft`, issue #352). The shape is drawn as if by hand. `draft` is a seed: a whole number from 0 to 2^32 − 1; absent, or anything else, is a clean shape.
+
+- The wobble comes from the seed and the size only, never from the position or the `id`: copies keep their look. It changes smoothly with the size, so nothing flickers during a resize.
+- Arrow and line: one filled outline, its centerline swaying and its width uneven, along the same centerline as the clean one (one or two bends); both ends stay on the handles. Rect with sharp corners: four lines that cross at the corners. Rounded rect and ellipse: one line that does not close: it starts outside and ends past its start, inside, with a gap of min(1.9 × line width, 0.2 × shorter side) between the middles of both ends. It is thick at the top and the bottom and thin on the sides (0.56 to 1.12 × the line width), with flat ends. Marker disc, stamp disc and label pill: a wobbly outline; numbers, symbols and labels do not change.
+- Pen: the line stays where it was drawn, only its width is uneven (0.7 to 1.14 × the line width), along the length from the start: what is drawn does not change while the stroke goes on. It is a set of outlines that overlap, filled together: a quad per piece of line, a disc at both ends and on each turn of 30° or more. The highlighter has no Draft style.
+- Chalk: border, body and shadow are drawn, then thinned by one shared tile (`assets/textures/chalk.png`, 256 × 256, only its alpha counts), and the picture shows through the gaps. The tile starts on the start of an arrow or a pen stroke, the corner of a box or the center of a disc, shifted by the seed, and turns with the shape. One of its pixels is clamp(line width / 10, 1, 2.5) px wide; without a line, the width is 0.12 × the shorter side (or the diameter). Under a number, symbol or label at least 65 % of the color stays, and the writing itself has no grain. `node scripts/chalk-texture.mjs` writes the tile; a change to it changes the look of saved documents.
+- The fill follows the wobbly edge; on an open line it stops at the inner end. Halo and shadow follow the drawn lines, with the widths above.
+- A spotlight or a magnifier keeps its clean area (hole, enlarged picture, glass): its line is even, strays less than half its width, and its ends cross instead of leaving a gap, so it always covers that edge.
+- Handles, snapping, hit-testing and selection use the clean geometry. The grown canvas uses what is drawn (`drawnBounds`).
+- TS: `app/src/annotate/draft.ts`. Rust: `crates/sc-annotate/src/draft.rs`. Parity fixture: `crates/sc-annotate/tests/fixtures/draft_shapes.json` (written with `UPDATE_FIXTURES=1`, checked by both test suites). Changing a formula or the order of the random draws changes the look of saved documents.
+- No version bump: a reader that does not know the field draws the clean shape. The cloud sidecar does not carry it.
 
 **Rect.** Rounded rectangle with corner radius min(cornerRadius, width/2, height/2). Fill first (if any), then the stroke, centered on the outline.
 

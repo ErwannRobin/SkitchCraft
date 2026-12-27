@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "在所有桌面上显示",
   "Magnifier": "放大镜",
   "A magnifier is still loading its picture. Try again in a moment.": "有一个放大镜仍在加载图片，请稍后重试。",
+  "Style": "风格",
+  "Clean": "工整",
+  "Draft": "手绘",
+  "Style: not for this tool": "风格：此工具不适用",
+  "Style changed": "已更改风格",
 };
 export default strings;

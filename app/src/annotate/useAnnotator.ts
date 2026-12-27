@@ -28,6 +28,7 @@ import { movingBox, pointTargets, snapMove, snapPoint, snapResize, snapScale, sn
 import { sameColor } from '../ui/color';
 import { clampZoom, isMagnifier, setMagnifierZoom, withLook } from './magnifier';
 import { dimForNew, joinDimLayer, setSpotlightDim } from './spotlight';
+import { draftAnnotation, newDraftSeed } from './draft';
 import { convertBoxShape, magnifyAnnotation, resizeAnnotation, restyleAnnotation, spotlightAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import { canvasExtent } from './extent';
 import {
@@ -118,6 +119,9 @@ type Drag =
   /** Measure tool: a drag measures a distance from `start`, a press released in place searches the item under it. */
   /** `from`: the start of the distance, `start` snapped to the elements (`targets`). */
   | { t: 'measure'; start: Point; from: Point; targets: SnapTarget[]; moved: boolean };
+/** New elements are drawn in the Draft style: its button is there in advanced mode only, so simple mode draws clean ones. */
+const drawsDraft = (s: ToolStyle) => s.draft && isAdvanced();
+
 /** What a drag snaps to (advanced mode), worked out once when it starts moving: the elements that stay and the center
  * lines of the picture, and the box around the moving elements. */
 interface SnapBasis { targets: SnapTarget[]; box: Rect | null }
@@ -307,25 +311,27 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   };
   /** ⇧ held: a straight arrow, or a straight stroke of the highlighter. */
   const straightDraw = (shift: boolean) => shift && (toolR.current === 'arrow' || straightHighlight(shift));
+  /** Seed of the draft shape being drawn: one for the whole drag, so its wobble does not change on every move. */
+  const drawSeed = useRef(0);
   const build = (a: Point, b: Point, straight = false): Annotation | null => {
-    const s = styleR.current, w = wOf(s), id = newId(), outline = borderFor(s.color, s.outline);
+    const s = styleR.current, w = wOf(s), id = newId(), outline = borderFor(s.color, s.outline), draft = drawsDraft(s) ? { draft: drawSeed.current } : {};
     switch (toolR.current) {
-      case 'arrow': return { kind: 'arrow', id, start: a, end: b, ...drawnBends(straight), stroke: { color: s.color, width: ARROW_WIDTH * w }, outline };
+      case 'arrow': return { kind: 'arrow', id, start: a, end: b, ...drawnBends(straight), stroke: { color: s.color, width: ARROW_WIDTH * w }, outline, ...draft };
       case 'shape': {
-        if (s.shape === 'line') return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: w }, outline, head: false };
+        if (s.shape === 'line') return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: w }, outline, head: false, ...draft };
         const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: s.color.a && 255 } : null;
         // one dim layer for the picture: a new spotlight takes the strength of the ones already there
         const lit = s.shapeSpotlight ? { spotlight: dimForNew(hR.current.list, s.spotlightDim) } : {};
         // the live drawing overlay has no pixels under it to enlarge
         const lens = s.shapeMagnifier && docR.current?.format !== 'live' ? { magnify: clampZoom(s.magnifierZoom), ...(s.magnifierGlass ? { glass: true } : {}), ...(s.magnifierShadow ? { castShadow: true } : {}) } : {};
-        if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit, ...lens };
+        if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit, ...lens, ...draft };
         if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: highlightInk(s.color) };
-        return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit, ...lens };
+        return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit, ...lens, ...draft };
       }
       case 'pen':
         return s.pen === 'highlighter'
           ? { kind: 'pen', id, points: straight ? [a, b] : [...pen.current], stroke: { color: highlightInk(s.color), width: 6 * w }, highlighter: true }
-          : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline };
+          : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline, ...draft };
       // masking tools stay on the picture: what is drawn past its edges is cut off (and never grows the canvas)
       case 'redact': {
         const bounds = docR.current ? clipRectToDoc(normRect(a, b), docR.current) : normRect(a, b);
@@ -461,10 +467,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   };
 
   const placeMarker = (p: Point) => {
-    const s = styleR.current, radius = 5 * wOf(s), id = newId();
+    const s = styleR.current, radius = 5 * wOf(s), id = newId(), draft = drawsDraft(s) ? { draft: newDraftSeed() } : {};
     push((l) => {
       const number = nextStepNumber(l, stepStartR.current);
-      return [...l, { kind: 'marker', id, position: p, number, color: s.color, radius, outline: borderFor(s.color, s.outline) }];
+      return [...l, { kind: 'marker', id, position: p, number, color: s.color, radius, outline: borderFor(s.color, s.outline), ...draft }];
     });
   };
 
@@ -497,7 +503,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         drag.current = { t: 'measure', start: p0, from, targets, moved: false }; setRulerHover(null); break;
       }
       default:
-        drag.current = { t: 'draw', start: p0 }; pen.current = [p0]; bendsR.current = 0;
+        drag.current = { t: 'draw', start: p0 }; pen.current = [p0]; bendsR.current = 0; drawSeed.current = newDraftSeed();
         setDraft(build(p0, p0));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -968,7 +974,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     return item.type === 'emoji'
       ? { kind: 'emoji', id, center: at, size: emojiBoxSize(baseWidth(), size ?? s.size), glyph: item.glyph, outline }
       : { kind: 'stamp', id, position: at, symbol: item.symbol ?? STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: t(STAMPS[item.stamp].label), outline,
-        ...(item.icon ? { icon: item.icon } : {}) };
+        ...(item.icon ? { icon: item.icon } : {}), ...(drawsDraft(s) ? { draft: newDraftSeed() } : {}) };
   };
   const place = useCallback((item: PlaceItem, at: Point, size?: SizeId) => {
     const a = placed(item, at, size);
@@ -1060,7 +1066,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // the text being typed takes the size at once
     const newW = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
     const w = newW !== undefined && resizeEditor((a) => resizeAnnotation(a, newW)) ? undefined : newW;
-    // With a selection, color / border / size also restyle it: one undo step, and only when something changes.
+    // With a selection, color / border / size / style also restyle it: one undo step, and only when something changes.
     const ids = new Set(selR.current);
     // a box shape (not the line) also switches the selected boxes to it
     const shape = patch.shape && patch.shape !== 'line' ? patch.shape : undefined;
@@ -1078,7 +1084,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       }
     }
     if (!ids.size || (patch.color === undefined && patch.outline === undefined && w === undefined && patch.shapeFill === undefined && patch.shapeSpotlight === undefined && patch.shapeMagnifier === undefined
-      && patch.magnifierGlass === undefined && patch.magnifierShadow === undefined && !shape)) return;
+      && patch.magnifierGlass === undefined && patch.magnifierShadow === undefined && patch.draft === undefined && !shape)) return;
     const list = hR.current.list, lineW = wOf(styleR.current), dim = dimForNew(list, styleR.current.spotlightDim);
     const next = list.map((a) => {
       if (!ids.has(a.id)) return a;
@@ -1087,7 +1093,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       const m = patch.shapeMagnifier === undefined ? b : magnifyAnnotation(b, patch.shapeMagnifier, styleR.current.magnifierZoom,
         { glass: styleR.current.magnifierGlass, shadow: styleR.current.magnifierShadow });
       const l = isMagnifier(m) && (patch.magnifierGlass !== undefined || patch.magnifierShadow !== undefined) ? withLook(m, { glass: patch.magnifierGlass, shadow: patch.magnifierShadow }) : m;
-      return shape ? convertBoxShape(l, shape, lineW) : l;
+      const d = patch.draft === undefined ? l : draftAnnotation(l, patch.draft);
+      return shape ? convertBoxShape(d, shape, lineW) : d;
     });
     if (JSON.stringify(next) !== JSON.stringify(list)) push(() => next);
     // eslint-disable-next-line react-hooks/exhaustive-deps

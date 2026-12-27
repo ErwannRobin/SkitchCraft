@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "الإظهار على كل أسطح المكتب",
   "Magnifier": "المكبّر",
   "A magnifier is still loading its picture. Try again in a moment.": "ما زال أحد المكبّرات يحمّل صورته. حاول مرة أخرى بعد لحظة.",
+  "Style": "النمط",
+  "Clean": "نظيف",
+  "Draft": "مرسوم باليد",
+  "Style: not for this tool": "النمط: غير متاح لهذه الأداة",
+  "Style changed": "تغيّر النمط",
 };
 export default strings;

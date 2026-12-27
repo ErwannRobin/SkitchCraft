@@ -83,6 +83,20 @@ fn icon_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D
     })
 }
 
+/// The seed of a draft annotation as the interface reads it: a whole number that fits 32 bits, anything else is no seed.
+fn draft_seed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Seed {
+        Whole(u32),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Seed::deserialize(d)? {
+        Seed::Whole(seed) => Some(seed),
+        Seed::Other(_) => None,
+    })
+}
+
 /// How a redaction hides pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -161,6 +175,13 @@ pub enum Annotation {
         /// Halo color.
         #[serde(default = "white")]
         outline: Color,
+        /// Draft style: drawn as if by hand, with the wobble of this seed; absent = clean.
+        #[serde(
+            default,
+            deserialize_with = "draft_seed",
+            skip_serializing_if = "Option::is_none"
+        )]
+        draft: Option<u32>,
     },
     /// Rectangle.
     Rect {
@@ -202,6 +223,13 @@ pub enum Annotation {
             skip_serializing_if = "std::ops::Not::not"
         )]
         cast_shadow: bool,
+        /// Draft style: drawn as if by hand, with the wobble of this seed; absent = clean.
+        #[serde(
+            default,
+            deserialize_with = "draft_seed",
+            skip_serializing_if = "Option::is_none"
+        )]
+        draft: Option<u32>,
     },
     /// Ellipse inscribed in `bounds`.
     Ellipse {
@@ -235,6 +263,13 @@ pub enum Annotation {
             skip_serializing_if = "std::ops::Not::not"
         )]
         cast_shadow: bool,
+        /// Draft style: drawn as if by hand, with the wobble of this seed; absent = clean.
+        #[serde(
+            default,
+            deserialize_with = "draft_seed",
+            skip_serializing_if = "Option::is_none"
+        )]
+        draft: Option<u32>,
     },
     /// Text block.
     Text {
@@ -275,6 +310,13 @@ pub enum Annotation {
         /// Halo color.
         #[serde(default = "white")]
         outline: Color,
+        /// Draft style: drawn as if by hand, with the wobble of this seed; absent = clean.
+        #[serde(
+            default,
+            deserialize_with = "draft_seed",
+            skip_serializing_if = "Option::is_none"
+        )]
+        draft: Option<u32>,
     },
     /// Stamp: a colored disc with a white symbol and an optional label pill.
     Stamp {
@@ -305,6 +347,13 @@ pub enum Annotation {
         /// Halo color.
         #[serde(default = "white")]
         outline: Color,
+        /// Draft style: drawn as if by hand, with the wobble of this seed; absent = clean.
+        #[serde(
+            default,
+            deserialize_with = "draft_seed",
+            skip_serializing_if = "Option::is_none"
+        )]
+        draft: Option<u32>,
     },
     /// Emoji sticker (one of the bundled Fluent Emoji Flat SVGs).
     Emoji {
@@ -381,5 +430,12 @@ pub enum Annotation {
         /// Halo color.
         #[serde(default = "white")]
         outline: Color,
+        /// Draft style: drawn as if by hand, with the wobble of this seed; absent = clean. The highlighter ignores it.
+        #[serde(
+            default,
+            deserialize_with = "draft_seed",
+            skip_serializing_if = "Option::is_none"
+        )]
+        draft: Option<u32>,
     },
 }

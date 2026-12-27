@@ -52,6 +52,7 @@ fn main() {
             stroke: st(c(255, 235, 0, 110), 38.0),
             highlighter: true,
             outline: WHITE,
+            draft: None,
         },
         Annotation::Redaction {
             id: "px".into(),
@@ -66,6 +67,7 @@ fn main() {
             shape: Default::default(),
         },
         Annotation::Rect {
+            draft: None,
             spotlight: None,
             magnify: None,
             glass: false,
@@ -84,6 +86,7 @@ fn main() {
             },
         },
         Annotation::Arrow {
+            draft: None,
             id: "a1".into(),
             start: p(1250.0, 650.0),
             end: p(950.0, 760.0),
@@ -94,6 +97,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Arrow {
+            draft: None,
             id: "a2".into(),
             start: p(300.0, 640.0),
             end: p(840.0, 910.0),
@@ -132,6 +136,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Stamp {
+            draft: None,
             id: "s1".into(),
             position: p(1110.0, 300.0),
             symbol: StampSymbol::Check,
@@ -143,6 +148,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Stamp {
+            draft: None,
             id: "s2".into(),
             position: p(1400.0, 450.0),
             symbol: StampSymbol::Heart,
@@ -154,6 +160,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Marker {
+            draft: None,
             id: "m".into(),
             position: p(1080.0, 560.0),
             number: 3,
@@ -163,6 +170,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Stamp {
+            draft: None,
             id: "s3".into(),
             position: p(1250.0, 560.0),
             symbol: StampSymbol::Star,
@@ -174,6 +182,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Ellipse {
+            draft: None,
             spotlight: None,
             magnify: None,
             glass: false,

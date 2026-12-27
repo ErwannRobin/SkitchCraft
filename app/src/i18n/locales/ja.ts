@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "すべてのデスクトップに表示",
   "Magnifier": "拡大鏡",
   "A magnifier is still loading its picture. Try again in a moment.": "拡大鏡が画像をまだ読み込んでいます。少ししてからもう一度お試しください。",
+  "Style": "スタイル",
+  "Clean": "きれいな線",
+  "Draft": "手描き風",
+  "Style: not for this tool": "スタイル：このツールでは使えません",
+  "Style changed": "スタイルを変更",
 };
 export default strings;

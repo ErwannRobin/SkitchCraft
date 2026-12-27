@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "সব ডেস্কটপে দেখান",
   "Magnifier": "বিবর্ধক",
   "A magnifier is still loading its picture. Try again in a moment.": "একটি বিবর্ধক এখনও তার ছবি লোড করছে। একটু পরে আবার চেষ্টা করুন।",
+  "Style": "শৈলী",
+  "Clean": "পরিপাটি",
+  "Draft": "হাতে আঁকা",
+  "Style: not for this tool": "শৈলী: এই টুলের জন্য নয়",
+  "Style changed": "শৈলী বদলেছে",
 };
 export default strings;

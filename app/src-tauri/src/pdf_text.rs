@@ -50,6 +50,7 @@ impl PdfLineEdit {
             magnify: None,
             glass: false,
             cast_shadow: false,
+            draft: None,
             id: format!("pdf-line-{n}-paper"),
             bounds: self.bbox,
             stroke: None,

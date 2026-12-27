@@ -42,6 +42,7 @@ fn run(w: u32, h: u32, buf: &mut [u8], a: &[Annotation]) -> RenderReport {
 #[test]
 fn json_shapes() {
     let a = Annotation::Arrow {
+        draft: None,
         id: "a1".into(),
         start: p(1.0, 2.0),
         end: p(3.0, 4.0),
@@ -92,6 +93,7 @@ fn json_shapes() {
 fn rect_stroke_and_fill() {
     let mut b = canvas(30, 30);
     let a = [Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -113,6 +115,7 @@ fn rect_stroke_and_fill() {
 
     let mut b = canvas(30, 30);
     let a = [Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -134,6 +137,7 @@ fn rect_stroke_and_fill() {
 fn ellipse() {
     let mut b = canvas(40, 40);
     let a = [Annotation::Ellipse {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -155,6 +159,7 @@ fn ellipse() {
 fn arrow_pixels() {
     let mut b = canvas(120, 60);
     let a = [Annotation::Arrow {
+        draft: None,
         id: "a".into(),
         start: p(5.0, 30.0),
         end: p(115.0, 30.0),
@@ -181,6 +186,7 @@ fn halo_is_white_just_outside_stroked_rect() {
     let dark = [20u8, 20, 30, 255];
     let mut b: Vec<u8> = dark.repeat(100 * 100);
     let a = [Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -205,6 +211,7 @@ fn halo_is_white_just_outside_stroked_rect() {
 fn shadow_darkens_below_shape() {
     let mut b = canvas(100, 100);
     let a = [Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -228,6 +235,7 @@ fn shadow_darkens_below_shape() {
 fn rounded_rect_clips_corner() {
     let mut b = canvas(60, 60);
     let a = [Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -263,6 +271,7 @@ fn highlighter_has_no_halo() {
             12.0,
         ),
         outline: WHITE,
+        draft: None,
     }];
     run(100, 60, &mut b, &a);
     // inside the stroke: blended yellow over dark; just outside: untouched (no halo/shadow).
@@ -275,6 +284,7 @@ fn highlighter_has_no_halo() {
 fn stamp_symbols_and_label() {
     let mut b = canvas(200, 100);
     let stamp = |symbol, label: Option<&str>, x| Annotation::Stamp {
+        draft: None,
         id: "s".into(),
         position: p(x, 50.0),
         symbol,
@@ -316,6 +326,7 @@ fn stamp_symbols_and_label() {
 fn stamp_label_without_font_warns() {
     let mut b = canvas(100, 100);
     let a = [Annotation::Stamp {
+        draft: None,
         id: "s".into(),
         position: p(50.0, 50.0),
         symbol: StampSymbol::Question,
@@ -457,6 +468,7 @@ fn pen_draws() {
         points: vec![p(5.0, 15.0), p(15.0, 15.0), p(25.0, 15.0)],
         stroke: st(RED, 4.0),
         outline: WHITE,
+        draft: None,
     }];
     run(30, 30, &mut b, &a);
     assert_eq!(px(&b, 30, 15, 15), [255, 0, 0, 255]);
@@ -470,6 +482,7 @@ fn pen_draws() {
             points: vec![p(10.0, 10.0)],
             stroke: st(RED, 6.0),
             outline: WHITE,
+            draft: None,
         },
         Annotation::Pen {
             highlighter: false,
@@ -477,6 +490,7 @@ fn pen_draws() {
             points: vec![],
             stroke: st(RED, 6.0),
             outline: WHITE,
+            draft: None,
         },
     ];
     let rep = run(30, 30, &mut b, &a);
@@ -495,6 +509,7 @@ fn draw_order() {
             shape: Default::default(),
         },
         Annotation::Rect {
+            draft: None,
             spotlight: None,
             magnify: None,
             glass: false,
@@ -522,6 +537,7 @@ fn degenerate_inputs_do_not_panic() {
     let big = 1e300;
     let anns = vec![
         Annotation::Rect {
+            draft: None,
             spotlight: None,
             magnify: None,
             glass: false,
@@ -535,6 +551,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Rect {
+            draft: None,
             spotlight: None,
             magnify: None,
             glass: false,
@@ -548,6 +565,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Rect {
+            draft: None,
             spotlight: None,
             magnify: None,
             glass: false,
@@ -561,6 +579,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Ellipse {
+            draft: None,
             spotlight: None,
             magnify: None,
             glass: false,
@@ -573,6 +592,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Ellipse {
+            draft: None,
             spotlight: None,
             magnify: None,
             glass: false,
@@ -585,6 +605,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Arrow {
+            draft: None,
             id: "6".into(),
             start: p(nan, 0.0),
             end: p(inf, 1.0),
@@ -595,6 +616,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Arrow {
+            draft: None,
             id: "7".into(),
             start: p(0.0, 0.0),
             end: p(-big, big),
@@ -605,6 +627,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Arrow {
+            draft: None,
             id: "7b".into(),
             start: p(0.0, 0.0),
             end: p(10.0, 0.0),
@@ -656,6 +679,7 @@ fn degenerate_inputs_do_not_panic() {
             points: vec![p(nan, nan), p(inf, 0.0), p(1.0, 1.0)],
             stroke: st(RED, inf),
             outline: WHITE,
+            draft: None,
         },
         Annotation::Pen {
             highlighter: false,
@@ -663,8 +687,10 @@ fn degenerate_inputs_do_not_panic() {
             points: vec![p(0.0, 0.0), p(big, -big)],
             stroke: st(RED, 1e12),
             outline: WHITE,
+            draft: None,
         },
         Annotation::Marker {
+            draft: None,
             id: "16".into(),
             position: p(nan, 0.0),
             number: 1,
@@ -674,6 +700,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Marker {
+            draft: None,
             id: "17".into(),
             position: p(5.0, 5.0),
             number: u32::MAX,
@@ -683,6 +710,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Marker {
+            draft: None,
             id: "17b".into(),
             position: p(5.0, 5.0),
             number: 7,
@@ -783,6 +811,7 @@ fn text_and_marker_with_system_font() {
 
     let mut b = canvas(60, 60);
     let a = [Annotation::Marker {
+        draft: None,
         id: "m".into(),
         position: p(30.0, 30.0),
         number: 12,
@@ -904,6 +933,7 @@ fn huge_shadow_is_skipped_with_warning() {
     let (w, h) = (4100u32, 4100u32);
     let mut b = canvas(w, h);
     let a = [Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -935,6 +965,7 @@ fn translucent_body_hides_halo() {
         v[3] = 255;
     }
     let a = [Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,
@@ -961,6 +992,7 @@ fn stamp_empty_label_draws_no_pill() {
         return;
     }
     let mk = |label: Option<&str>| Annotation::Stamp {
+        draft: None,
         id: "s".into(),
         position: p(250.0, 50.0),
         symbol: StampSymbol::Check,
@@ -983,6 +1015,7 @@ fn stamp_huge_radius_label_and_long_label_do_not_panic() {
     let fonts = FontSet::system();
     let mut b = canvas(200, 100);
     let a = [Annotation::Stamp {
+        draft: None,
         id: "s".into(),
         position: p(100.0, 50.0),
         symbol: StampSymbol::Check,
@@ -1003,6 +1036,7 @@ fn stamp_disc_shadow_does_not_darken_pill() {
         return;
     }
     let mk = |label: Option<&str>| Annotation::Stamp {
+        draft: None,
         id: "s".into(),
         position: p(250.0, 50.0),
         symbol: StampSymbol::Check,
@@ -1056,6 +1090,7 @@ fn transparent_color_leaves_only_the_border() {
         a: 255,
     };
     let shape = |outline| Annotation::Rect {
+        draft: None,
         spotlight: None,
         magnify: None,
         glass: false,

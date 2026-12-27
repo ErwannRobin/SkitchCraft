@@ -261,7 +261,36 @@ fn locate(h: &[f64; 3], t: f64) -> (usize, f64) {
     }
 }
 
-fn quad(a: (f64, f64), c: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
+/// The arrow's own axes: its length and the mapping of `(s, d)` to the plane; `None` when the centerline is shorter than
+/// 1 or an input is not finite. Mirrors `arrowFrame` in the UI.
+pub(crate) struct Frame {
+    curve: Curve,
+    /// Length of the centerline.
+    pub len: f64,
+}
+
+impl Frame {
+    pub fn new(start: Point, end: Point, via: Option<Point>, via2: Option<Point>) -> Option<Frame> {
+        let finite = [start.x, start.y, end.x, end.y]
+            .into_iter()
+            .chain(via.into_iter().chain(via2).flat_map(|v| [v.x, v.y]))
+            .all(f64::is_finite);
+        if !finite {
+            return None;
+        }
+        let curve = Curve::new(start, end, via, via2);
+        let len = curve.len[SAMPLES];
+        (len.is_finite() && len >= 1.0).then_some(Frame { curve, len })
+    }
+
+    /// The point at arc length `s` along the centerline and `d` to its side.
+    pub fn map(&self, s: f64, d: f64) -> Point {
+        self.curve.map(s, d)
+    }
+}
+
+/// Point at `t` of the quadratic Bézier curve from `a` to `b` with control point `c`.
+pub(crate) fn quad(a: (f64, f64), c: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
     let (u, v, w) = ((1.0 - t) * (1.0 - t), 2.0 * (1.0 - t) * t, t * t);
     (u * a.0 + v * c.0 + w * b.0, u * a.1 + v * c.1 + w * b.1)
 }
@@ -284,17 +313,7 @@ pub fn arrow_centerline(
     via: Option<Point>,
     via2: Option<Point>,
 ) -> Option<Vec<Point>> {
-    let finite = [start.x, start.y, end.x, end.y]
-        .into_iter()
-        .chain(via.into_iter().chain(via2).flat_map(|v| [v.x, v.y]))
-        .all(f64::is_finite);
-    if !finite {
-        return None;
-    }
-    let curve = Curve::new(start, end, via, via2);
-    if !curve.len[SAMPLES].is_finite() || curve.len[SAMPLES] < 1.0 {
-        return None;
-    }
+    let curve = Frame::new(start, end, via, via2)?.curve;
     let n = shaft_steps(via, via2);
     Some((0..=n).map(|k| curve.at(k as f64 / n as f64)).collect())
 }
@@ -311,18 +330,8 @@ pub fn arrow_outline(
     via2: Option<Point>,
     width: f64,
 ) -> Option<Vec<Point>> {
-    let finite = [start.x, start.y, end.x, end.y, width]
-        .into_iter()
-        .chain(via.into_iter().chain(via2).flat_map(|v| [v.x, v.y]))
-        .all(f64::is_finite);
-    if !finite {
-        return None;
-    }
-    let curve = Curve::new(start, end, via, via2);
-    let l = curve.len[SAMPLES];
-    if !l.is_finite() || l < 1.0 {
-        return None;
-    }
+    let frame = Frame::new(start, end, via, via2).filter(|_| width.is_finite())?;
+    let l = frame.len;
     let w = width.max(0.0);
     let h = (3.6 * w).max(12.0).min(0.6 * l);
     let hw = 0.48 * h;
@@ -354,5 +363,5 @@ pub fn arrow_outline(
         let a = k as f64 * std::f64::consts::PI / 6.0;
         uv.push((-t0 * a.sin(), -t0 * a.cos()));
     }
-    Some(uv.into_iter().map(|(s, d)| curve.map(s, d)).collect())
+    Some(uv.into_iter().map(|(s, d)| frame.map(s, d)).collect())
 }

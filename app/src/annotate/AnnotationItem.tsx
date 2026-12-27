@@ -3,9 +3,11 @@ import type { AnimationPlayer } from './animationPlayer';
 import { emojiImage } from '../lib/nativeEmoji';
 import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 import {
-  annotationBounds, arrowCurve, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
+  arrowCurve, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
   PILL_FILL, pivotOf, rgba, rotationOf, shadowEmoji, shadowStamp, shadowStroked, shadowText, stampIconTransform, stampLabelLayout, stampSymbol, textLayout,
 } from './geometry';
+import { CHALK_SIZE, draftArrow, draftDisc, draftPill, draftSeed, draftShapeOf, draftStroke, drawnBounds, grainOf } from './draft';
+import chalk from '../../../assets/textures/chalk.png?inline';
 import { iconOf, stampIconDrawing, useStampIcons } from '../lib/stampIcons';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { EditedLine } from './EditedLine';
@@ -15,26 +17,50 @@ import { PixelatePreview, type FetchRef, type ImageLayer } from './PixelatePrevi
 const col = (c: Color) => rgba(c);
 const opaque = (c: Color) => rgba({ ...c, a: 255 });
 const pts = (p: Point[]) => p.map((q) => `${q.x},${q.y}`).join(' ');
+const closed = (p: Point[]) => `M${pts(p)}Z`;
 const WHITE = '#fff';
 const OUTLINE_DEFAULT: Color = { r: 255, g: 255, b: 255, a: 255 };
 
+/** The chalk of the Draft style, once in the layer: each draft annotation lays it its own way (`Finish`). Inline, so the copy
+ * of the layer that the web build exports holds it too. */
+export const ChalkTile = () => (
+  <pattern id="chalk" width={CHALK_SIZE} height={CHALK_SIZE} patternUnits="userSpaceOnUse"><image href={chalk} width={CHALK_SIZE} height={CHALK_SIZE} /></pattern>
+);
+
 /**
  * Shadow filter on an outer, unrotated group (the shadow keeps falling straight down), rotation on an inner group.
- * `bounds` is the axis-aligned bounds of the rotated body; the halo is covered by `pad`.
+ * `bounds` is the axis-aligned bounds of the rotated body; the halo is covered by `pad`. A draft annotation is drawn in
+ * chalk: border, body and shadow are thinned by the tile (`Canvas::finish_with` in sc-annotate), but not `top`, what is
+ * written on the body.
  */
-function Finish({ id, a, bounds, shadow, pad, filters, alpha, children }: {
-  id: string; a: Annotation; bounds: Rect; shadow: number; pad: number; filters: boolean; alpha: number; children: ReactNode;
+function Finish({ id, a, bounds, shadow, pad, filters, alpha, children, top }: {
+  id: string; a: Annotation; bounds: Rect; shadow: number; pad: number; filters: boolean; alpha: number; children: ReactNode; top?: ReactNode;
 }) {
   const region = padRect(bounds, pad + 3 * shadow);
-  const rot = rotationOf(a), pv = pivotOf(a);
-  return (
-    <g opacity={alpha < 1 ? alpha : undefined} filter={filters ? `url(#sh-${id})` : undefined}>
+  const rot = rotationOf(a), pv = pivotOf(a), grain = grainOf(a);
+  const opacity = alpha < 1 ? alpha : undefined, turn = rot && pv ? `rotate(${rot} ${pv.x} ${pv.y})` : undefined;
+  const finished = (
+    // the filter, then the mask, on one element: around a filtered group, WebKit cuts the shadow off
+    <g opacity={grain ? undefined : opacity} filter={filters ? `url(#sh-${id})` : undefined} mask={grain ? `url(#ck-${id})` : undefined}>
       {filters && (
         <filter id={`sh-${id}`} filterUnits="userSpaceOnUse" x={region.x} y={region.y} width={region.width} height={region.height + shadow}>
           <feDropShadow dx={0} dy={shadow} stdDeviation={shadow / 2} floodColor="#000" floodOpacity={0.35} />
         </filter>
       )}
-      <g transform={rot && pv ? `rotate(${rot} ${pv.x} ${pv.y})` : undefined}>{children}</g>
+      <g transform={turn}>{children}{!grain && top}</g>
+    </g>
+  );
+  if (!grain) return finished;
+  const box = { x: region.x, y: region.y, width: region.width, height: region.height + shadow }, { anchor, scale, shift, least } = grain;
+  return (
+    <g opacity={opacity}>
+      <pattern id={`gr-${id}`} href="#chalk" patternTransform={`${turn ?? ''} translate(${anchor.x} ${anchor.y}) scale(${scale}) translate(${-shift[0]} ${-shift[1]})`} />
+      <mask id={`ck-${id}`} maskUnits="userSpaceOnUse" {...box}>
+        {least > 0 && <rect {...box} fill={WHITE} opacity={least} />}
+        <rect {...box} fill={`url(#gr-${id})`} />
+      </mask>
+      {finished}
+      {top && <g transform={turn}>{top}</g>}
     </g>
   );
 }
@@ -46,7 +72,7 @@ function Finish({ id, a, bounds, shadow, pad, filters, alpha, children }: {
 function HaloBody({ id, a, pad, hollow, color, halo, body }: { id: string; a: Annotation; pad: number; hollow: boolean; color: Color; halo: ReactNode; body(paint: string): ReactNode }) {
   if (!hollow) return <>{halo}{body(opaque(color))}</>;
   // inside the rotated group: the box of the unrotated element
-  const r = padRect(annotationBounds({ ...a, rotation: 0 } as Annotation, measureText), pad + 1);
+  const r = padRect(drawnBounds({ ...a, rotation: 0 } as Annotation, measureText), pad + 1);
   return (
     <>
       <mask id={`cut-${id}`} maskUnits="userSpaceOnUse" x={r.x} y={r.y} width={r.width} height={r.height}>
@@ -56,6 +82,12 @@ function HaloBody({ id, a, pad, hollow, color, halo, body }: { id: string; a: An
       <g mask={`url(#cut-${id})`}>{halo}</g>
     </>
   );
+}
+
+/** The disc of a marker or a stamp, clean or (with a seed) in the Draft style. `icon`: its `data-stamp-icon`. */
+function Disc({ c, r, seed, paint, icon }: { c: Point; r: number; seed: number | null; paint: React.SVGProps<SVGPathElement & SVGCircleElement>; icon?: string }) {
+  const props = { ...(paint as object), 'data-stamp-icon': icon };
+  return seed === null ? <circle cx={c.x} cy={c.y} r={r} {...props} /> : <path d={closed(draftDisc(c, r, seed))} strokeLinejoin="round" {...props} />;
 }
 
 const DIRS16 = Array.from({ length: 16 }, (_, k) => [Math.cos((2 * Math.PI * k) / 16), Math.sin((2 * Math.PI * k) / 16)] as const);
@@ -94,10 +126,10 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
   const halo = outline.a > 0 ? col(outline) : null;
   const hollow = (c: Color) => c.a === 0 && halo !== null;
   const alpha = (c: Color) => (hollow(c) ? 1 : c.a / 255);
-  const bounds = annotationBounds(a, measureText);
+  const bounds = drawnBounds(a, measureText), seed = draftSeed(a);
   switch (a.kind) {
     case 'arrow': {
-      if (a.head === false) {
+      if (a.head === false && seed === null) {
         const w = a.stroke.width, o = haloStroked(w), p = pts(arrowCurve(a.start, a.end, a.via, a.via2));
         return (
           <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
@@ -107,9 +139,10 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
           </Finish>
         );
       }
-      const poly = arrowOutline(a.start, a.end, a.via, a.via2, a.stroke.width);
+      const poly = seed === null ? arrowOutline(a.start, a.end, a.via, a.via2, a.stroke.width) : draftArrow(a.start, a.end, a.via, a.via2, a.stroke.width, a.head !== false, seed);
       if (!poly) return null;
-      const w = a.stroke.width, o = haloArrow(w), p = pts(poly);
+      // a draft line is a filled outline too (its width is uneven), with the halo of a line
+      const w = a.stroke.width, o = a.head === false ? haloStroked(w) : haloArrow(w), p = pts(poly);
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
           <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.stroke.color)} color={a.stroke.color}
@@ -120,7 +153,10 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
     }
     case 'rect': case 'ellipse': {
       const w = a.stroke?.width ?? 0, o = haloStroked(w), b = a.bounds;
-      const shape = (extra: React.SVGProps<SVGRectElement & SVGEllipseElement>) => a.kind === 'rect'
+      const draft = draftShapeOf(a), area = draft && closed(draft.area), lines = draft && w > 0 && draft.strokes.map(closed).join('');
+      const shape = (extra: React.SVGProps<SVGRectElement & SVGEllipseElement>) => draft
+        ? <path d={area!} {...(extra as object)} />
+        : a.kind === 'rect'
         ? <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={clampCornerRadius(a.cornerRadius, b.width, b.height)} {...(extra as object)} />
         : <ellipse cx={b.x + b.width / 2} cy={b.y + b.height / 2} rx={b.width / 2} ry={b.height / 2} {...(extra as object)} />;
       const ink = a.stroke?.color ?? a.fill, cut = !!ink && hollow(ink) && !(a.fill && a.fill.a > 0);
@@ -129,11 +165,13 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
           {/* halo first, under everything (as the exporter): a filled shape keeps one clean edge */}
           {ink && (
             <HaloBody id={a.id} a={a} pad={o} hollow={cut} color={ink}
-              halo={halo && shape({ fill: 'none', stroke: halo, strokeWidth: w + 2 * o, strokeLinejoin: 'round' })}
+              // the lines of a draft shape are outlines to fill: their border is a ring around them
+              halo={halo && (lines ? <path d={lines} fill="none" stroke={halo} strokeWidth={2 * o} strokeLinejoin="round" />
+                : shape({ fill: 'none', stroke: halo, strokeWidth: w + 2 * o, strokeLinejoin: 'round' }))}
               body={(c) => (
                 <>
                   {a.fill && shape({ fill: cut ? c : col(a.fill), stroke: 'none' })}
-                  {a.stroke && (cut || a.stroke.color.a > 0) && shape({ fill: 'none', stroke: c, strokeWidth: w, strokeLinejoin: 'round' })}
+                  {a.stroke && (cut || a.stroke.color.a > 0) && (lines ? <path d={lines} fill={c} /> : shape({ fill: 'none', stroke: c, strokeWidth: w, strokeLinejoin: 'round' }))}
                 </>
               )} />
           )}
@@ -148,24 +186,27 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       if (a.points.length < 1) return null;
       const w = a.stroke.width, p = pts(a.points.length === 1 ? [a.points[0], a.points[0]] : a.points);
       if (a.highlighter) return <polyline points={p} fill="none" stroke={col(a.stroke.color)} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />;
-      const o = haloStroked(w);
+      const o = haloStroked(w), rough = seed === null ? null : draftStroke(a.points, w, seed).map(closed).join('');
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
           <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.stroke.color)} color={a.stroke.color}
-            halo={halo && <polyline points={p} fill="none" stroke={halo} strokeWidth={w + 2 * o} strokeLinejoin="round" strokeLinecap="round" />}
-            body={(c) => <polyline points={p} fill="none" stroke={c} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />} />
+            halo={halo && (rough !== null ? <path d={rough} fill="none" stroke={halo} strokeWidth={2 * o} strokeLinejoin="round" />
+              : <polyline points={p} fill="none" stroke={halo} strokeWidth={w + 2 * o} strokeLinejoin="round" strokeLinecap="round" />)}
+            body={(c) => (rough !== null ? <path d={rough} fill={c} />
+              : <polyline points={p} fill="none" stroke={c} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />)} />
         </Finish>
       );
     }
     case 'marker': {
       const m = markerLayout(a.position, a.radius), o = haloStamp(a.radius);
+      const disc = (paint: React.SVGProps<SVGPathElement & SVGCircleElement>) => <Disc c={a.position} r={a.radius} seed={seed} paint={paint} />;
       return (
-        <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(a.radius)} pad={o} filters={filters} alpha={alpha(a.color)}>
+        <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(a.radius)} pad={o} filters={filters} alpha={alpha(a.color)}
+          // without a disc under it, the number takes the border's color
+          top={<text x={a.position.x} y={m.baselineY} fontSize={m.fontSize} fontWeight="bold" textAnchor="middle" fill={hollow(a.color) && halo ? halo : WHITE} fontFamily={FONT_STACK}>{a.number}</text>}>
           <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.color)} color={a.color}
-            halo={halo && <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill="none" stroke={halo} strokeWidth={2 * o} />}
-            body={(c) => <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill={c} />} />
-          {/* without a disc under it, the number takes the border's color */}
-          <text x={a.position.x} y={m.baselineY} fontSize={m.fontSize} fontWeight="bold" textAnchor="middle" fill={hollow(a.color) && halo ? halo : WHITE} fontFamily={FONT_STACK}>{a.number}</text>
+            halo={halo && disc({ fill: 'none', stroke: halo, strokeWidth: 2 * o })}
+            body={(c) => disc({ fill: c })} />
         </Finish>
       );
     }
@@ -174,24 +215,31 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       const drawing = stampIconDrawing(iconOf(a), stampIcons.state, stampIcons.icons);
       const sym = drawing === 'symbol' ? stampSymbol(a.symbol, c, r) : null;
       const lab = a.label ? stampLabelLayout(c, r, measureText(a.label, 0.62 * r)) : null;
-      return (
-        <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(r)} pad={o} filters={filters} alpha={a.color.a / 255}>
-          {lab && a.label && (
-            <>
-              {halo && <rect x={lab.pill.x} y={lab.pill.y} width={lab.pill.width} height={lab.pill.height} rx={lab.rx} fill="none" stroke={halo} strokeWidth={2 * o} strokeLinejoin="round" />}
-              <rect x={lab.pill.x} y={lab.pill.y} width={lab.pill.width} height={lab.pill.height} rx={lab.rx} fill={col(PILL_FILL)} />
-              <text x={lab.textX} y={lab.baselineY} fontSize={lab.fontSize} fontWeight="bold" fill={WHITE} fontFamily={FONT_STACK}>{a.label}</text>
-            </>
-          )}
-          {halo && <circle cx={c.x} cy={c.y} r={r} fill="none" stroke={halo} strokeWidth={2 * o} />}
-          {/* data-stamp-icon: what a stamp with an icon shows, for the web export, which copies this layer (lib/web/canvas.ts) */}
-          <circle cx={c.x} cy={c.y} r={r} fill={opaque(a.color)} data-stamp-icon={iconOf(a) === null ? undefined : stampIcons.icons ? 'loaded' : drawing === 'wait' ? 'wait' : 'failed'} />
+      const pill = lab && ((paint: React.SVGProps<SVGPathElement & SVGRectElement>) => seed === null
+        ? <rect x={lab.pill.x} y={lab.pill.y} width={lab.pill.width} height={lab.pill.height} rx={lab.rx} {...(paint as object)} />
+        : <path d={closed(draftPill(lab.pill, lab.rx, r, seed))} {...(paint as object)} />);
+      const top = (
+        <>
+          {lab && <text x={lab.textX} y={lab.baselineY} fontSize={lab.fontSize} fontWeight="bold" fill={WHITE} fontFamily={FONT_STACK}>{a.label}</text>}
           {Array.isArray(drawing) && <g transform={stampIconTransform(c, r)} fill={WHITE}>{drawing.map((d, i) => <path key={i} d={d} />)}</g>}
           {sym?.type === 'polyline' && <polyline points={pts(sym.points)} fill="none" stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" strokeLinejoin="round" />}
           {sym?.type === 'lines' && sym.segments.map((s, i) => <line key={i} x1={s[0].x} y1={s[0].y} x2={s[1].x} y2={s[1].y} stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" />)}
           {sym?.type === 'path' && <path d={sym.d} fill={WHITE} />}
           {sym?.type === 'path' && sym.strokeD && <path d={sym.strokeD} fill="none" stroke={WHITE} strokeWidth={sym.stroke} strokeLinecap="round" />}
           {sym?.type === 'glyph' && <text x={c.x} y={sym.baselineY} fontSize={sym.fontSize} fontWeight="bold" textAnchor="middle" fill={WHITE} fontFamily={FONT_STACK}>{sym.text}</text>}
+        </>
+      );
+      return (
+        <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(r)} pad={o} filters={filters} alpha={a.color.a / 255} top={top}>
+          {pill && (
+            <>
+              {halo && pill({ fill: 'none', stroke: halo, strokeWidth: 2 * o, strokeLinejoin: 'round' })}
+              {pill({ fill: col(PILL_FILL) })}
+            </>
+          )}
+          {halo && <Disc c={c} r={r} seed={seed} paint={{ fill: 'none', stroke: halo, strokeWidth: 2 * o }} />}
+          {/* data-stamp-icon: what a stamp with an icon shows, for the web export, which copies this layer (lib/web/canvas.ts) */}
+          <Disc c={c} r={r} seed={seed} paint={{ fill: opaque(a.color) }} icon={iconOf(a) === null ? undefined : stampIcons.icons ? 'loaded' : drawing === 'wait' ? 'wait' : 'failed'} />
         </Finish>
       );
     }

@@ -2,7 +2,7 @@ import { Fragment, useId, useMemo, useRef, type ReactNode } from 'react';
 import type { Annotation, Rect } from '../lib/types';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
-import { AnnotationItem } from './AnnotationItem';
+import { AnnotationItem, ChalkTile } from './AnnotationItem';
 import type { ImageLayer, Redaction } from './PixelatePreview';
 import { paintOrder } from './geometry';
 import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay, SnapGuidesOverlay } from './SelectionOverlay';
@@ -119,6 +119,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
     <>
       <svg className="annot-layer" width={vp.width} height={vp.height} aria-label={t('Annotations')} role="img" style={{ pointerEvents: 'none' }}>
         <defs>
+          <ChalkTile />
           <pattern id="hatch" width={hs} height={hs} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width={hs} height={hs} fill="#888" />
             <line x1="0" y1="0" x2="0" y2={hs} stroke="#222" strokeWidth={hs / 3} />

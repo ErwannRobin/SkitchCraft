@@ -76,7 +76,8 @@ import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
 import type { PdfDoc } from './lib/pdf';
 import { flatWords, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
-import { annotationBounds, defaultStrokeWidth, hitTest, newId } from './annotate/geometry';
+import { defaultStrokeWidth, hitTest, newId } from './annotate/geometry';
+import { drawnBounds } from './annotate/draft';
 import { decodeAnnotations, encodeAnnotations, pasteCopies } from './annotate/annotationClipboard';
 import { keepRedactionsInside } from './annotate/keepInside';
 import { placeImageBounds } from './annotate/placeImage';
@@ -2925,7 +2926,7 @@ export default function App({ backend }: { backend: Backend }) {
       const found = await backend.contentBounds(d.docId);
       const a = annot.current;
       if (a.displayDoc?.docId !== d.docId || !a.cropDraft) return;
-      const box = contentCrop(found, a.annotations.map((x) => annotationBounds(x, measureText)), d.width, d.height);
+      const box = contentCrop(found, a.annotations.map((x) => drawnBounds(x, measureText)), d.width, d.height);
       if (!box) { notify('edit', found ? 'No margin to trim' : 'No plain margin found', found ? 'The content already fills the picture.' : 'Draw the crop box by hand.'); return; }
       a.setCropRatio({ id: 'free', portrait: false });
       a.setCropRect(box);
