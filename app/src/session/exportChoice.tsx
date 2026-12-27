@@ -163,7 +163,7 @@ export type ExportChoiceState = ReturnType<typeof useExportChoice>;
 export function PictureOptions({ c, notes }: { c: ExportChoiceState; notes?: boolean }) {
   if (c.extra) return null;
   const { format, quality, lossless, compress } = c;
-  const compressNote = t('Keeps at most 256 colors, like TinyPNG: ideal for screenshots, photos may lose fine shades.');
+  const compressNote = t('Keeps at most 256 colors: ideal for screenshots, photos may lose fine shades.');
   return (<>
     {format === 'webp' && (
       <label className="dlg-check"><input type="checkbox" checked={lossless} onChange={(e) => c.setLossless(e.target.checked)} /> {t('Lossless WebP')}</label>

@@ -574,7 +574,7 @@ const strings: Record<string, string> = {
   "Export": "書き出し",
   "Lossless WebP": "可逆圧縮WebP",
   "Compress (much smaller file)": "圧縮（ファイルを大幅に小さく）",
-  "Keeps at most 256 colors, like TinyPNG: ideal for screenshots, photos may lose fine shades.": "TinyPNG と同様に最大 256 色に減らします。スクリーンショットに最適ですが、写真では細かな色の階調が失われることがあります。",
+  "Keeps at most 256 colors: ideal for screenshots, photos may lose fine shades.": "最大 256 色に減らします。スクリーンショットに最適ですが、写真では細かな色の階調が失われることがあります。",
   "Compress PNG (at most 256 colors)": "PNG を圧縮（最大 256 色）",
   "Keeps annotations on their own layer; they become pixels when reopened.": "注釈は別のレイヤーに保持され、再度開くとピクセルになります。",
   "Annotations are flattened into the exported image.": "注釈は書き出す画像に統合されます。",

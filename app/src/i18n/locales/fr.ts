@@ -574,7 +574,7 @@ const strings: Record<string, string> = {
   "Export": "Exporter",
   "Lossless WebP": "WebP sans perte",
   "Compress (much smaller file)": "Compresser (fichier bien plus léger)",
-  "Keeps at most 256 colors, like TinyPNG: ideal for screenshots, photos may lose fine shades.": "Garde au plus 256 couleurs, comme TinyPNG : idéal pour les captures d’écran, les photos peuvent perdre des nuances fines.",
+  "Keeps at most 256 colors: ideal for screenshots, photos may lose fine shades.": "Garde au plus 256 couleurs : idéal pour les captures d’écran, les photos peuvent perdre des nuances fines.",
   "Compress PNG (at most 256 colors)": "Compresser les PNG (256 couleurs au plus)",
   "Keeps annotations on their own layer; they become pixels when reopened.": "Les annotations restent sur leur propre calque ; elles deviennent des pixels à la réouverture.",
   "Annotations are flattened into the exported image.": "Les annotations sont aplaties dans l’image exportée.",
