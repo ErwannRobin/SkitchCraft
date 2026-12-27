@@ -54,7 +54,7 @@ theme, 1280 × 800 CSS pixels, deviceScaleFactor 2 (2560 × 1600 frames).
 | 1 | Open | Clicks the plain `Dashboard.png` in the welcome screen's recent list (or ⌘O → mock picker). The picture opens, zoom-to-fit. | Opens in a blink, status bar (size, zoom) | 3 |
 | 2 | Arrow + text | Presses **Arrow** (A) in the tool strip, drags a curved arrow to the conversion card; presses **Text** (T), clicks, types "Why did conversion drop?" — the halo shows. | Skitch-style arrow, text halo | 7 |
 | 3 | Steps + shape | **Step** (N): three clicks → 1, 2, 3 on three widgets. **Shape** (R): drags a rounded rectangle round the chart. | Tutorial numbers, shapes | 6 |
-| 4 | Style follows selection | **Select** (V), clicks the rectangle, picks another colour and the thick size in the context bar; ⌘D duplicate, then ⌘Z to undo it. | Restyle, duplicate, undo | 5 |
+| 4 | Style follows selection | **Select** (V), clicks the rectangle, picks another colour in the tool strip and the thick size in the context bar; ⌘D duplicate, then ⌘Z to undo it. | Restyle, duplicate, undo | 5 |
 | 5 | Stamps & stickers | Opens the stamp/sticker panel, drops the **Approved** stamp (edits its label), searches "party" in stickers and drops 🎉. | Stamps, emoji stickers | 6 |
 | 6 | Redact | **Redact** (B), method **Pixelate**, drags over the e-mail column: live preview, then burned in. | Safe redaction | 5 |
 | 7 | Share | ⌘C → the app's toast "Copied"; then **Save as** sheet: format list (PNG, JPEG, WebP, PDF, `.skitchcraft`), picks PNG. | Copy, export formats | 5 |
