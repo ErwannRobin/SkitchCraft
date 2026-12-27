@@ -7,7 +7,7 @@
 // colors and size go to its border; with drawings selected, the size button shows and changes theirs). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { TOOL_KEYS, type ToolStyle } from '../annotate/toolState';
+import { TOOL_KEYS, sizeVariant, type ToolStyle } from '../annotate/toolState';
 import { t } from '../i18n';
 import { isTauri, type Backend } from '../lib/backend';
 import { emojiInfo } from '../lib/emoji';
@@ -352,7 +352,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const paused = r.phase === 'paused' || r.phase === 'pausing';
   // the selected drawings' size (they change with it), else the tool's
   const ctx = selItem ? sizeContext('select', undefined, sizeSubject(selItem.item))
-    : tool === 'stamp' ? sizeContext('select', undefined, 'emoji') : sizeContext(tool, tool === 'pen' ? style.pen : style.shape);
+    : tool === 'stamp' ? sizeContext('select', undefined, 'emoji') : sizeContext(tool, sizeVariant(tool, style));
   const shownSize = selItem?.size ?? style.size;
   const sizeLabel = ctx ? sizeTitle(ctx, shownSize) : t('Size');
   const sizeGlyph = selItem ? sizeToolGlyph('select', style.shape, style.pen, selItem.item) : tool === 'stamp' ? EMOJI_GLYPH : sizeToolGlyph(tool, style.shape, style.pen);

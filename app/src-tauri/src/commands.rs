@@ -633,7 +633,8 @@ const DOC_JSON: &str = "skitchcraft/document.json";
 /// it ([`document_version`]), so an older app still opens every document it understands.
 pub(crate) const DOC_VERSION: u32 = 4;
 
-/// The `.skitchcraft` version of a document: 4 with a triangle (an older app does not know it), else 3 with a
+/// The `.skitchcraft` version of a document: 4 with a triangle (an older app does not know it) or a shape that is a
+/// highlight (an older app would draw its outline), else 3 with a
 /// two-bend arrow (an older app would draw it with one bend), else
 /// 2 with a backdrop (an app that only reads version 1 would drop it without a word, and lose it at the next save: it
 /// refuses the file with "saved by a newer SkitchCraft"), else 1. `annotations`: the objects as they are written.
@@ -649,7 +650,7 @@ pub(crate) fn document_version(
     let any = |f: &dyn Fn(&serde_json::Value) -> bool| {
         annotations.as_array().is_some_and(|l| l.iter().any(f))
     };
-    if any(&|a| a["kind"] == "triangle") {
+    if any(&|a| a["kind"] == "triangle" || a["highlight"] == true) {
         4
     } else if any(&two_bends) {
         3
@@ -1952,6 +1953,14 @@ mod tests {
         save_document_impl(&state, opened.id, Some(&src), &triangle, None, None, &out).unwrap();
         assert_eq!(saved_json(&out)["version"], 4);
         assert_eq!(open_document_impl(&out).unwrap().annotations, triangle);
+        // and so does a highlight
+        let highlight = serde_json::json!([
+            {"kind": "rect", "id": "h", "bounds": {"x": 4, "y": 4, "width": 20, "height": 12}, "cornerRadius": 0, "highlight": true,
+             "stroke": {"color": {"r": 255, "g": 0, "b": 0, "a": 255}, "width": 2}, "fill": null}
+        ]);
+        save_document_impl(&state, opened.id, Some(&src), &highlight, None, None, &out).unwrap();
+        assert_eq!(saved_json(&out)["version"], 4);
+        assert_eq!(open_document_impl(&out).unwrap().annotations, highlight);
         // a version this app does not know is refused with a clear message (what an app that only reads
         // version 1 answers to a document with a backdrop: it never opens it without the backdrop)
         let doc = sc_ora::read(&out, &sc_ora::Limits::default())
@@ -3203,6 +3212,7 @@ mod tests {
                 glass: false,
                 cast_shadow: false,
                 draft: None,
+                highlight: false,
             },
         );
         let ora = dir.path().join("o.ora");

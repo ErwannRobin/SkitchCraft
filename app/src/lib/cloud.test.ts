@@ -38,6 +38,7 @@ describe('sidecar', () => {
     expect(bent({ via: { x: 30, y: 20 }, via2: { x: 60, y: 5 } })).toEqual([[10, 10], [30, 20], [60, 5], [90, 10]]);
     const tri: Annotation = { kind: 'triangle', id: 't', bounds: { x: 10, y: 10, width: 40, height: 40 }, apex: 0, rotation: 90, stroke: { color: red, width: 4 }, fill: null };
     expect(buildSidecar([tri], null, 200, 100).annotations[0]).toMatchObject({ kind: 'triangle', x: 10, width: 40, rotation: 90, points: [[50, 10], [10, 50], [10, 10]] });
+    expect(buildSidecar([{ ...tri, highlight: true }], null, 200, 100).annotations).toEqual([{ kind: 'highlight', x: 10, y: 10, width: 40, height: 40, color: expect.stringMatching(/^#ff0000/), rotation: 90 }]);
     expect(s.annotations[0]).toMatchObject({ x: 10, y: 10, color: '#ff0000', stroke_width: 4, points: [[10, 10], [50, 40]] });
     expect(s.annotations[2]).toMatchObject({ x: 0, y: 0, text: 'fix this margin' });
   });

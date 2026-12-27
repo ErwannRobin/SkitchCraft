@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
-  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, fillFor, paletteTools, shapeFillOf, shapeFillPatch, shapeFills,
+  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, drawsHighlight, fillFor, paletteTools, shapeFillOf, shapeFillPatch, shapeFills, sizeVariant,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeFill, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
 import { canBeDraft } from '../annotate/draft';
@@ -19,9 +19,9 @@ import { keyTip, useKeysShown } from './shortcutHints';
 import { useAdvanced } from './advancedMode';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
-  { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'triangle', label: 'Triangle' }, { id: 'highlightBox', label: 'Highlight box' },
+  { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'triangle', label: 'Triangle' },
 ];
-const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', spotlight: 'Spotlight', magnifier: 'Magnifier' };
+const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', highlight: 'Highlight', spotlight: 'Spotlight', magnifier: 'Magnifier' };
 const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }, { id: 'smart', label: 'Smart draw' }];
 const REDACTS: { id: RedactVariant; label: string }[] = [
   { id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' },
@@ -83,7 +83,7 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
   };
   const endHold = () => window.clearTimeout(hold.current.timer);
   const choose = (patch: StylePatch) => { annot.setStyle(patch); annot.setTool(tool); close(); };
-  const fillable = st.shape !== 'highlightBox' && st.shape !== 'line';
+  const fillable = st.shape !== 'line';
   const [advanced] = useAdvanced();
   const fill = fillFor(st.shape, shapeFillOf(st)), fills = shapeFills(advanced, fill, st.shape).map((id) => ({ id, label: FILL_LABEL[id] }));
   const chooseFill = (f: ShapeFill) => {
@@ -118,7 +118,7 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
           ))}
           {tool === 'shape' && fills.map((f) => (
             <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && fill === f.id} aria-disabled={!fillable} aria-label={t(f.label)}
-              title={fillable ? f.label : `${f.label} (not for highlight box or line)`} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.id)}>
+              title={t(f.label)} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.id)}>
               <GlyphIcon g={FILL_GLYPH[f.id]} />
             </button>
           ))}
@@ -258,14 +258,14 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
   // transparent is offered where it can apply: not for highlights and stamps
   const { tool, style } = annot, picked = annot.annotations.filter((a) => annot.selectedIds.includes(a.id));
   const clearable = picked.length ? picked.some(canBeTransparent)
-    : !(tool === 'pen' && style.pen === 'highlighter') && !(tool === 'shape' && style.shape === 'highlightBox') && tool !== 'stamp';
-  // the style is for arrows, lines, shapes (not the triangle), pen strokes, steps and stamps; with no tool in hand it is set for the next ones
+    : !(tool === 'pen' && style.pen === 'highlighter') && !(tool === 'shape' && drawsHighlight(style)) && tool !== 'stamp';
+  // the style is for arrows, lines, shapes (not highlights), pen strokes, steps and stamps; with no tool in hand it is set for the next ones
   const styled = picked.length ? picked.some(canBeDraft)
-    : tool === 'select' || tool === 'arrow' || (tool === 'shape' && style.shape !== 'highlightBox' && style.shape !== 'triangle') || (tool === 'pen' && style.pen !== 'highlighter') || tool === 'marker' || (tool === 'stamp' && annot.stampItem?.type !== 'emoji');
+    : tool === 'select' || tool === 'arrow' || (tool === 'shape' && !drawsHighlight(style)) || (tool === 'pen' && style.pen !== 'highlighter') || tool === 'marker' || (tool === 'stamp' && annot.stampItem?.type !== 'emoji');
   // a transparent element is only its border: "none" is not offered then
   const borders = shown.color.a === 0 ? OUTLINE_CHOICES.filter((c) => c.color.a > 0) : OUTLINE_CHOICES;
   const selected = annot.annotations.find((a) => annot.selectedIds.includes(a.id));
-  const sizeCtx = sizeContext(annot.tool, annot.tool === 'pen' ? annot.style.pen : annot.style.shape, selected ? sizeSubject(selected) : null);
+  const sizeCtx = sizeContext(annot.tool, sizeVariant(annot.tool, annot.style), selected ? sizeSubject(selected) : null);
   const glyph = sizeToolGlyph(annot.tool, annot.style.shape, annot.style.pen, selected);
   return (
     <nav className="palette" aria-label={t('Annotation tools')} style={ink.style} data-ink={ink.dark ? 'dark' : ink.light ? 'light' : undefined}>

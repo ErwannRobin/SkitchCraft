@@ -11,7 +11,7 @@ import { castShadowOf, glassLayers, outlinePath } from './glass';
 import { clampZoom, isMagnifier, lensOf, MAGNIFIER_ZOOM, setMagnifierZoom, sourcePoint, withLook, zoomSlider, zoomsLabel, type Lens, type Magnifier } from './magnifier';
 import { measureText } from './measure';
 import { MAX_NESTING, pageTextFirst, paintStack, shownBehind, type StackEntry } from './paintStack';
-import { convertBoxShape, fillAnnotation, magnifyAnnotation, restyleAnnotation, toolStyleFromAnnotation } from './restyle';
+import { convertBoxShape, fillAnnotation, highlightAnnotation, magnifyAnnotation, restyleAnnotation, toolStyleFromAnnotation } from './restyle';
 import { DEFAULT_STYLE, shapeFillOf, shapeFillPatch, shapeFills } from './toolState';
 import { editPointMap, mapAnnotation } from './transform';
 import type { Annotator } from './useAnnotator';
@@ -52,10 +52,10 @@ describe('the option of the shape tool', () => {
     expect(DEFAULT_STYLE.magnifierZoom).toBe(2);
   });
   it('is offered in advanced mode only; in simple mode it shows while it is on, to turn it off', () => {
-    expect(shapeFills(true, 'outline')).toEqual(['outline', 'filled', 'spotlight', 'magnifier']);
-    expect(shapeFills(false, 'outline')).toEqual(['outline', 'filled']);
-    expect(shapeFills(false, 'magnifier')).toEqual(['outline', 'filled', 'magnifier']);
-    expect(shapeFills(false, null)).toEqual(['outline', 'filled']);
+    expect(shapeFills(true, 'outline')).toEqual(['outline', 'filled', 'highlight', 'spotlight', 'magnifier']);
+    expect(shapeFills(false, 'outline')).toEqual(['outline', 'filled', 'highlight']);
+    expect(shapeFills(false, 'magnifier')).toEqual(['outline', 'filled', 'highlight', 'magnifier']);
+    expect(shapeFills(false, null)).toEqual(['outline', 'filled', 'highlight']);
   });
   it('turns a rectangle or an ellipse into a magnifier and back, and nothing else', () => {
     const filled = box('b', 0, 0, { fill: RED });
@@ -68,11 +68,11 @@ describe('the option of the shape tool', () => {
     expect(magnifyAnnotation(hidden, true, 3)).toBe(hidden);
     expect(magnifyAnnotation(bare, true, 3)).toBe(bare);
   });
-  it('is kept when the shape becomes another one, but not by a highlight box', () => {
+  it('is kept when the shape becomes another one, but not by a highlight', () => {
     const oval = convertBoxShape(mag('m', { magnify: 3 }), 'ellipse', 2);
     expect(oval).toMatchObject({ kind: 'ellipse', magnify: 3 });
     expect(convertBoxShape(oval, 'roundRect', 2)).toMatchObject({ kind: 'rect', magnify: 3 });
-    expect(convertBoxShape(oval, 'highlightBox', 2)).not.toHaveProperty('magnify');
+    expect(highlightAnnotation(oval, true, 2)).not.toHaveProperty('magnify');
   });
   it('is taken up by the tool from a picked shape, with its zoom', () => {
     expect(toolStyleFromAnnotation(mag('m', { magnify: 4 }), 2)).toMatchObject({ shape: 'rect', shapeFill: false, shapeSpotlight: false, shapeMagnifier: true, magnifierZoom: 4 });

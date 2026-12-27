@@ -48,6 +48,7 @@ fn turned(id: &str, bounds: Rect, shape: SpotlightShape, dim: f64, rotation: f64
             magnify: None,
             glass: false,
             cast_shadow: false,
+            highlight: false,
         },
         SpotlightShape::Ellipse => Annotation::Ellipse {
             draft: None,
@@ -61,6 +62,7 @@ fn turned(id: &str, bounds: Rect, shape: SpotlightShape, dim: f64, rotation: f64
             magnify: None,
             glass: false,
             cast_shadow: false,
+            highlight: false,
         },
     }
 }
@@ -90,6 +92,7 @@ fn red_box(id: &str, bounds: Rect) -> Annotation {
         magnify: None,
         glass: false,
         cast_shadow: false,
+        highlight: false,
     }
 }
 fn run(w: u32, h: u32, buf: &mut [u8], a: &[Annotation]) -> RenderReport {
@@ -132,6 +135,7 @@ fn the_shape_keeps_its_outline_over_the_dim_layer() {
         magnify: None,
         glass: false,
         cast_shadow: false,
+        highlight: false,
     };
     run(w, h, &mut b, &[shape]);
     assert_eq!(px(&b, w, 30, 10), [255, 0, 0, 255], "the outline is bright");

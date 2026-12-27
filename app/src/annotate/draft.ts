@@ -4,8 +4,9 @@
 // snapping and the selection. The exporter draws the same points (crates/sc-annotate/src/draft.rs); both sides are tested
 // on crates/sc-annotate/tests/fixtures/draft_shapes.json, so a change here is a change there. Pure.
 import type { Annotation, Point, Rect } from '../lib/types';
+import { isHighlight } from './highlight';
 import {
-  annotationBounds, approxMeasure, arrowFrame, bezier2, boundsOfPoints, clampCornerRadius, padRect, pivotOf, rectCorners, rotatePoint, rotationOf, stampLabelLayout,
+  annotationBounds, approxMeasure, arrowFrame, bezier2, boundsOfPoints, clampCornerRadius, padRect, pivotOf, rectCorners, rotatePoint, rotationOf, stampLabelLayout, trianglePoints,
   type Measure,
 } from './geometry';
 
@@ -13,7 +14,7 @@ const TAU = 2 * Math.PI;
 
 export type Draftable = Extract<Annotation, { draft?: number }>;
 /** Whether the Draft style changes how `a` looks. */
-export const canBeDraft = (a: Annotation): a is Draftable => a.kind === 'arrow' || a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'marker' || a.kind === 'stamp' || (a.kind === 'pen' && !a.highlighter);
+export const canBeDraft = (a: Annotation): a is Draftable => a.kind === 'arrow' || ((a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'triangle') && !isHighlight(a)) || a.kind === 'marker' || a.kind === 'stamp' || (a.kind === 'pen' && !a.highlighter);
 
 /** The seed of an annotation in the Draft style; null for a clean one (and for a value that is no seed: a file edited by hand). */
 export function draftSeed(a: Annotation): number | null {
@@ -51,7 +52,7 @@ function wave(rnd: () => number, freqs: Freqs, loop: boolean): (u: number) => nu
   return (u) => parts.reduce((sum, p) => sum + p.amp * Math.sin(TAU * p.freq * u + p.phase), 0);
 }
 
-/** What a draft rectangle or ellipse is made of: its area (closed; the fill) and its lines (the stroke), each a
+/** What a draft rectangle, ellipse or triangle is made of: its area (closed; the fill) and its lines (the stroke), each a
  * closed outline to fill: their width is uneven. */
 export interface DraftShape { area: Point[]; strokes: Point[][] }
 
@@ -147,14 +148,14 @@ function loopShape(spots: Spot[], from: number, overlap: number, b: Rect, w: num
 }
 
 const SIDE = 24;
-/** Four separate lines that cross at the corners. */
-function sharpRect(b: Rect, w: number, tight: boolean, rnd: () => number): DraftShape {
+/** Separate lines, one per side of the shape with the corners `clean` (clockwise, `b` around them), that cross at the corners. */
+function sharpShape(clean: Point[], b: Rect, w: number, tight: boolean, rnd: () => number): DraftShape {
   const amp = strayOf(b, w, tight);
-  const corners = rectCorners(b).map((p) => { const x = p.x + 0.8 * amp * (2 * rnd() - 1); return { x, y: p.y + 0.8 * amp * (2 * rnd() - 1) }; });
+  const corners = clean.map((p) => { const x = p.x + 0.8 * amp * (2 * rnd() - 1); return { x, y: p.y + 0.8 * amp * (2 * rnd() - 1) }; });
   const reach = Math.min(1.3 * w + 0.004 * (b.width + b.height), 0.08 * Math.min(b.width, b.height));
   const area: Point[] = [], strokes: Point[][] = [];
   corners.forEach((p, k) => {
-    const q = corners[(k + 1) % 4], len = Math.hypot(q.x - p.x, q.y - p.y);
+    const q = corners[(k + 1) % corners.length], len = Math.hypot(q.x - p.x, q.y - p.y);
     const dx = len > 0 ? (q.x - p.x) / len : 0, dy = len > 0 ? (q.y - p.y) / len : 0;
     const off = wave(rnd, [0.8, 1.9, 4.1], false), before = reach * (0.4 + 0.6 * rnd()), after = reach * (0.4 + 0.6 * rnd());
     const pen = wave(rnd, [0.7, 1.6, 3.1], false);
@@ -172,7 +173,7 @@ function sharpRect(b: Rect, w: number, tight: boolean, rnd: () => number): Draft
 /** A draft rectangle; `cornerRadius` 0 gives sharp corners. */
 export function draftRect(b: Rect, cornerRadius: number, w: number, tight: boolean, seed: number): DraftShape {
   const rnd = random(seed);
-  if (!(cornerRadius > 0)) return sharpRect(b, w, tight, rnd);
+  if (!(cornerRadius > 0)) return sharpShape(rectCorners(b), b, w, tight, rnd);
   const from = 6 + Math.floor(8 * rnd()); // the ends meet on the top side
   return loopShape(roundRectSpots(b, cornerRadius), from, 1, b, w, tight, rnd);
 }
@@ -180,6 +181,8 @@ export function draftEllipse(b: Rect, w: number, tight: boolean, seed: number): 
   const rnd = random(seed), turn = -Math.PI / 2 - 0.5 + 0.8 * rnd();
   return loopShape(ellipseSpots(b, turn), 0, 3, b, w, tight, rnd);
 }
+/** A draft triangle with its top corner `apex` of the way from left to right. */
+export const draftTriangle = (b: Rect, apex: number | undefined, w: number, seed: number): DraftShape => sharpShape(trianglePoints(b, apex), b, w, false, random(seed));
 /** The disc of a marker or a stamp: a closed outline. */
 export function draftDisc(c: Point, r: number, seed: number): Point[] {
   const off = wave(random(seed), [2, 3, 5], true);
@@ -277,10 +280,12 @@ export function draftStroke(points: Point[], width: number, seed: number): Point
   return out;
 }
 
-/** The draft shape of a rectangle or an ellipse, or null when it is clean (or has no size to draw). */
-export function draftShapeOf(a: Extract<Annotation, { kind: 'rect' | 'ellipse' }>): DraftShape | null {
-  const seed = draftSeed(a), b = a.bounds, w = Math.max(0, a.stroke?.width ?? 0), tight = a.spotlight != null || a.magnify != null;
+/** The draft shape of a rectangle, an ellipse or a triangle, or null when it is clean (or has no size to draw). */
+export function draftShapeOf(a: Extract<Annotation, { kind: 'rect' | 'ellipse' | 'triangle' }>): DraftShape | null {
+  const seed = draftSeed(a), b = a.bounds, w = Math.max(0, a.stroke?.width ?? 0);
   if (seed === null || !(b.width > 0 && b.height > 0)) return null;
+  if (a.kind === 'triangle') return draftTriangle(b, a.apex, w, seed);
+  const tight = a.spotlight != null || a.magnify != null;
   return a.kind === 'rect' ? draftRect(b, a.cornerRadius, w, tight, seed) : draftEllipse(b, w, tight, seed);
 }
 
@@ -304,7 +309,7 @@ export function grainOf(a: Annotation): Grain | null {
   if (seed === null) return null;
   switch (a.kind) {
     case 'arrow': return draftGrain(a.start, a.stroke.width, false, seed);
-    case 'rect': case 'ellipse': {
+    case 'rect': case 'ellipse': case 'triangle': {
       const w = a.stroke?.width ?? 0, side = Math.min(a.bounds.width, a.bounds.height);
       return side > 0 ? draftGrain(a.bounds, w > 0 ? w : areaWidth(side), false, seed) : null;
     }
@@ -320,7 +325,7 @@ function draftPoints(a: Annotation, measure: Measure = approxMeasure): Point[] |
   if (seed === null) return null;
   switch (a.kind) {
     case 'arrow': return draftArrow(a.start, a.end, a.via, a.via2, a.stroke.width, a.head !== false, seed);
-    case 'rect': case 'ellipse': { const s = draftShapeOf(a); return s && [...s.area, ...(a.stroke ? s.strokes.flat() : [])]; }
+    case 'rect': case 'ellipse': case 'triangle': { const s = draftShapeOf(a); return s && [...s.area, ...(a.stroke ? s.strokes.flat() : [])]; }
     case 'marker': return draftDisc(a.position, a.radius, seed);
     case 'stamp': {
       const disc = draftDisc(a.position, a.radius, seed);

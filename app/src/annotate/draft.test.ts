@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Point, Rect } from '../lib/types';
 import { decodeAnnotations, encodeAnnotations, pasteCopies } from './annotationClipboard';
-import { canBeDraft, draftAnnotation, draftArrow, draftDisc, draftEllipse, draftGrain, draftPill, draftRect, draftSeed, draftShapeOf, draftStroke, drawnBounds, grainOf, newDraftSeed } from './draft';
+import { canBeDraft, draftAnnotation, draftArrow, draftDisc, draftEllipse, draftGrain, draftPill, draftRect, draftSeed, draftShapeOf, draftStroke, draftTriangle, drawnBounds, grainOf, newDraftSeed } from './draft';
 import { canvasExtent } from './extent';
 import { annotationBounds, demoAnnotations, frameBox, translateAnnotation } from './geometry';
 import { describeStep } from './historyLog';
@@ -17,11 +17,11 @@ describe('draft geometry', () => {
     // written by crates/sc-annotate/tests/draft.rs with UPDATE_FIXTURES=1
     const [raw] = Object.values(import.meta.glob('../../../crates/sc-annotate/tests/fixtures/draft_shapes.json', { eager: true, query: '?raw', import: 'default' })) as string[];
     const cases = JSON.parse(raw) as { kind: string; name: string; seed: number; lines: [number, number][][]; [k: string]: never | unknown }[];
-    expect(new Set(cases.map((c) => c.kind))).toEqual(new Set(['rect', 'ellipse', 'arrow', 'disc', 'pill', 'pen', 'grain']));
+    expect(new Set(cases.map((c) => c.kind))).toEqual(new Set(['rect', 'ellipse', 'triangle', 'arrow', 'disc', 'pill', 'pen', 'grain']));
     for (const c of cases) {
-      const v = c as unknown as { points: Point[]; bounds: Rect; radius: number; width: number; tight: boolean; start: Point; end: Point; via: Point | null; via2: Point | null; head: boolean; center: Point; corner: number; at: Point; text: boolean; scale: number; shift: [number, number]; least: number };
+      const v = c as unknown as { points: Point[]; bounds: Rect; apex: number; radius: number; width: number; tight: boolean; start: Point; end: Point; via: Point | null; via2: Point | null; head: boolean; center: Point; corner: number; at: Point; text: boolean; scale: number; shift: [number, number]; least: number };
       if (c.kind === 'grain') { expect(draftGrain(v.at, v.width, v.text, c.seed)).toEqual({ anchor: v.at, scale: v.scale, shift: v.shift, least: v.least }); continue; }
-      const shape = c.kind === 'rect' ? draftRect(v.bounds, v.radius, v.width, v.tight, c.seed) : c.kind === 'ellipse' ? draftEllipse(v.bounds, v.width, v.tight, c.seed) : null;
+      const shape = c.kind === 'rect' ? draftRect(v.bounds, v.radius, v.width, v.tight, c.seed) : c.kind === 'ellipse' ? draftEllipse(v.bounds, v.width, v.tight, c.seed) : c.kind === 'triangle' ? draftTriangle(v.bounds, v.apex, v.width, c.seed) : null;
       const got = shape ? [shape.area, ...shape.strokes] : c.kind === 'pen' ? draftStroke(v.points, v.width, c.seed)
         : [c.kind === 'arrow' ? draftArrow(v.start, v.end, v.via, v.via2, v.width, v.head, c.seed)! : c.kind === 'disc' ? draftDisc(v.center, v.radius, c.seed) : draftPill(v.bounds, v.corner, v.radius, c.seed)];
       const label = `${c.kind} ${c.name} ${c.seed}`;
@@ -39,7 +39,7 @@ describe('draft geometry', () => {
     for (let seed = 0; seed < 20; seed++) {
       for (let w = 2; w < 400; w += 7) {
         const b = (width: number): Rect => ({ x: 0, y: 0, width, height: 80 });
-        for (const f of [(x: number) => draftRect(b(x), 0, 6, false, seed), (x: number) => draftRect(b(x), 12, 6, false, seed), (x: number) => draftEllipse(b(x), 6, false, seed)]) {
+        for (const f of [(x: number) => draftRect(b(x), 0, 6, false, seed), (x: number) => draftRect(b(x), 12, 6, false, seed), (x: number) => draftEllipse(b(x), 6, false, seed), (x: number) => draftTriangle(b(x), 0.3, 6, seed)]) {
           expect(maxGap(f(w).strokes.flat(), f(w + 0.01).strokes.flat())).toBeLessThan(0.03);
         }
         for (const head of [true, false]) {
@@ -160,6 +160,7 @@ describe('draft annotations', () => {
     expect(draftSeed(restyleAnnotation(a, { ...RED, g: 9 }, 12, RED, true))).toBe(7);
     expect(draftSeed(convertBoxShape(a, 'ellipse', 3))).toBe(7);
     expect(draftSeed(convertBoxShape(a, 'roundRect', 3))).toBe(7);
+    expect(draftSeed(convertBoxShape(a, 'triangle', 3))).toBe(7);
   });
 
   it('grows the canvas for lines past the box, while the handles keep the clean box', () => {
@@ -173,6 +174,16 @@ describe('draft annotations', () => {
     // turned a quarter turn around its center, the drawn box turns too
     const turned = drawnBounds({ ...a, rotation: 90 } as Annotation);
     expect(turned.width).toBeCloseTo(drawn.height, 6);
+  });
+
+  it('goes on a triangle too, with its chalk and its bounds', () => {
+    const clean: Annotation = { kind: 'triangle', id: 't', bounds: { x: 0, y: 0, width: 200, height: 120 }, apex: 0.3, stroke: { color: RED, width: 6 }, fill: null };
+    const on = draftAnnotation(clean, true);
+    expect(draftSeed(on)).not.toBeNull();
+    expect(draftShapeOf(on as Extract<Annotation, { kind: 'triangle' }>)!.strokes).toHaveLength(3);
+    expect(grainOf(on)).not.toBeNull();
+    expect(drawnBounds(on)).not.toEqual(drawnBounds(clean));
+    expect(draftAnnotation(on, false)).toEqual(clean);
   });
 
   it('has a name of its own in the history', () => {

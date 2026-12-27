@@ -2,7 +2,7 @@
 
 use sc_annotate::{
     Annotation, Color, FontSet, Point, Rect, Stroke, draft_arrow, draft_disc, draft_ellipse,
-    draft_grain, draft_pill, draft_rect, draft_stroke, render,
+    draft_grain, draft_pill, draft_rect, draft_stroke, draft_triangle, render,
 };
 use serde_json::{Value, json};
 
@@ -55,6 +55,19 @@ fn cases() -> Vec<Value> {
             let lines = [line(&s.area), line(&s.strokes[0])];
             out.push(json!({"kind": "ellipse", "name": name, "bounds": b, "width": width, "tight": tight, "seed": seed, "lines": lines}));
         }
+    }
+    for (name, b, apex, width, seed) in [
+        ("box", r(20.0, 30.0, 240.0, 130.0), 0.5, 6.0, 1),
+        ("right", r(-40.5, 12.25, 200.0, 90.0), 0.0, 4.0, u32::MAX),
+        ("small", r(5.0, 5.0, 14.0, 11.0), 0.8, 5.0, 77),
+        ("no line", r(0.0, 0.0, 300.0, 300.0), 0.3, 0.0, 9),
+    ] {
+        let s = draft_triangle(&b, apex, width, seed);
+        let lines: Vec<_> = std::iter::once(&s.area)
+            .chain(&s.strokes)
+            .map(|l| line(l))
+            .collect();
+        out.push(json!({"kind": "triangle", "name": name, "bounds": b, "apex": apex, "width": width, "seed": seed, "lines": lines}));
     }
     let arrows = [
         ("straight", p(10.0, 10.0), p(310.0, 90.0), None, None, 18.0),
@@ -187,6 +200,7 @@ fn all_kinds() -> Vec<Value> {
         json!({"kind": "rect", "id": "a", "bounds": b, "stroke": stroke, "fill": null, "cornerRadius": 0}),
         json!({"kind": "rect", "id": "a", "bounds": b, "stroke": stroke, "fill": RED, "cornerRadius": 24}),
         json!({"kind": "ellipse", "id": "a", "bounds": b, "stroke": null, "fill": RED}),
+        json!({"kind": "triangle", "id": "a", "bounds": b, "stroke": stroke, "fill": null, "apex": 0.3}),
         json!({"kind": "pen", "id": "a", "points": [p(40.0, 40.0), p(200.0, 60.0), p(120.0, 200.0), p(350.0, 240.0)], "stroke": stroke}),
         json!({"kind": "marker", "id": "a", "position": p(200.0, 150.0), "number": 3, "color": RED, "radius": 60}),
         json!({"kind": "stamp", "id": "a", "position": p(250.0, 150.0), "symbol": "check", "color": RED, "radius": 60, "label": "Yes"}),
@@ -257,6 +271,28 @@ fn the_highlighter_stays_clean() {
     let clean = drawn(a.clone());
     a["draft"] = json!(7);
     assert!(clean == drawn(a));
+}
+
+/// A highlight is the clean area alone, in the color of its line; what it keeps for when it is an outline is not drawn.
+#[test]
+fn a_highlight_is_a_clean_translucent_area() {
+    let b = r(60.0, 50.0, 260.0, 180.0);
+    for (kind, corner) in [
+        ("rect", 255),
+        ("ellipse", 255),
+        ("triangle", 255),
+        ("square", 140),
+    ] {
+        let mut a = json!({"kind": if kind == "square" { "rect" } else { kind }, "id": "a", "bounds": b, "stroke": {"color": RED, "width": 20},
+            "fill": null, "cornerRadius": if kind == "rect" { 60 } else { 0 }, "outline": {"r": 0, "g": 0, "b": 0, "a": 255}, "highlight": true});
+        let px = drawn(a.clone());
+        let green = |x: usize, y: usize| px[(y * 400 + x) * 4 + 1];
+        assert_eq!(green(190, 140), 140, "{kind}");
+        assert_eq!(green(62, 52), corner, "{kind}");
+        assert_eq!((green(190, 45), green(55, 140)), (255, 255), "{kind}");
+        a["draft"] = json!(7);
+        assert!(px == drawn(a), "{kind}");
+    }
 }
 
 /// Chalk: the picture shows through gaps in a shape, but what is written on a marker keeps its ground.

@@ -31,7 +31,7 @@ import { pushSmartDrawing, suggestionAt, type ShapeSuggestion, type SmartScores 
 import { boundsOf, smartAnnotation, type SmartShape } from './recognize';
 import { dimForNew, joinDimLayer, setSpotlightDim } from './spotlight';
 import { draftAnnotation, newDraftSeed } from './draft';
-import { convertBoxShape, magnifyAnnotation, resizeAnnotation, restyleAnnotation, spotlightAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { convertBoxShape, highlightAnnotation, magnifyAnnotation, resizeAnnotation, restyleAnnotation, spotlightAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import { canvasExtent } from './extent';
 import {
   constrainAxis, formatLength, gridPoint, nudgeMeasurement, primaryValues, scaleInUse, searchBounds, sizeText, stampMeasurement, type Measurement,
@@ -41,7 +41,7 @@ import type { Fetch } from './PixelatePreview';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCenter, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
-import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, borderFor, highlightInk, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
+import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, borderFor, highlightInk, sizeVariant, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
@@ -336,14 +336,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       case 'shape': {
         if (s.shape === 'line') return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: w }, outline, head: false, ...draft };
         const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: s.color.a && 255 } : null;
+        const marked = (a: Annotation) => highlightAnnotation(a, s.shapeHighlight, w);
         // one dim layer for the picture: a new spotlight takes the strength of the ones already there
         const lit = s.shapeSpotlight ? { spotlight: dimForNew(hR.current.list, s.spotlightDim) } : {};
         // the live drawing overlay has no pixels under it to enlarge
         const lens = s.shapeMagnifier && docR.current?.format !== 'live' ? { magnify: clampZoom(s.magnifierZoom), ...(s.magnifierGlass ? { glass: true } : {}), ...(s.magnifierShadow ? { castShadow: true } : {}) } : {};
-        if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit, ...lens, ...draft };
-        if (s.shape === 'triangle') return { kind: 'triangle', id, bounds, stroke, fill, outline };
-        if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: highlightInk(s.color) };
-        return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit, ...lens, ...draft };
+        if (s.shape === 'ellipse') return marked({ kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit, ...lens, ...draft });
+        if (s.shape === 'triangle') return marked({ kind: 'triangle', id, bounds, stroke, fill, outline, ...draft });
+        return marked({ kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit, ...lens, ...draft });
       }
       case 'pen':
         if (s.pen === 'smart' && straight) return arrow();
@@ -1106,17 +1106,20 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         sliderAt.current = { t: now, list: next };
       }
     }
-    if (!ids.size || (patch.color === undefined && patch.outline === undefined && w === undefined && patch.shapeFill === undefined && patch.shapeSpotlight === undefined && patch.shapeMagnifier === undefined
+    if (!ids.size || (patch.color === undefined && patch.outline === undefined && w === undefined && patch.shapeFill === undefined && patch.shapeHighlight === undefined && patch.shapeSpotlight === undefined && patch.shapeMagnifier === undefined
       && patch.magnifierGlass === undefined && patch.magnifierShadow === undefined && patch.draft === undefined && !shape)) return;
     const list = hR.current.list, lineW = wOf(styleR.current), dim = dimForNew(list, styleR.current.spotlightDim);
     const next = list.map((a) => {
       if (!ids.has(a.id)) return a;
-      const f = restyleAnnotation(a, patch.color, w, patch.outline, patch.shapeFill);
+      // no highlight any more: first, so that the shape takes the other settings; a new one last, since it drops them
+      const o = patch.shapeHighlight === false ? highlightAnnotation(a, false, lineW) : a;
+      const f = restyleAnnotation(o, patch.color, w, patch.outline, patch.shapeFill);
       const b = patch.shapeSpotlight === undefined ? f : spotlightAnnotation(f, patch.shapeSpotlight, dim);
       const m = patch.shapeMagnifier === undefined ? b : magnifyAnnotation(b, patch.shapeMagnifier, styleR.current.magnifierZoom,
         { glass: styleR.current.magnifierGlass, shadow: styleR.current.magnifierShadow });
       const l = isMagnifier(m) && (patch.magnifierGlass !== undefined || patch.magnifierShadow !== undefined) ? withLook(m, { glass: patch.magnifierGlass, shadow: patch.magnifierShadow }) : m;
-      const d = patch.draft === undefined ? l : draftAnnotation(l, patch.draft);
+      const s = patch.draft === undefined ? l : draftAnnotation(l, patch.draft);
+      const d = patch.shapeHighlight ? highlightAnnotation(s, true, lineW) : s;
       return shape ? convertBoxShape(d, shape, lineW) : d;
     });
     if (JSON.stringify(next) !== JSON.stringify(list)) push(() => next);
@@ -1274,7 +1277,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // Shift + wheel steps the size where the size control applies (the tool's, or a selected element's)
     onSizeWheel: (selectedIds.length
       ? h.list.some((a) => selectedIds.includes(a.id) && sizeContext('select', undefined, sizeSubject(a)) !== null)
-      : sizeContext(tool, tool === 'pen' ? style.pen : style.shape) !== null) ? stepSize : undefined,
+      : sizeContext(tool, sizeVariant(tool, style)) !== null) ? stepSize : undefined,
     onToolDown: down, onToolMove: move, onToolUp: up, onToolCancel: cancel,
     onToolDoubleClick: doubleClick, onToolHover: hover, onToolContextMenu: contextMenu,
     onGestureStart: gestureStart, onGestureUpdate: gestureUpdate, onGestureEnd: gestureEnd,

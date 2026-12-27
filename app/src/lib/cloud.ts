@@ -3,6 +3,7 @@
 // (src-tauri/src/publish.rs: render, verify the uploaded file, keychain, HTTPS); the browser build has none, so the
 // feature is hidden there. Nothing is uploaded unless the user asks.
 import { rectCenter, rotatePoint, trianglePoints } from '../annotate/geometry';
+import { highlightColor, isHighlight } from '../annotate/highlight';
 import { currentLang, t } from '../i18n';
 import { isStringList, loadJson, saveJson } from '../ui/storage';
 import { formatBytes } from '../session/fileSize';
@@ -789,6 +790,7 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
   const at = (x: number, y: number) => ({ x: r2(x + dx), y: r2(y + dy) });
   const out: SidecarAnnotation[] = [];
   for (const a of annotations) {
+    if (isHighlight(a)) { out.push({ kind: 'highlight', ...box(a.bounds), color: hex(highlightColor(a)), rotation: a.rotation }); continue; }
     switch (a.kind) {
       case 'arrow': {
         const pts: [number, number][] = [[a.start.x + dx, a.start.y + dy], ...(a.via ? [a.via, ...(a.via2 ? [a.via2] : [])] : []).map((p): [number, number] => [p.x + dx, p.y + dy]), [a.end.x + dx, a.end.y + dy]];
