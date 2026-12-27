@@ -126,7 +126,8 @@ the feedback page and the Linux downloads follow the same pattern (`/privacy`, `
   stops on any text that is not marked, or not translated in every language.
 - `public/lang.js` sends a visitor of an English page (`/`, `/privacy`, `/feedback`, `/linux`, `/cloud`, `/cloud/pricing`, `/terms`, `/assets`) to the same
   page in the browser's language when the site has it (`/fr/privacy`…), keeping the query and the fragment. A language
-  picked in the header (the globe) is kept and wins, English included. The page not found does not redirect. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
+  picked in the header (the globe) is kept and wins, English included. The page not found does the same at any address
+  (`data-lost` on its script): `/nothing` leads to `/fr/nothing`, which gets `/fr/404.html`. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
 - `npm test` checks that every locale file has exactly the page's keys, with the same `{placeholders}` and markup.
 
 To add a text: write it in English (marked, or through `t()`), add its translation to every file of `public/locales/`,
