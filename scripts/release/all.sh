@@ -31,12 +31,22 @@ release() {
   "$MAKE" "$target" "$@" || die "$target failed. Once it is fixed, run make release-all again: it skips the systems already online."
 }
 
-# A missing tool of the Windows build stops here, before macOS is published; not needed once Windows is online.
-windows=missing
-if [ "${PUBLISH:-1}" = 1 ]; then
-  windows=$(node scripts/release/online-state.mjs "$version" windows) || die "could not read the release online; try again"
-fi
-[ "$windows" != missing ] || CHECK=1 ./scripts/release/windows.sh
+# check <system of the manifest> <script> [VAR=value]: are the tools of its build there? Not needed once it is online.
+ready=1
+check() {
+  local system=$1 script=$2 state=missing
+  shift 2
+  if [ "${PUBLISH:-1}" = 1 ]; then
+    state=$(node scripts/release/online-state.mjs "$version" "$system") || die "could not read the release online; try again"
+  fi
+  [ "$state" != missing ] || env CHECK=1 "$@" "$script" || ready=0
+}
+
+# What is missing for any system stops here, all of it listed, before macOS is published.
+check windows ./scripts/release/windows.sh
+check linux ./scripts/release/linux.sh ARCH=x86_64
+check linux-arm64 ./scripts/release/linux.sh ARCH=aarch64
+[ "$ready" = 1 ] || die "nothing was built: fix the errors above, then run make release-all again"
 
 release macos release-mac
 release windows release-windows
