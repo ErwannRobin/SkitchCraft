@@ -16,7 +16,7 @@ export const PAGE_TEXTS = [
   key('Other systems'), key('Anyone with the link can see this picture.'), key('Report'), key('Privacy policy'),
   key('Pictures shared from this device are only visible to people who have their link.'),
   // The alternative text, from the annotations (only what the picture shows).
-  key('Picture with annotations: {list}'), key('note “{text}”'), key('arrow'), key('rectangle'), key('ellipse'),
+  key('Picture with annotations: {list}'), key('note “{text}”'), key('arrow'), key('rectangle'), key('ellipse'), key('triangle'),
   key('numbered marker'), key('stamp'), key('emoji'), key('highlight'), key('hidden area'), key('drawing'),
   key('inserted picture'), key('annotation'),
   // The report form (/s/<id>/report), which works without script.

@@ -2,6 +2,7 @@
 // the shared links and, from stage 2, the account behind them (sign-in by e-mail link, Free or Pro plan) (PRD §12.4). The work is done by Rust commands
 // (src-tauri/src/publish.rs: render, verify the uploaded file, keychain, HTTPS); the browser build has none, so the
 // feature is hidden there. Nothing is uploaded unless the user asks.
+import { rectCenter, rotatePoint, trianglePoints } from '../annotate/geometry';
 import { currentLang, t } from '../i18n';
 import { isStringList, loadJson, saveJson } from '../ui/storage';
 import { formatBytes } from '../session/fileSize';
@@ -682,7 +683,7 @@ export const isLive = (p: Pick<Publication, 'status'>) => p.status === 'active';
  */
 export const SIDECAR_SCHEMA_VERSION = 1;
 /** The kinds this app writes. A reader shows any other kind as `generic` (docs/cloud-compatibility.md, section 4). */
-export const SIDECAR_KINDS: readonly string[] = ['arrow', 'rect', 'ellipse', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'redaction', 'pen', 'highlighter', 'image'];
+export const SIDECAR_KINDS: readonly string[] = ['arrow', 'rect', 'ellipse', 'triangle', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'redaction', 'pen', 'highlighter', 'image'];
 
 export interface SidecarAnnotation {
   kind: string; x?: number; y?: number; width?: number; height?: number; rotation?: number;
@@ -797,6 +798,11 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
       case 'rect': case 'ellipse':
         out.push({ kind: a.kind, ...box(a.bounds), color: hex(a.stroke?.color), fill: hex(a.fill), stroke_width: a.stroke?.width, rotation: a.rotation });
         break;
+      case 'triangle': {
+        const c = rectCenter(a.bounds), points = trianglePoints(a.bounds, a.apex).map((p) => rotatePoint(p, c, a.rotation ?? 0));
+        out.push({ kind: 'triangle', ...box(a.bounds), color: hex(a.stroke?.color), fill: hex(a.fill), stroke_width: a.stroke?.width, rotation: a.rotation, points: points.map((p) => [r2(p.x + dx), r2(p.y + dy)]) });
+        break;
+      }
       case 'text':
         if (a.line) break;
         out.push({ kind: 'text', ...at(a.position.x, a.position.y), text: a.content, color: hex(a.color), fill: hex(a.background), font_size: a.size, rotation: a.rotation });

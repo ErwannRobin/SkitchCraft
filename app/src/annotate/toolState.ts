@@ -3,14 +3,17 @@
 // Change it only together with every side.
 import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSymbol } from '../lib/types';
 import { MAGNIFIER_ZOOM } from './magnifier';
+import type { ShapeSuggestion } from './smartDraw';
+import type { SmartShape } from './recognize';
 import { TOLERANCE, type Measurement } from './ruler';
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
 /** `stamp`: places the emoji or stamp armed from the right panel (`armStamp`) at each click. */
 /** `measure`: measures distances and items (annotate/ruler.ts); it draws nothing unless a measurement is stamped. */
 export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'measure' | 'marker' | 'stamp';
-export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox' | 'line';
-export type PenVariant = 'pen' | 'highlighter';
+export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'triangle' | 'highlightBox' | 'line';
+/** `smart`: a free drawing that becomes a clean arrow, rectangle, ellipse or triangle when it is recognized (annotate/recognize.ts). */
+export type PenVariant = 'pen' | 'highlighter' | 'smart';
 /** Obscure tool: pixelate or remove (blend of the surrounding colors), each as a rectangle or an ellipse. */
 export type RedactVariant = 'pixelate' | 'round' | 'erase' | 'eraseRound';
 export type SizeId = 's' | 'm' | 'l' | 'xl' | 'xxl';
@@ -24,7 +27,7 @@ export interface ToolStyle {
    * hand (annotate/draft.ts); false = clean. */
   draft: boolean;
   shape: ShapeVariant;
-  /** P0: rect / round rect / ellipse are filled with `color` (highlightBox ignores it). */
+  /** P0: rect / round rect / ellipse / triangle are filled with `color` (highlightBox ignores it). */
   shapeFill: boolean;
   /** Rect / round rect / ellipse are spotlights: everything outside them is dimmed (never with `shapeFill`). */
   shapeSpotlight: boolean;
@@ -53,8 +56,10 @@ export const SPOTLIGHT_DIM = { default: 0.55, min: 0.1, max: 0.9 } as const;
 export type ShapeFill = 'outline' | 'filled' | 'spotlight' | 'magnifier';
 /** Fill choices offered in advanced mode only; in simple mode one shows only while it is on, to turn it off. */
 const ADVANCED_FILLS: ShapeFill[] = ['spotlight', 'magnifier'];
-export const shapeFills = (advanced: boolean, on: ShapeFill | null): ShapeFill[] =>
-  (['outline', 'filled', 'spotlight', 'magnifier'] as const).filter((f) => advanced || f === on || !ADVANCED_FILLS.includes(f));
+/** The fill choice as the shape `v` takes it: a triangle is no spotlight and no magnifier, only an outline then. */
+export const fillFor = (v: ShapeVariant | null, f: ShapeFill): ShapeFill => (v === 'triangle' && ADVANCED_FILLS.includes(f) ? 'outline' : f);
+export const shapeFills = (advanced: boolean, on: ShapeFill | null, v: ShapeVariant | null = null): ShapeFill[] =>
+  (['outline', 'filled', 'spotlight', 'magnifier'] as const).filter((f) => fillFor(v, f) === f).filter((f) => advanced || f === on || !ADVANCED_FILLS.includes(f));
 type FillStyle = Pick<ToolStyle, 'shapeFill' | 'shapeSpotlight' | 'shapeMagnifier'>;
 export const shapeFillOf = (s: FillStyle): ShapeFill => (s.shapeMagnifier ? 'magnifier' : s.shapeSpotlight ? 'spotlight' : s.shapeFill ? 'filled' : 'outline');
 export const shapeFillPatch = (f: ShapeFill): FillStyle => ({ shapeFill: f === 'filled', shapeSpotlight: f === 'spotlight', shapeMagnifier: f === 'magnifier' });
@@ -290,6 +295,14 @@ export interface AnnotatorApi {
    * and the step before it shows a different image). Returns false (and does nothing) otherwise.
    */
   undoImageEdit(docId: number): boolean;
+
+  // ---- smart draw (annotate/smartDraw.ts)
+  /** After an undo that brought a smart drawing back: the shapes it can become. Any other action clears it. */
+  shapeSuggestion: ShapeSuggestion | null;
+  /** Replaces the drawing of `shapeSuggestion` by one of its shapes. One undo step. */
+  pickShape(shape: SmartShape): void;
+  /** Clears `shapeSuggestion`; the free drawing stays. */
+  dismissShapes(): void;
 
   // ---- measure tool (an overlay: never saved or exported, see annotate/ruler.ts)
   /** The measurement shown (being dragged, or kept after the pointer is released), or null. */

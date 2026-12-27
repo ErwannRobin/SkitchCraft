@@ -59,6 +59,12 @@ describe('buildCommands', () => {
     expect(buildCommands(host()).some((x) => x.id === 'tool.measure')).toBe(false);
     expect(buildCommands(host({ advanced: true })).find((x) => x.id === 'tool.measure')!.shortcut).toBe('M');
   });
+  it('has a command for smart draw where the host offers it', () => {
+    let on = false;
+    expect(buildCommands(host()).some((x) => x.id === 'tool.smartDraw')).toBe(false);
+    buildCommands(host({ hasDoc: true, smartDraw: () => { on = true; } })).find((x) => x.id === 'tool.smartDraw')!.run();
+    expect(on).toBe(true);
+  });
   it('lists tools, wheel modes and at most 10 recent files', () => {
     const c = buildCommands(host({ recentFiles: Array.from({ length: 14 }, (_, i) => `/a/${i}.png`) }));
     expect(c.filter((x) => x.group === 'Tools').map((x) => x.id)).toContain('tool.marker');

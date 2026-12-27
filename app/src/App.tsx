@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
 import { RulerReadout } from './annotate/RulerOverlay';
+import { ShapeSuggestions } from './annotate/ShapeSuggestions';
 import { pictureScale } from './annotate/ruler';
 import { usePixelOps } from './annotate/usePixelOps';
 import { PixelSelectionBar } from './ui/PixelSelectionBar';
@@ -3120,7 +3121,7 @@ export default function App({ backend }: { backend: Backend }) {
     readCodes,
     editPdfText: () => { editSelectedPdfLine(true); }, addPdfLink: () => { startAddLink(selectedPdfBoxes()); }, pdfTextEditable: !!pdfPage && !ann.image && !warp && !!pdfSelectionStart(),
     unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved, lastOpenPath: lastOpen?.path ?? null, reopenLast,
-    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage, openPath,
+    setTool: ann.setTool, smartDraw: () => { ann.setStyle({ pen: 'smart' }); ann.setTool('pen'); }, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage, openPath,
     undo, redo, clearAnnotations,
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
@@ -3216,7 +3217,7 @@ export default function App({ backend }: { backend: Backend }) {
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
-            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.tool === 'measure' && <RulerReadout annotator={ann} view={view} vp={vp} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, backdropBox?.frame ?? shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
+            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.tool === 'measure' && <RulerReadout annotator={ann} view={view} vp={vp} />}{ann.shapeSuggestion && <ShapeSuggestions annotator={ann} view={view} vp={vp} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, backdropBox?.frame ?? shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned modeOptions={edits.options} />}
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}

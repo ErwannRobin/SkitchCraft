@@ -1262,6 +1262,7 @@ fn annotation_id(a: &Annotation) -> &str {
         Annotation::Arrow { id, .. }
         | Annotation::Rect { id, .. }
         | Annotation::Ellipse { id, .. }
+        | Annotation::Triangle { id, .. }
         | Annotation::Text { id, .. }
         | Annotation::Marker { id, .. }
         | Annotation::Stamp { id, .. }
@@ -1453,6 +1454,39 @@ fn draw(
                 return finish_draft(cv, &shape, bounds, seed, stroke.as_ref(), *fill, *outline);
             }
             let Some(path) = sk::PathBuilder::from_oval(r) else {
+                return Draw::Skipped("invalid bounds");
+            };
+            finish_shape(
+                cv,
+                path.clone(),
+                path,
+                stroke.as_ref(),
+                *fill,
+                *outline,
+                None,
+            );
+            Draw::Done
+        }
+        Annotation::Triangle {
+            bounds,
+            stroke,
+            fill,
+            apex,
+            rotation,
+            outline,
+            ..
+        } => {
+            let Some(r) = sk_rect(bounds) else {
+                return Draw::Skipped("invalid bounds");
+            };
+            if set_rotation(cv, *rotation, rect_center(&r)).is_none() {
+                return Draw::Skipped("invalid rotation");
+            }
+            let pts: Vec<_> = triangle_points(bounds, *apex)
+                .iter()
+                .filter_map(|p| pt(*p))
+                .collect();
+            let Some(path) = (pts.len() == 3).then(|| poly(&pts, true)).flatten() else {
                 return Draw::Skipped("invalid bounds");
             };
             finish_shape(
@@ -2008,6 +2042,22 @@ fn halo_silhouette(glyph: &sk::Pixmap, color: Color, o: f32) -> sk::Pixmap {
     halo
 }
 
+/// The corners of a triangle before its rotation: top, bottom right, bottom left (`trianglePoints` in the app).
+fn triangle_points(b: &Rect, apex: f64) -> [Point; 3] {
+    let k = if apex.is_finite() {
+        apex.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let (right, bottom) = (b.x + b.width, b.y + b.height);
+    let at = |x, y| Point { x, y };
+    [
+        at(b.x + k * b.width, b.y),
+        at(right, bottom),
+        at(b.x, bottom),
+    ]
+}
+
 /// Width of the line of a shape; 0 without one.
 fn line_width(stroke: Option<&crate::model::Stroke>) -> f64 {
     stroke
@@ -2053,7 +2103,7 @@ fn finish_draft(
     Draw::Done
 }
 
-/// Finish for rect/ellipse: halo `max(1, 0.18 w)`, shadow `max(1, 0.12 w)`. `area` is filled, `path` is stroked: the same
+/// Finish for rect/ellipse/triangle: halo `max(1, 0.18 w)`, shadow `max(1, 0.12 w)`. `area` is filled, `path` is stroked: the same
 /// for a clean shape.
 fn finish_shape(
     cv: &mut Canvas,

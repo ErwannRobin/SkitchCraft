@@ -1,5 +1,5 @@
 // Snapping of dragged and resized elements to the others nearby (advanced mode; pure, no React).
-// Texts, rectangles, ellipses, step numbers, stamps and emoji snap to one another, whatever their kind: the edges and
+// Texts, rectangles, ellipses, triangles, step numbers, stamps and emoji snap to one another, whatever their kind: the edges and
 // centers of the moving box line up with those of the others, and guide lines show what lined up. Any element or
 // selection also snaps its center or edges to the center lines of the picture. The points of the Measure tool snap to
 // every kind of element.
@@ -10,7 +10,7 @@ import { annotationBounds, boundsOfPoints, frameBox, rotationOf, type HandleId, 
 export const SNAP_TOLERANCE_PX = 6;
 
 /** The kinds that snap, and that others snap to. */
-const SNAPPABLE = new Set<AnnotationKind>(['text', 'rect', 'ellipse', 'marker', 'stamp', 'emoji']);
+const SNAPPABLE = new Set<AnnotationKind>(['text', 'rect', 'ellipse', 'triangle', 'marker', 'stamp', 'emoji']);
 const snappable = (a: Annotation) => SNAPPABLE.has(a.kind) && !rotationOf(a);
 
 /** A guide line, in document px: `axis` 'x' is the vertical line x = `at` from y = `from` to `to`; 'y' the horizontal one. */

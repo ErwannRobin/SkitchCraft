@@ -63,11 +63,14 @@ export interface LinkNote {
  *   The spotlights of a picture share ONE dim layer with a hole each (annotate/spotlight.ts): it sits just under the first of them.
  * - rect, ellipse `magnify`: the shape shows what is behind it, that many times larger (drawn between 1 and 16); absent = no magnifier.
  *   With it, `glass`: light on it, as on a magnifying glass; `castShadow`: it casts a soft shadow (annotate/glass.ts).
+ * - triangle: its base is the bottom side of `bounds`, its top corner is on the top side, `apex` of the way from left to right
+ *   (0..1, absent = 0.5: in the middle). With `rotation`, that is every triangle.
  */
 export type Annotation =
   | { kind: 'arrow'; id: string; start: Point; end: Point; stroke: Stroke; via?: Point | null; via2?: Point | null; head?: boolean; outline?: Color; draft?: number }
   | { kind: 'rect'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
   | { kind: 'ellipse'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
+  | { kind: 'triangle'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; apex?: number; rotation?: number; outline?: Color }
   | { kind: 'text'; id: string; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color;
       /** Edits a line of the PDF page's own text in place (see `PdfLine`): `position` is where the new text sits. */
       line?: PdfLine }

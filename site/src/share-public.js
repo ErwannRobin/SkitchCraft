@@ -393,7 +393,7 @@ export function waitText(seconds, lang) {
 
 // The words of the alternative text, by annotation kind (src/share.js SIDECAR_KINDS); "generic" is a newer app's kind.
 const KIND_WORDS = {
-  arrow: "arrow", rect: "rectangle", ellipse: "ellipse", marker: "numbered marker", stamp: "stamp", emoji: "emoji",
+  arrow: "arrow", rect: "rectangle", ellipse: "ellipse", triangle: "triangle", marker: "numbered marker", stamp: "stamp", emoji: "emoji",
   highlight: "highlight", highlighter: "highlight", redaction: "hidden area", pen: "drawing", image: "inserted picture",
 };
 const MAX_NOTES = 6;

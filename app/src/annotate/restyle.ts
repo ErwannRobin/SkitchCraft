@@ -45,7 +45,7 @@ export function armedShowsKind(armed: PlaceItem | null, id: StampId): boolean {
  * line of a PDF page's own text. */
 export function canBeTransparent(a: Annotation): boolean {
   switch (a.kind) {
-    case 'arrow': case 'rect': case 'ellipse': case 'marker': return true;
+    case 'arrow': case 'rect': case 'ellipse': case 'triangle': case 'marker': return true;
     case 'pen': return !a.highlighter;
     case 'text': return !a.line;
     default: return false;
@@ -56,7 +56,7 @@ export function canBeTransparent(a: Annotation): boolean {
 const inkOf = (a: Annotation): Color | null => {
   switch (a.kind) {
     case 'arrow': case 'pen': return a.stroke.color;
-    case 'rect': case 'ellipse': return a.stroke?.color ?? a.fill;
+    case 'rect': case 'ellipse': case 'triangle': return a.stroke?.color ?? a.fill;
     case 'text': case 'marker': return a.color;
     default: return null;
   }
@@ -79,7 +79,7 @@ export function recolorAnnotation(a: Annotation, color: Color): Annotation {
   if (color.a === 0 && !canBeTransparent(a)) return a;
   switch (a.kind) {
     case 'arrow': return { ...a, stroke: { ...a.stroke, color } };
-    case 'rect': case 'ellipse': return { ...a, stroke: a.stroke && { ...a.stroke, color }, fill: a.fill && color };
+    case 'rect': case 'ellipse': case 'triangle': return { ...a, stroke: a.stroke && { ...a.stroke, color }, fill: a.fill && color };
     case 'text': case 'marker': return { ...a, color };
     case 'stamp': {
       const kind = Object.values(STAMPS).find((s) => sameRgb(s.color, color));
@@ -104,11 +104,11 @@ export function outlineAnnotation(a: Annotation, outline: Color): Annotation {
 }
 
 /**
- * Turn the fill of a rect / ellipse on (opaque, in its stroke color; transparent with a transparent one) or off. Other kinds, and shapes without a stroke
+ * Turn the fill of a rect / ellipse / triangle on (opaque, in its stroke color; transparent with a transparent one) or off. Other kinds, and shapes without a stroke
  * (which would vanish), are untouched.
  */
 export function fillAnnotation(a: Annotation, filled: boolean): Annotation {
-  if (a.kind !== 'rect' && a.kind !== 'ellipse') return a;
+  if (a.kind !== 'rect' && a.kind !== 'ellipse' && a.kind !== 'triangle') return a;
   if (filled) {
     const c = a.stroke?.color ?? a.fill;
     return c ? { ...a, fill: solid(c) } : a;
@@ -143,7 +143,7 @@ export function resizeAnnotation(a: Annotation, w: number): Annotation {
   switch (a.kind) {
     case 'arrow': return { ...a, stroke: { ...a.stroke, width: (a.head === false ? 1 : ARROW_WIDTH) * w } };
     case 'rect': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w }, cornerRadius: a.cornerRadius > 0 ? roundedCornerRadius(a.bounds.width, a.bounds.height, w) : 0 } : a;
-    case 'ellipse': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w } } : a;
+    case 'ellipse': case 'triangle': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w } } : a;
     case 'pen': return { ...a, stroke: { ...a.stroke, width: a.highlighter ? 6 * w : w } };
     case 'text': return { ...a, size: 8 * w };
     case 'marker': case 'stamp': return { ...a, radius: 5 * w };
@@ -167,7 +167,7 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
   let w: number | null = null;
   switch (a.kind) {
     case 'arrow': out.color = a.stroke.color; w = a.stroke.width / (a.head === false ? 1 : ARROW_WIDTH); break;
-    case 'rect': case 'ellipse': {
+    case 'rect': case 'ellipse': case 'triangle': {
       const c = a.stroke?.color ?? a.fill; if (c) out.color = solid(c);
       out.shapeFill = a.fill != null; out.shapeSpotlight = isSpotlight(a); if (isSpotlight(a)) out.spotlightDim = clampDim(a.spotlight);
       out.shapeMagnifier = isMagnifier(a); if (isMagnifier(a)) { out.magnifierZoom = clampZoom(a.magnify); out.magnifierGlass = !!a.glass; out.magnifierShadow = !!a.castShadow; }
@@ -207,7 +207,7 @@ export function toolStyleFromAnnotation(a: Annotation, base: number): Partial<To
   switch (a.kind) {
     case 'arrow': if (a.head === false) out.shape = 'line'; break;
     case 'rect': out.shape = a.cornerRadius > 0 ? 'roundRect' : 'rect'; break;
-    case 'ellipse': out.shape = 'ellipse'; break;
+    case 'ellipse': case 'triangle': out.shape = a.kind; break;
     case 'highlight': out.shape = 'highlightBox'; break;
     case 'pen': out.pen = a.highlighter ? 'highlighter' : 'pen'; break;
     case 'redaction':
@@ -219,14 +219,14 @@ export function toolStyleFromAnnotation(a: Annotation, base: number): Partial<To
 }
 
 /** The shapes a box can switch between (the shape tool's variants but the line). */
-export type BoxShape = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox';
-export const BOX_SHAPES: BoxShape[] = ['roundRect', 'rect', 'ellipse', 'highlightBox'];
+export type BoxShape = 'roundRect' | 'rect' | 'ellipse' | 'triangle' | 'highlightBox';
+export const BOX_SHAPES: BoxShape[] = ['roundRect', 'rect', 'ellipse', 'triangle', 'highlightBox'];
 
 /** Which box shape `a` is, or null when it is no box (a link note is none either). */
 export function boxShapeOf(a: Annotation): BoxShape | null {
   switch (a.kind) {
     case 'rect': return a.cornerRadius > 0 ? 'roundRect' : 'rect';
-    case 'ellipse': return 'ellipse';
+    case 'ellipse': case 'triangle': return a.kind;
     case 'highlight': return a.link ? null : 'highlightBox';
     default: return null;
   }
@@ -234,12 +234,12 @@ export function boxShapeOf(a: Annotation): BoxShape | null {
 
 /**
  * The box `a` as another shape, same place, color, fill, border and turn. `w` is the line width for a highlight box
- * becoming an outlined shape (a highlight box has none). Anything but a box is returned as is.
+ * becoming an outlined shape (a highlight box has none). A triangle is no spotlight and no magnifier: it drops them. Anything but a box is returned as is.
  */
 export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotation {
   const from = boxShapeOf(a);
   if (!from || from === to) return a;
-  const box = a as Extract<Annotation, { kind: 'rect' | 'ellipse' | 'highlight' }>;
+  const box = a as Extract<Annotation, { kind: 'rect' | 'ellipse' | 'triangle' | 'highlight' }>;
   const { id, bounds } = box, rotation = box.rotation;
   const turn = rotation ? { rotation } : {};
   const color = box.kind === 'highlight' ? { ...box.color, a: 255 } : (box.stroke?.color ?? box.fill ?? { r: 0, g: 0, b: 0, a: 255 });
@@ -250,6 +250,7 @@ export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotat
   const seed = draftSeed(box);
   const halo = { ...(outline ? { outline } : {}), ...(seed !== null ? { draft: seed } : {}), ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}), ...(isMagnifier(box) ? { magnify: box.magnify, ...(box.glass ? { glass: true } : {}), ...(box.castShadow ? { castShadow: true } : {}) } : {}) };
   if (to === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, ...halo, ...turn };
+  if (to === 'triangle') return { kind: 'triangle', id, bounds, stroke, fill, ...(outline ? { outline } : {}), ...turn };
   const cornerRadius = to === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, stroke?.width ?? w) : 0;
   return { kind: 'rect', id, bounds, stroke, fill, cornerRadius, ...halo, ...turn };
 }

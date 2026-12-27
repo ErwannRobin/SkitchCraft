@@ -353,6 +353,33 @@ export function rotatePoint(p: Point, c: Point, deg: number): Point {
   return { x: c.x + dx * cs - dy * sn, y: c.y + dx * sn + dy * cs };
 }
 
+/** The corners of a triangle before its rotation: top, bottom right, bottom left. `triangle_points` in sc-annotate. */
+export function trianglePoints(b: Rect, apex = 0.5): [Point, Point, Point] {
+  const k = Number.isFinite(apex) ? Math.min(1, Math.max(0, apex)) : 0.5;
+  return [{ x: b.x + k * b.width, y: b.y }, { x: b.x + b.width, y: b.y + b.height }, { x: b.x, y: b.y + b.height }];
+}
+/**
+ * The box, rotation and `apex` of the triangle with these corners: `top` above the side from `p` to `q`, or above the
+ * longest side when `top` is not over that one (`apex` must stay in 0..1). `apex` is not rounded to 0.5.
+ */
+export function triangleFrom(top: Point, p: Point, q: Point): { bounds: Rect; rotation: number; apex: number } {
+  // the side runs left to right as seen with `top` above it
+  if ((q.x - p.x) * (top.y - p.y) - (q.y - p.y) * (top.x - p.x) > 0) [p, q] = [q, p];
+  const w = Math.hypot(q.x - p.x, q.y - p.y), ux = w > 0 ? (q.x - p.x) / w : 1, uy = w > 0 ? (q.y - p.y) / w : 0;
+  const along = (top.x - p.x) * ux + (top.y - p.y) * uy, h = Math.abs((top.y - p.y) * ux - (top.x - p.x) * uy);
+  if (along < -1e-9 * w || along > w * (1 + 1e-9)) {
+    // the side opposite the widest angle always has the third corner over it
+    return Math.hypot(top.x - p.x, top.y - p.y) > Math.hypot(top.x - q.x, top.y - q.y) ? triangleFrom(q, top, p) : triangleFrom(p, q, top);
+  }
+  const cx = p.x + (ux * w) / 2 + (uy * h) / 2, cy = p.y + (uy * w) / 2 - (ux * h) / 2;
+  return { bounds: { x: cx - w / 2, y: cy - h / 2, width: w, height: h }, rotation: (Math.atan2(uy, ux) * 180) / Math.PI, apex: w > 0 ? Math.min(1, Math.max(0, along / w)) : 0.5 };
+}
+const inTriangle = (p: Point, a: Point, b: Point, c: Point): boolean => {
+  const side = (m: Point, n: Point) => (n.x - m.x) * (p.y - m.y) - (n.y - m.y) * (p.x - m.x);
+  const s = [side(a, b), side(b, c), side(c, a)];
+  return s.every((v) => v >= 0) || s.every((v) => v <= 0);
+};
+
 export type Rotatable = Extract<Annotation, { rotation?: number }>;
 export const isRotatable = (a: Annotation): a is Rotatable => a.kind !== 'arrow' && a.kind !== 'pen' && a.kind !== 'redaction';
 export const rotationOf = (a: Annotation): number => (isRotatable(a) ? a.rotation ?? 0 : 0);
@@ -360,7 +387,7 @@ export const rotationOf = (a: Annotation): number => (isRotatable(a) ? a.rotatio
 /** Rotation pivot from model data only (null for kinds that cannot rotate). */
 export function pivotOf(a: Annotation): Point | null {
   switch (a.kind) {
-    case 'rect': case 'ellipse': case 'highlight': case 'image': return rectCenter(a.bounds);
+    case 'rect': case 'ellipse': case 'triangle': case 'highlight': case 'image': return rectCenter(a.bounds);
     case 'text': case 'marker': case 'stamp': return a.position;
     case 'emoji': return a.center;
     default: return null;
@@ -373,7 +400,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
     case 'arrow':
       if (a.head === false) return padRect(boundsOfPoints(arrowCurve(a.start, a.end, a.via, a.via2)), a.stroke.width / 2);
       return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.via2, a.stroke.width) ?? [a.start, ...(a.via ? [a.via] : []), a.end]);
-    case 'rect': case 'ellipse': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
+    case 'rect': case 'ellipse': case 'triangle': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
     case 'highlight': case 'redaction': case 'image': return a.bounds;
     case 'text': {
       const l = textLayout(a.position, a.content, a.size, false, () => 0);
@@ -399,7 +426,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
 
 /** The box handles and selection frames use: the exact `bounds` for box kinds, else the body bounds. Unrotated. */
 export function frameBox(a: Annotation, measure: Measure = approxMeasure): Rect {
-  return a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'highlight' || a.kind === 'redaction' || a.kind === 'image' ? a.bounds : bodyBox(a, measure);
+  return hasRectBounds(a) ? a.bounds : bodyBox(a, measure);
 }
 
 /** The four corners of the (rotated) body box, in document px. */
@@ -450,6 +477,11 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
       if ((a.fill || a.magnify != null) && d <= 1) return true;
       return Math.abs(d - 1) * Math.min(rx, ry) <= (a.stroke?.width ?? 0) / 2 + tol;
     }
+    case 'triangle': {
+      const [t, r, l] = trianglePoints(a.bounds, a.apex);
+      if (a.fill && inTriangle(p, t, r, l)) return true;
+      return Math.min(distToSegment(p, t, r), distToSegment(p, r, l), distToSegment(p, l, t)) <= (a.stroke?.width ?? 0) / 2 + tol;
+    }
     case 'highlight': case 'redaction': case 'image': return inRect(p, a.bounds, tol);
     case 'text': case 'marker': case 'emoji': return inRect(p, bodyBox(a, measure), tol);
     case 'stamp': {
@@ -498,7 +530,7 @@ export function translateAnnotation(a: Annotation, dx: number, dy: number): Anno
   const mr = (r: Rect): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
   switch (a.kind) {
     case 'arrow': return mapArrowPoints(a, mv);
-    case 'rect': case 'ellipse': case 'highlight': case 'redaction': case 'image': return { ...a, bounds: mr(a.bounds) };
+    case 'rect': case 'ellipse': case 'triangle': case 'highlight': case 'redaction': case 'image': return { ...a, bounds: mr(a.bounds) };
     case 'text': case 'marker': case 'stamp': return { ...a, position: mv(a.position) };
     case 'emoji': return { ...a, center: mv(a.center) };
     case 'pen': return { ...a, points: a.points.map(mv) };

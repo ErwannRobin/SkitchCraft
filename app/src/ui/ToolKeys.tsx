@@ -8,6 +8,7 @@ import { useKeysShown } from './shortcutHints';
 const SNAP_RATIO = 'Snap to 1:1, 4:3, 3:2, 16:9, 2:1';
 const SNAP_ANGLE = 'Snap the angle: 0°, 30°, 45°, 60°, 90°…';
 const STRAIGHT_LINE = 'Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…';
+const STRAIGHT_ARROW = 'Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…';
 const ESC_TOOL = 'Back to Select';
 
 /** The rows for a tool, keys written for macOS (`fmt` converts them): [keys, English label]. */
@@ -21,7 +22,7 @@ export function toolKeyRows(tool: ToolId, shape: ShapeVariant, selected: boolean
         ['⌘ + drag', 'Elliptical pixel selection (⇧⌘: snapped)'], ['⌘A', 'Select all']];
     case 'arrow': return [['⇧ + drag', STRAIGHT_LINE], ['Esc', ESC_TOOL]];
     case 'shape': return [['⇧ + drag', shape === 'line' ? SNAP_ANGLE : SNAP_RATIO], ['Esc', ESC_TOOL]];
-    case 'pen': return pen === 'highlighter' ? [['⇧ + drag', STRAIGHT_LINE], ['Esc', ESC_TOOL]] : [['Esc', ESC_TOOL]];
+    case 'pen': return pen === 'pen' ? [['Esc', ESC_TOOL]] : [['⇧ + drag', pen === 'smart' ? STRAIGHT_ARROW : STRAIGHT_LINE], ['Esc', ESC_TOOL]];
     case 'redact': return [['⇧ + drag', SNAP_RATIO], ['Esc', ESC_TOOL]];
     case 'crop': return [['⇧ + drag', SNAP_RATIO], ['↩', 'Apply the crop'], ['Esc', 'Cancel']];
     case 'measure': return [['Drag', 'Measure a distance'], ['⇧ + drag', 'Keep it horizontal or vertical'], ['⌘ + drag', 'No snapping'], ['Click', 'Measure the item under the pointer'], ['⌥', 'Show the item under the pointer'],

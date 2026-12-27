@@ -64,6 +64,14 @@ fn is_true(b: &bool) -> bool {
     *b
 }
 
+fn half() -> f64 {
+    0.5
+}
+
+fn is_half(v: &f64) -> bool {
+    *v == 0.5
+}
+
 fn white() -> Color {
     Color::WHITE
 }
@@ -270,6 +278,26 @@ pub enum Annotation {
             skip_serializing_if = "Option::is_none"
         )]
         draft: Option<u32>,
+    },
+    /// Triangle: its base is the bottom side of `bounds`, its top corner is on the top side.
+    Triangle {
+        /// Identifier.
+        id: String,
+        /// Bounds.
+        bounds: Rect,
+        /// Optional outline.
+        stroke: Option<Stroke>,
+        /// Optional fill.
+        fill: Option<Color>,
+        /// Where the top corner is, from the left (0) to the right (1) of `bounds`; the middle when absent.
+        #[serde(default = "half", skip_serializing_if = "is_half")]
+        apex: f64,
+        /// Rotation about the center of `bounds`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
+        /// Halo color.
+        #[serde(default = "white")]
+        outline: Color,
     },
     /// Text block.
     Text {

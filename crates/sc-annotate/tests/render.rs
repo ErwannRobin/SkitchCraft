@@ -63,6 +63,7 @@ fn json_shapes() {
     let docs = [
         serde_json::json!({"kind":"rect","id":"r","bounds":{"x":1,"y":2,"width":3,"height":4},"stroke":null,"fill":red}),
         serde_json::json!({"kind":"ellipse","id":"e","bounds":{"x":1,"y":2,"width":3,"height":4},"stroke":{"color":red,"width":1},"fill":null}),
+        serde_json::json!({"kind":"triangle","id":"y","bounds":{"x":1,"y":2,"width":3,"height":4},"stroke":{"color":red,"width":1},"fill":null,"apex":0.25}),
         serde_json::json!({"kind":"text","id":"t","position":{"x":1,"y":2},"content":"hi\nyo","color":red,"size":16,"background":null}),
         serde_json::json!({"kind":"marker","id":"m","position":{"x":1,"y":2},"number":3,"color":red,"radius":10}),
         serde_json::json!({"kind":"highlight","id":"h","bounds":{"x":1,"y":2,"width":3,"height":4},"color":red}),
@@ -153,6 +154,33 @@ fn ellipse() {
     assert_eq!(px(&b, 40, 20, 20), [255, 0, 0, 255]);
     assert_eq!(px(&b, 40, 0, 0), [255, 255, 255, 255]);
     assert_eq!(px(&b, 40, 39, 39), [255, 255, 255, 255]);
+}
+
+#[test]
+fn triangle() {
+    let render = |apex: f64, rotation: f64| {
+        let mut b = canvas(100, 100);
+        let a = [Annotation::Triangle {
+            id: "t".into(),
+            bounds: r(10.0, 10.0, 80.0, 80.0),
+            stroke: None,
+            fill: Some(RED),
+            apex,
+            rotation,
+            outline: WHITE,
+        }];
+        run(100, 100, &mut b, &a);
+        // near each corner of the box: top left, top right, bottom right, bottom left; then the center
+        [(17, 20), (82, 20), (77, 79), (22, 79), (50, 52)]
+            .map(|(x, y)| px(&b, 100, x, y) == [255, 0, 0, 255])
+    };
+    assert_eq!(render(0.5, 0.0), [false, false, true, true, true]);
+    assert_eq!(render(0.0, 0.0), [true, false, true, true, true]);
+    assert_eq!(render(1.0, 0.0), [false, true, true, true, true]);
+    assert_eq!(render(0.5, 180.0), [true, true, false, false, true]);
+    // out of range: kept on the box; not a number: in the middle
+    assert_eq!(render(7.0, 0.0), render(1.0, 0.0));
+    assert_eq!(render(f64::NAN, 0.0), render(0.5, 0.0));
 }
 
 #[test]

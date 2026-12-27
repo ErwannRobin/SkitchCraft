@@ -121,9 +121,9 @@ describe('border width', () => {
 });
 
 describe('bar tools', () => {
-  it('has the tools of row 2, rectangle / ellipse and pen / highlighter sharing a button', () => {
-    expect(TOOL_ITEMS.map((i) => i.id)).toEqual(['arrow', 'roundRect', 'ellipse', 'line', 'pen', 'highlighter', 'text', 'marker', 'redact', 'emoji']);
-    expect(TOOL_GROUPS.map((g) => g.items.map((i) => i.id).join('+'))).toEqual(['arrow', 'roundRect+ellipse', 'line', 'pen+highlighter', 'text', 'marker', 'redact', 'emoji']);
+  it('has the tools of row 2, rectangle / ellipse and pen / highlighter / smart draw sharing a button', () => {
+    expect(TOOL_ITEMS.map((i) => i.id)).toEqual(['arrow', 'roundRect', 'ellipse', 'line', 'pen', 'highlighter', 'smart', 'text', 'marker', 'redact', 'emoji']);
+    expect(TOOL_GROUPS.map((g) => g.items.map((i) => i.id).join('+'))).toEqual(['arrow', 'roundRect+ellipse', 'line', 'pen+highlighter+smart', 'text', 'marker', 'redact', 'emoji']);
     expect(TOOL_GROUPS.filter(groupHasMenu).map((g) => g.id)).toEqual(['box', 'draw', 'emoji']);
   });
   it('a group button shows the picked tool, else the variant of the style, else its first tool', () => {
@@ -291,8 +291,8 @@ describe('stored tool style', () => {
     expect(load(style)).toEqual(style);
   });
   it('replaces only the variants another version stored, so the bar can always be drawn', () => {
-    expect(load({ ...DEFAULT_STYLE, size: 's', shape: 'ellipse', pen: 'smart' })).toEqual({ ...DEFAULT_STYLE, size: 's', shape: 'ellipse' });
-    expect(load({ ...DEFAULT_STYLE, shape: 'triangle', pen: null, redact: 'toString' })).toEqual(DEFAULT_STYLE);
+    expect(load({ ...DEFAULT_STYLE, size: 's', shape: 'ellipse', pen: 'unknownPen' })).toEqual({ ...DEFAULT_STYLE, size: 's', shape: 'ellipse' });
+    expect(load({ ...DEFAULT_STYLE, shape: 'unknownShape', pen: null, redact: 'toString' })).toEqual(DEFAULT_STYLE);
   });
 });
 

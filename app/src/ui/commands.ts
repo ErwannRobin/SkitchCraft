@@ -41,6 +41,8 @@ export interface CommandHost {
   /** The grid or a comparison covers the document: commands that act on it are disabled with this reason. */
   covered?: string | null;
   setTool(t: ToolId): void;
+  /** The pen, drawing smart shapes (annotate/recognize.ts). */
+  smartDraw?(): void;
   openImage(): void; openFolder(): void; copy(): void; closeImage(): void; openPath(path: string): void;
   undo(): void; redo(): void; clearAnnotations(): void;
   /** Edits the line of PDF text the selection starts in; `pdfTextEditable` is true when a PDF page has such a selection. */
@@ -154,6 +156,12 @@ export function buildCommands(h: CommandHost): Command[] {
 
   const tools = [...paletteTools(!!h.advanced), 'marker' as const].map((t) =>
     c(`tool.${t}`, `${tr('Tool')}: ${tr(TOOL_LABEL[t])}`, 'Tools', () => h.setTool(t), { shortcut: TOOL_KEYS[t].toUpperCase(), keywords: ['annotate', 'draw'], disabled: onDoc }));
+  const smartDraw = h.smartDraw;
+  if (smartDraw) {
+    tools.push(c('tool.smartDraw', `${tr('Tool')}: ${tr('Smart draw')}`, 'Tools', smartDraw, {
+      keywords: ['annotate', 'draw', 'pen', 'shape', 'recognize', 'arrow', 'rectangle', 'square', 'oval', 'ellipse', 'circle', 'triangle'], disabled: onDoc,
+    }));
+  }
 
   const wheel = (['auto', 'zoom', 'pan'] as const).map((m) =>
     c(`wheel.${m}`, `${tr('Wheel')}: ${tr(m)}${h.wheelMode === m ? ` (${tr('current')})` : ''}`, 'View', () => h.setWheelMode(m), { keywords: ['mouse', 'scroll', 'trackpad'] }));

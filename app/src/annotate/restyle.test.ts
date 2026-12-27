@@ -134,6 +134,11 @@ describe('convertBoxShape', () => {
     expect(round).toMatchObject({ kind: 'rect', bounds, rotation: 15 });
     expect(boxShapeOf(round)).toBe('roundRect');
     expect(convertBoxShape(rect, 'ellipse', 2)).toMatchObject({ kind: 'ellipse', id: 'r', bounds, stroke: { color: C, width: 4 }, rotation: 15 });
+    const tri = convertBoxShape({ ...rect, spotlight: 0.5 }, 'triangle', 2);
+    expect(tri).toEqual({ kind: 'triangle', id: 'r', bounds, stroke: { color: C, width: 4 }, fill: null, rotation: 15 });
+    expect(boxShapeOf(tri)).toBe('triangle');
+    expect(fillAnnotation(tri, true)).toMatchObject({ fill: C });
+    expect(toolStyleFromAnnotation(tri, 4)).toMatchObject({ shape: 'triangle', shapeSpotlight: false });
     const hl = convertBoxShape(rect, 'highlightBox', 2);
     expect(hl).toMatchObject({ kind: 'highlight', bounds, color: { ...C, a: 115 }, rotation: 15 });
     expect(convertBoxShape(hl, 'rect', 6)).toMatchObject({ kind: 'rect', stroke: { color: C, width: 6 }, fill: null, cornerRadius: 0 });

@@ -279,7 +279,10 @@ describe('presets and stored values', () => {
     expect(documentVersion(null, [{ ...arrow, via2: at(60, -20) }])).toBe(3);
     expect(documentVersion(white, [{ ...arrow, via2: at(60, -20) }])).toBe(3);
     expect(documentVersion(null, [{ ...arrow, via: null, via2: at(60, -20) }])).toBe(1); // no second bend without a first
-    expect(DOCUMENT_VERSION).toBe(3);
+    const triangle = { kind: 'triangle' as const, id: 't', bounds: { x: 0, y: 0, width: 9, height: 9 }, stroke: { color: C, width: 4 }, fill: null };
+    expect(documentVersion(null, [triangle])).toBe(4);
+    expect(documentVersion(white, [{ ...arrow, via2: at(60, -20) }, triangle])).toBe(4);
+    expect(DOCUMENT_VERSION).toBe(4);
   });
 });
 
