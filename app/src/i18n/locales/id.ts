@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "Sketsa",
   "Style: not for this tool": "Gaya: tidak untuk alat ini",
   "Style changed": "Gaya diubah",
+  "Fade out": "Memudar",
+  "Fade out: new drawings disappear by themselves": "Memudar: gambar baru menghilang dengan sendirinya",
 };
 export default strings;

@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "हाथ से बना",
   "Style: not for this tool": "शैली: इस टूल के लिए नहीं",
   "Style changed": "शैली बदली गई",
+  "Fade out": "धीरे-धीरे गायब",
+  "Fade out: new drawings disappear by themselves": "धीरे-धीरे गायब: नए चित्र अपने आप गायब हो जाते हैं",
 };
 export default strings;

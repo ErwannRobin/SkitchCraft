@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "Vẽ tay",
   "Style: not for this tool": "Kiểu: không áp dụng cho công cụ này",
   "Style changed": "Đã đổi kiểu",
+  "Fade out": "Mờ dần",
+  "Fade out: new drawings disappear by themselves": "Mờ dần: các nét vẽ mới tự biến mất",
 };
 export default strings;

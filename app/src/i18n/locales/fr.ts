@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "Croquis",
   "Style: not for this tool": "Style : indisponible pour cet outil",
   "Style changed": "Style modifié",
+  "Fade out": "Disparition en fondu",
+  "Fade out: new drawings disappear by themselves": "Disparition en fondu : les nouveaux dessins s’effacent tout seuls",
 };
 export default strings;

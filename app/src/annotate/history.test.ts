@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, ImageSummary } from '../lib/types';
-import { EMPTY_HISTORY, historyCommit, historyPush, historyRedo, historyUndo, MAX_UNDO_STEPS, type History } from './history';
+import { EMPTY_HISTORY, historyCommit, historyForget, historyPush, historyRedo, historyUndo, MAX_UNDO_STEPS, type History } from './history';
 
 const ann = (n: number): Annotation => ({ kind: 'redaction', id: `a${n}`, bounds: { x: 0, y: 0, width: 1, height: 1 }, method: 'solid' });
 const img = (docId: number) => ({ docId } as ImageSummary);
@@ -38,5 +38,37 @@ describe('undo memory limit', () => {
     expect(s.past[0][0].id).toBe('a0');
     const small = historyPush(EMPTY_HISTORY, [ann(1)]);
     expect(small.past).toHaveLength(1);
+  });
+});
+
+describe('historyForget', () => {
+  const [a, b, c] = [ann(1), ann(2), ann(3)];
+
+  it('takes an annotation out of every state, so undo and redo do not bring it back', () => {
+    let s = historyPush(historyPush(historyPush(EMPTY_HISTORY, [a]), [a, b]), [a, b, c]);
+    s = historyForget(historyUndo(s), new Set(['a1']));
+    expect(s.list).toEqual([b]);
+    // the step that drew it changes nothing now: it is gone
+    expect(s.past).toEqual([[]]);
+    expect(s.future).toEqual([[b, c]]);
+    expect(historyUndo(s).list).toEqual([]);
+    expect(historyRedo(s).list).toEqual([b, c]);
+    for (const k of ['Crop', 'Image', 'Backdrop'] as const) {
+      expect(s[`past${k}`]).toHaveLength(1);
+      expect(s[`future${k}`]).toHaveLength(1);
+    }
+  });
+
+  it('forgets an annotation that only an undone or a cleared step has', () => {
+    const cleared = historyPush(historyPush(EMPTY_HISTORY, [a]), []);
+    expect(historyForget(cleared, new Set(['a1'])).past).toEqual([]);
+    expect(historyForget(historyUndo(historyPush(EMPTY_HISTORY, [a])), new Set(['a1'])).future).toEqual([]);
+  });
+
+  it('keeps a step that changes something else', () => {
+    const crop = { x: 0, y: 0, width: 5, height: 5 };
+    const s = historyForget(historyPush(EMPTY_HISTORY, [a], crop), new Set(['a1']));
+    expect(s.past).toHaveLength(1);
+    expect(historyUndo(s).crop).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ import {
   straightenArrow, translateAnnotation, type HandleId,
 } from './geometry';
 import {
-  EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, historyUndoImageEdit, isRedoOf, type History,
+  EMPTY_HISTORY, historyCommit, historyDocIds, historyForget, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, historyUndoImageEdit, isRedoOf, type History,
 } from './history';
 import { measureText } from './measure';
 import { nextStepNumber, normalizeSteps, setNextStep as shiftToNextStep, setStepNumber as renumberStep, MIN_STEP, MAX_STEP } from './steps';
@@ -151,6 +151,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   /** Number of the first marker placed on a picture that has none (set from the "Next" field; back to 1 on another picture). */
   const [stepStart, setStepStartState] = useState(MIN_STEP);
   const stepStartR = useRef(stepStart); stepStartR.current = stepStart;
+  /** The highest number of a step that `forget` took out (0: none): the next steps go on after it. */
+  const [stepFaded, setStepFadedState] = useState(0);
+  const stepFadedR = useRef(0);
+  const setStepFaded = (n: number) => { stepFadedR.current = n; setStepFadedState(n); };
   const stampR = useRef(stampItem); stampR.current = stampItem;
   const [cropRatio, setCropRatioState] = useState<CropRatio>({ id: 'free', portrait: false });
   const [draft, setDraft] = useState<Annotation | null>(null);
@@ -260,9 +264,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     hR.current = n; setH(n);
   }, []);
   // step numbers stay consecutive after every change (annotate/steps.ts); undo and redo restore lists that already are
-  const push = useCallback((fn: (l: Annotation[]) => Annotation[]) => commit((s) => historyPush(s, normalizeSteps(s.list, fn(s.list)))), [commit]);
+  const push = useCallback((fn: (l: Annotation[]) => Annotation[]) => commit((s) => historyPush(s, normalizeSteps(s.list, fn(s.list), stepFadedR.current))), [commit]);
   /** Live change during a drag; `base`: the list before the drag, for a drag that adds copies (their step numbers follow the others). */
-  const setLive = useCallback((list: Annotation[], base?: Annotation[]) => commit((s) => ({ ...s, list: base ? normalizeSteps(base, list) : list })), [commit]);
+  const setLive = useCallback((list: Annotation[], base?: Annotation[]) => commit((s) => ({ ...s, list: base ? normalizeSteps(base, list, stepFadedR.current) : list })), [commit]);
 
   const setPixelSelection = useCallback((r: Rect | null, shape: RegionShape = 'rect') => {
     const n = r && pixelAllowedR.current ? r : null;
@@ -469,7 +473,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const placeMarker = (p: Point) => {
     const s = styleR.current, radius = 5 * wOf(s), id = newId(), draft = drawsDraft(s) ? { draft: newDraftSeed() } : {};
     push((l) => {
-      const number = nextStepNumber(l, stepStartR.current);
+      const number = nextStepNumber(l, stepStartR.current, stepFadedR.current);
       return [...l, { kind: 'marker', id, position: p, number, color: s.color, radius, outline: borderFor(s.color, s.outline), ...draft }];
     });
   };
@@ -1231,7 +1235,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     annotating: tool !== 'select',
     selecting: tool === 'select',
     // the stamp tool's crosshair has no glyph: the item itself shows above it (ui/StampPreview.tsx)
-    cursor: tool === 'select' ? undefined : tool === 'marker' ? markerCursor(nextStepNumber(h.list, stepStart), `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`) : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact),
+    cursor: tool === 'select' ? undefined : tool === 'marker' ? markerCursor(nextStepNumber(h.list, stepStart, stepFaded), `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`) : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact),
       `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`, tool === 'text' ? 'beam' : 'cross'),
     hasSelection: selectedIds.length > 0,
     // Shift + wheel steps the size where the size control applies (the tool's, or a selected element's)
@@ -1252,7 +1256,25 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     redo: () => { jumpedR.current = false; return stepHistory(historyRedo); },
     undoImageEdit,
     // link notes (changes to the links of a PDF page) are not annotations to clear
-    clear: () => { setSel([]); if (hR.current.list.some((a) => !isLinkNote(a))) push((l) => l.filter(isLinkNote)); },
+    clear: () => { setSel([]); if (hR.current.list.some((a) => !isLinkNote(a))) push((l) => l.filter(isLinkNote)); setStepFaded(0); },
+    /**
+     * Takes annotations out for good (a drawing that faded out by itself): not an undo step, and undo and redo do not bring
+     * them back. The other steps keep their numbers.
+     */
+    forget: (list: readonly string[]) => {
+      const ids = new Set(list), s = hR.current;
+      const steps = s.list.flatMap((a) => (a.kind === 'marker' && ids.has(a.id) ? [a.number] : []));
+      const next = historyForget(s, ids);
+      if (next === s) return;
+      hR.current = next; setH(next);
+      if (steps.length) setStepFaded(Math.max(stepFadedR.current, ...steps));
+      // a drag of other elements puts back the list it started from: without these too
+      const without = (l: Annotation[]) => l.filter((a) => !ids.has(a.id)), dg = drag.current;
+      if (dg?.t === 'move' || dg?.t === 'handle') dg.base = without(dg.base);
+      if (dg?.t === 'handle') dg.d.base = without(dg.d.base);
+      if (gesture.current) gesture.current.base = without(gesture.current.base);
+      setSel(selR.current.filter((id) => !ids.has(id)));
+    },
     /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
     changeLinks: (fn: (list: Annotation[]) => Annotation[]) => { push(fn); },
     textBackground,
@@ -1265,7 +1287,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         push((l) => l.map((a) => (ids.has(a.id) && a.kind === 'text' ? { ...a, background: c } : a)));
       }
     },
-    nextStep: nextStepNumber(h.list, stepStart),
+    nextStep: nextStepNumber(h.list, stepStart, stepFaded),
     setNextStep: (v: number) => {
       const l = hR.current.list, next = shiftToNextStep(l, v);
       if (!l.some((a) => a.kind === 'marker')) setStepStartState(Math.min(MAX_STEP, Math.max(MIN_STEP, Math.round(v))));
@@ -1328,8 +1350,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     addDemo: () => { const d = docR.current; if (d) push((l) => [...l, ...demoAnnotations(d.width, d.height)]); },
     /** The whole undo state (used for per-image persistence). */
     snapshot: (): History => h,
-    restore: (n: History | null) => { const s = n ?? EMPTY_HISTORY; hR.current = s; setH(s); setStepStartState(MIN_STEP); resetTransient(); },
-    reset: () => { hR.current = EMPTY_HISTORY; setH(EMPTY_HISTORY); setStepStartState(MIN_STEP); resetTransient(); },
+    restore: (n: History | null) => { const s = n ?? EMPTY_HISTORY; hR.current = s; setH(s); setStepStartState(MIN_STEP); setStepFaded(0); resetTransient(); },
+    reset: () => { hR.current = EMPTY_HISTORY; setH(EMPTY_HISTORY); setStepStartState(MIN_STEP); setStepFaded(0); resetTransient(); },
   };
   const check: AnnotatorApi = api; void check;
   return api;

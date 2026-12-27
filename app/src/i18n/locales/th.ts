@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "วาดด้วยมือ",
   "Style: not for this tool": "สไตล์: ใช้กับเครื่องมือนี้ไม่ได้",
   "Style changed": "เปลี่ยนสไตล์แล้ว",
+  "Fade out": "ค่อย ๆ จางหาย",
+  "Fade out: new drawings disappear by themselves": "ค่อย ๆ จางหาย: ภาพวาดใหม่จะหายไปเอง",
 };
 export default strings;

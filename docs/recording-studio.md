@@ -155,6 +155,7 @@ LogicalPosition(...))`, `setSize(new LogicalSize(...))`, `startDragging()`), so 
 | `studio-style` | bar → `rec-draw`, `rec-camera` | `{ tool: LiveTool, style: ToolStyle }` (also sent once each window says hello) |
 | `studio-draw` | bar → `rec-draw` | `{ on: boolean }` |
 | `studio-cmd` | bar → `rec-draw` | `{ cmd: 'undo' \| 'redo' \| 'clear' }`; `rec-camera` gets `{ cmd: 'fullscreen' \| 'size', size?: 'S' \| 'M' \| 'L' }` |
+| `studio-fade` | bar → `rec-draw` | `{ on: boolean }`: new drawings fade out by themselves (also part of the answer to `studio-hello`) |
 | `studio-hello` | `rec-draw` / `rec-camera` → bar | `{ label }`: the bar answers with `studio-style` (and `studio-draw` for the overlay). Sent every 300 ms until the first `studio-style` arrives (10 s at most), since the bar's listener may register later; the bar also pushes style and draw state to both windows once its listeners are ready, and re-sends `studio-style` with every `studio-draw { on: true }` |
 | `studio-draw-off` | `rec-draw` → bar | `{}`: Esc in the overlay turned drawing off |
 | `studio-camera-state` | `rec-camera` → bar | `{ fullscreen: boolean }` |
@@ -204,7 +205,7 @@ toggles, Esc in the overlay goes to Use apps, and the global shortcut **⌥⇧�
 is in the video); while using the apps, the tools are dimmed and picking one goes back to annotating · tool buttons (`TOOL_GROUPS`) Arrow, Rectangle / Ellipse
 (one button), Line (shape line), Pen / Highlighter (one button), Text, Step marker, Redact (B), Emoji · 7 color swatches (Pink, Red, Orange, Yellow, Green, Blue,
 White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`; with drawings selected in the
-overlay, `studio-selection` makes it show their kind and size, and a click changes theirs) · Undo · Clear · the pointer
+overlay, `studio-selection` makes it show their kind and size, and a click changes theirs) · Undo · Clear · Fade out (a switch, on by default, kept in `skitch.recordFade`) · the pointer
 control (above). Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`.
 
 A button that holds several choices shows the current one (the picked tool, else the style's variant, else the first)
@@ -263,6 +264,10 @@ widest row, height 44 pt per row. Shortcut keys while the bar has focus: the too
 - Transparent background always (no dimming), so the video shows only the strokes.
 - `studio-style` → `setTool` / `setStyle`; `studio-cmd` → `undo` / `redo` / `clear` (clear fades the layer out in
   250 ms, then clears); `studio-draw` on/off → `studio_draw` is called by the bar, the overlay only tracks the state.
+- **Fade out** (`studio-fade`; rules in `record/fade.ts`): each drawing made while it is on stays 3 s, then fades out in
+  0.5 s. The time starts when the stroke ends or the text is confirmed, and waits while the drawing is selected or edited
+  and while the recording is paused. Redactions never fade. A faded drawing leaves the undo history too
+  (`Annotator.forget`), and the steps go on after its number until Clear. Turning the switch off keeps what is on screen.
 - Keys while focused: Esc = drawing off (emits `studio-draw-off`; with a text editor open it closes the editor
   first), ⌘Z / ⇧⌘Z, Backspace / Delete deletes the selection (select tool).
 

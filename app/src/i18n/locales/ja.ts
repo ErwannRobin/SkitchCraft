@@ -1444,5 +1444,7 @@ const strings: Record<string, string> = {
   "Draft": "手描き風",
   "Style: not for this tool": "スタイル：このツールでは使えません",
   "Style changed": "スタイルを変更",
+  "Fade out": "フェードアウト",
+  "Fade out: new drawings disappear by themselves": "フェードアウト：新しい描画は自動的に消えます",
 };
 export default strings;

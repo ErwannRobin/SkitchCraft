@@ -76,3 +76,25 @@ describe('next step', () => {
     expect(nums(setNextStep([m('a', 5), m('b', 6)], 2))).toEqual(['a:1', 'b:2']);
   });
 });
+
+describe('steps after one faded out', () => {
+  it('new steps go on after it, and the others keep their numbers', () => {
+    // 2 faded, 1 is held by the selection
+    const list = [m('a', 1), m('c', 3)];
+    expect(nextStepNumber(list, 1, 2)).toBe(4);
+    expect(nums(normalizeSteps(list, [...list, m('d', 4)], 2))).toEqual(['a:1', 'c:3', 'd:4']);
+  });
+
+  it('goes on when all of them faded, or the last one did', () => {
+    expect(nextStepNumber([], 1, 3)).toBe(4);
+    expect(nums(normalizeSteps([], [m('d', 4)], 3))).toEqual(['d:4']);
+    expect(nextStepNumber([m('a', 1)], 1, 3)).toBe(4);
+    expect(nums(normalizeSteps([m('a', 1)], [m('a', 1), m('copy', 1)], 3))).toEqual(['a:1', 'copy:4']);
+  });
+
+  it('a deleted step still closes its gap, down to the faded one', () => {
+    const list = [m('b', 2), m('c', 3), m('d', 4)];
+    expect(nums(normalizeSteps(list, [list[1], list[2]], 1))).toEqual(['c:2', 'd:3']);
+    expect(nums(normalizeSteps(list, [list[0], list[2]], 2))).toEqual(['b:2', 'd:3']);
+  });
+});

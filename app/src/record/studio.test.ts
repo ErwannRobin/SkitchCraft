@@ -3,7 +3,7 @@ import { DEFAULT_STYLE } from '../annotate/toolState';
 import {
   BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, placeBar, itemActive, itemForTool,
   isPointerMode, liveToolForKey, loadRecordOptions, nextSize, RECORD_POINTER_KEY, RECORD_MIC_DEVICE_KEY, cameraChoices, isDeskView, onRing, RECORD_AUDIO_KEY, RECORD_SYSTEM_AUDIO_KEY, ringCursor, saveRecordPref, scaleBubble, snapBubble,
-  anchorAt, discOf, dragAnchor, startBubble, styleForItem, TOOL_GROUPS, TOOL_ITEMS, groupHasMenu, groupItem, wheelFactor, loadToolStyle, TOOL_STYLE_KEY, type Box,
+  anchorAt, discOf, dragAnchor, startBubble, styleForItem, TOOL_GROUPS, TOOL_ITEMS, groupHasMenu, groupItem, wheelFactor, loadToolStyle, TOOL_STYLE_KEY, loadFade, RECORD_FADE_KEY, type Box,
 } from './studio';
 import { saveJson } from '../ui/storage';
 
@@ -293,5 +293,16 @@ describe('stored tool style', () => {
   it('replaces only the variants another version stored, so the bar can always be drawn', () => {
     expect(load({ ...DEFAULT_STYLE, size: 's', shape: 'ellipse', pen: 'smart' })).toEqual({ ...DEFAULT_STYLE, size: 's', shape: 'ellipse' });
     expect(load({ ...DEFAULT_STYLE, shape: 'triangle', pen: null, redact: 'toString' })).toEqual(DEFAULT_STYLE);
+  });
+});
+
+describe('fade out', () => {
+  const load = (stored: string | null) => {
+    vi.stubGlobal('localStorage', { getItem: (k: string) => (k === RECORD_FADE_KEY ? stored : null) });
+    try { return loadFade(); } finally { vi.unstubAllGlobals(); }
+  };
+  it('is on by default, and stays off once turned off', () => {
+    expect(load(null)).toBe(true);
+    expect(load('false')).toBe(false);
   });
 });
