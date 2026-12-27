@@ -195,6 +195,16 @@ export function stampSymbol(symbol: StampSymbol, c: Point, r: number): SymbolSha
   }
 }
 
+/** Side of the square a stamp icon's 24 px grid is mapped to, in radii, centred on the disc. Fluent icons keep about
+ * 2 px of margin in their grid, so the drawing is about one radius wide, like the built-in symbols. Keep in step with
+ * `BOX` in crates/sc-annotate/src/icons.rs. */
+export const STAMP_ICON_BOX = 1.2;
+/** The SVG transform placing a stamp icon's 24 x 24 grid in the disc of radius `r` centred on `c`. */
+export function stampIconTransform(c: Point, r: number): string {
+  const side = STAMP_ICON_BOX * r;
+  return `translate(${c.x - side / 2} ${c.y - side / 2}) scale(${side / 24})`;
+}
+
 export interface LabelLayout { pill: Rect; rx: number; textX: number; baselineY: number; fontSize: number }
 /** Stamp label pill: right edge at position.x, left edge at x - r - pad - textWidth - pad. */
 export function stampLabelLayout(pos: Point, r: number, textWidth: number): LabelLayout {

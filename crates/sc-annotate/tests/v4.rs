@@ -62,6 +62,7 @@ fn new_stamp_symbols_draw() {
             id: "s".into(),
             position: Point { x: 30.0, y: 30.0 },
             symbol,
+            icon: None,
             color: Color {
                 r: 10,
                 g: 132,

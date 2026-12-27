@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { EMPTY_HISTORY, historyPush, historyUndo } from './history';
-import { stepSizeId } from './toolState';
-import { boxShapeOf, convertBoxShape, fillAnnotation, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { STAMPS, stepSizeId, type PlaceItem } from './toolState';
+import { armedOfKind, armedShowsKind, boxShapeOf, convertBoxShape, fillAnnotation, restyleAnnotation, stampOfKind, stampShowsKind, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
 const BLUE: Color = { r: 10, g: 132, b: 255, a: 255 };
@@ -146,5 +146,62 @@ describe('stepAnnotationSize (Shift + wheel on a selection)', () => {
     expect(stepAnnotationSize(small, -1, base)).toBe(small);
     const box: Annotation = { kind: 'redaction', id: 'x', bounds: { x: 0, y: 0, width: 4, height: 4 }, method: 'pixelate' };
     expect(stepAnnotationSize(box, 1, base)).toBe(box);
+  });
+});
+
+describe('a click on a stamp kind', () => {
+  type Stamp = Extract<Annotation, { kind: 'stamp' }>;
+  const approved: Stamp = { kind: 'stamp', id: 's', position: { x: 0, y: 0 }, symbol: 'check', color: STAMPS.approved.color, radius: 5, label: 'Approved' };
+  const rocket: Stamp = { ...approved, icon: 'rocket' };
+
+  it('keeps the icon of a placed stamp in advanced mode, and sets the colour, the text and the symbol under it', () => {
+    expect(stampOfKind(rocket, 'rejected', true)).toEqual({ ...rocket, symbol: 'cross', color: STAMPS.rejected.color, label: 'Rejected' });
+    expect(stampOfKind(approved, 'rejected', true)).toEqual({ ...approved, symbol: 'cross', color: STAMPS.rejected.color, label: 'Rejected' });
+  });
+  it('gives what the kind shows in simple mode: the icon goes, the symbol is the kind\'s', () => {
+    const plain = stampOfKind(rocket, 'rejected', false);
+    expect(plain).toEqual({ ...approved, symbol: 'cross', color: STAMPS.rejected.color, label: 'Rejected' });
+    expect('icon' in plain).toBe(false);
+    // a symbol picked by hand in advanced mode goes too
+    expect(stampOfKind({ ...approved, symbol: 'star' }, 'approved', false).symbol).toBe('check');
+  });
+  it('keeps typed text, replaces a default text, and does not add a text to a stamp without one', () => {
+    expect(stampOfKind({ ...rocket, label: 'Ship it' }, 'warning', true).label).toBe('Ship it');
+    expect(stampOfKind({ ...rocket, label: null }, 'warning', false).label).toBe('Warning');
+    expect(stampOfKind(rocket, 'warning', false).label).toBe('Warning');
+  });
+  it('does not mutate the stamp', () => {
+    const before = JSON.stringify(rocket);
+    stampOfKind(rocket, 'love', false);
+    expect(JSON.stringify(rocket)).toBe(before);
+  });
+
+  it('keeps the icon the stamp tool places in advanced mode only', () => {
+    const armed: PlaceItem = { type: 'stamp', stamp: 'approved', icon: 'rocket' };
+    expect(armedOfKind(armed, 'rejected', true)).toEqual({ type: 'stamp', stamp: 'rejected', icon: 'rocket' });
+    expect(armedOfKind(armed, 'rejected', false)).toEqual({ type: 'stamp', stamp: 'rejected' });
+    // another built-in symbol is not an icon: the kind's own sign comes back, as on a placed stamp
+    expect(armedOfKind({ type: 'stamp', stamp: 'approved', symbol: 'star' }, 'rejected', true)).toEqual({ type: 'stamp', stamp: 'rejected' });
+    // nothing armed, or an emoji: a plain stamp
+    expect(armedOfKind(null, 'info', true)).toEqual({ type: 'stamp', stamp: 'info' });
+    expect(armedOfKind({ type: 'emoji', glyph: '1f600' }, 'info', true)).toEqual({ type: 'stamp', stamp: 'info' });
+  });
+
+  it('shows a kind as picked only when its sign is what is drawn', () => {
+    expect(stampShowsKind(approved, 'approved')).toBe(true);
+    expect(stampShowsKind(approved, 'rejected')).toBe(false);
+    expect(stampShowsKind(rocket, 'approved')).toBe(false); // the rocket is drawn, not the check mark
+    expect(stampShowsKind({ ...approved, symbol: 'star' }, 'approved')).toBe(false);
+    expect(stampShowsKind({ ...approved, color: STAMPS.rejected.color }, 'approved')).toBe(false);
+    // an `icon` that is not a name is no icon (lib/stampIcons.ts, `iconOf`)
+    expect(stampShowsKind({ ...approved, icon: '' }, 'approved')).toBe(true);
+
+    expect(armedShowsKind({ type: 'stamp', stamp: 'approved' }, 'approved')).toBe(true);
+    expect(armedShowsKind({ type: 'stamp', stamp: 'approved', symbol: 'check' }, 'approved')).toBe(true);
+    expect(armedShowsKind({ type: 'stamp', stamp: 'approved' }, 'rejected')).toBe(false);
+    expect(armedShowsKind({ type: 'stamp', stamp: 'approved', icon: 'rocket' }, 'approved')).toBe(false);
+    expect(armedShowsKind({ type: 'stamp', stamp: 'approved', symbol: 'star' }, 'approved')).toBe(false);
+    expect(armedShowsKind({ type: 'emoji', glyph: '1f600' }, 'approved')).toBe(false);
+    expect(armedShowsKind(null, 'approved')).toBe(false);
   });
 });
