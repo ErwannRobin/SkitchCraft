@@ -22,7 +22,7 @@ export const RECORD_CAMERA_DEVICE_KEY = 'skitch.recordCameraDevice';
 export const CAMERA_DEVICES_KEY = 'skitch.cameraDevices';
 /** Per-viewer: how recordings show the mouse pointer (`PointerMode`). */
 export const RECORD_POINTER_KEY = 'skitch.recordPointer';
-/** Per-viewer: the drawings of a recording fade out by themselves. */
+/** Per-viewer: the drawings of a recording fade out by themselves (on until the user turns it off). */
 export const RECORD_FADE_KEY = 'skitch.recordFade';
 /** The last tool style: written by the main window and by the bar, read by the bar to start with. */
 export const TOOL_STYLE_KEY = 'skitch.toolStyle';
@@ -45,7 +45,7 @@ export function loadRecordOptions(videoAudio: boolean, videoSystemAudio = false,
   };
 }
 export const saveRecordPref = (key: typeof RECORD_AUDIO_KEY | typeof RECORD_CAMERA_KEY | typeof RECORD_SYSTEM_AUDIO_KEY | typeof RECORD_FADE_KEY, on: boolean) => saveJson(key, on);
-export const loadFade = (): boolean => loadJson(RECORD_FADE_KEY, false, isBool);
+export const loadFade = (): boolean => loadJson(RECORD_FADE_KEY, true, isBool);
 
 const isColor = (v: unknown): v is Color => !!v && typeof v === 'object' && ['r', 'g', 'b', 'a'].every((k) => typeof (v as Record<string, unknown>)[k] === 'number');
 const isToolStyle = (v: unknown): v is Partial<ToolStyle> => {

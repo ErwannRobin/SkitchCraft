@@ -205,7 +205,7 @@ toggles, Esc in the overlay goes to Use apps, and the global shortcut **⌥⇧�
 is in the video); while using the apps, the tools are dimmed and picking one goes back to annotating · tool buttons (`TOOL_GROUPS`) Arrow, Rectangle / Ellipse
 (one button), Line (shape line), Pen / Highlighter (one button), Text, Step marker, Redact (B), Emoji · 7 color swatches (Pink, Red, Orange, Yellow, Green, Blue,
 White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`; with drawings selected in the
-overlay, `studio-selection` makes it show their kind and size, and a click changes theirs) · Undo · Clear · Fade out (a switch, off by default, kept in `skitch.recordFade`) · the pointer
+overlay, `studio-selection` makes it show their kind and size, and a click changes theirs) · Undo · Clear · Fade out (a switch, on by default, kept in `skitch.recordFade`) · the pointer
 control (above). Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`.
 
 A button that holds several choices shows the current one (the picked tool, else the style's variant, else the first)
