@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "已更改风格",
   "Fade out": "淡出",
   "Fade out: new drawings disappear by themselves": "淡出：新的绘图会自动消失",
+  "Smart draw": "智能绘制",
+  "Oval": "椭圆形",
+  "Triangle": "三角形",
+  "Circle": "圆形",
+  "Similar shapes": "相似形状",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "直箭头，吸附角度：0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

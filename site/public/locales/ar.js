@@ -697,6 +697,7 @@ export default {
   "arrow": "سهم",
   "rectangle": "مستطيل",
   "ellipse": "شكل بيضاوي",
+  "triangle": "مثلث",
   "numbered marker": "علامة مرقّمة",
   "stamp": "ختم",
   "emoji": "رمز تعبيري",

@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "Style modifié",
   "Fade out": "Disparition en fondu",
   "Fade out: new drawings disappear by themselves": "Disparition en fondu : les nouveaux dessins s’effacent tout seuls",
+  "Smart draw": "Dessin intelligent",
+  "Oval": "Ovale",
+  "Triangle": "Triangle",
+  "Circle": "Cercle",
+  "Similar shapes": "Formes proches",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Flèche droite, angle aligné : 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

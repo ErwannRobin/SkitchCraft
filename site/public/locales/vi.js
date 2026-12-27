@@ -697,6 +697,7 @@ export default {
   "arrow": "mũi tên",
   "rectangle": "hình chữ nhật",
   "ellipse": "hình elip",
+  "triangle": "hình tam giác",
   "numbered marker": "điểm đánh số",
   "stamp": "con dấu",
   "emoji": "biểu tượng cảm xúc",

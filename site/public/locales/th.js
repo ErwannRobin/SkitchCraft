@@ -697,6 +697,7 @@ export default {
   "arrow": "ลูกศร",
   "rectangle": "สี่เหลี่ยมผืนผ้า",
   "ellipse": "วงรี",
+  "triangle": "สามเหลี่ยม",
   "numbered marker": "เครื่องหมายตัวเลข",
   "stamp": "ตราประทับ",
   "emoji": "อีโมจิ",

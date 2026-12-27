@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "Stil geändert",
   "Fade out": "Ausblenden",
   "Fade out: new drawings disappear by themselves": "Ausblenden: Neue Zeichnungen verschwinden von selbst",
+  "Smart draw": "Intelligentes Zeichnen",
+  "Oval": "Oval",
+  "Triangle": "Dreieck",
+  "Circle": "Kreis",
+  "Similar shapes": "Ähnliche Formen",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Gerader Pfeil, Winkel eingerastet: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

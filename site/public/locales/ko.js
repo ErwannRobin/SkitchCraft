@@ -697,6 +697,7 @@ export default {
   "arrow": "화살표",
   "rectangle": "사각형",
   "ellipse": "타원",
+  "triangle": "삼각형",
   "numbered marker": "번호 표시",
   "stamp": "스탬프",
   "emoji": "이모지",

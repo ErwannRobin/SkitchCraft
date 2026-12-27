@@ -697,6 +697,7 @@ export default {
   "arrow": "стрелка",
   "rectangle": "прямоугольник",
   "ellipse": "эллипс",
+  "triangle": "треугольник",
   "numbered marker": "нумерованная метка",
   "stamp": "штамп",
   "emoji": "эмодзи",

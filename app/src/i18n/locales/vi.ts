@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "Đã đổi kiểu",
   "Fade out": "Mờ dần",
   "Fade out: new drawings disappear by themselves": "Mờ dần: các nét vẽ mới tự biến mất",
+  "Smart draw": "Vẽ thông minh",
+  "Oval": "Hình bầu dục",
+  "Triangle": "Hình tam giác",
+  "Circle": "Hình tròn",
+  "Similar shapes": "Hình tương tự",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Mũi tên thẳng, khớp góc: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

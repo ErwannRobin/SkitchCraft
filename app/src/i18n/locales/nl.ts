@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "Stijl gewijzigd",
   "Fade out": "Vervagen",
   "Fade out: new drawings disappear by themselves": "Vervagen: nieuwe tekeningen verdwijnen vanzelf",
+  "Smart draw": "Slim tekenen",
+  "Oval": "Ovaal",
+  "Triangle": "Driehoek",
+  "Circle": "Cirkel",
+  "Similar shapes": "Vergelijkbare vormen",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Rechte pijl, hoek uitgelijnd: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

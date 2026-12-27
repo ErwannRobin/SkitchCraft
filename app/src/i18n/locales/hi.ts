@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "शैली बदली गई",
   "Fade out": "धीरे-धीरे गायब",
   "Fade out: new drawings disappear by themselves": "धीरे-धीरे गायब: नए चित्र अपने आप गायब हो जाते हैं",
+  "Smart draw": "स्मार्ट ड्रॉइंग",
+  "Oval": "अंडाकार",
+  "Triangle": "त्रिभुज",
+  "Circle": "वृत्त",
+  "Similar shapes": "मिलती-जुलती आकृतियाँ",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "सीधा तीर, कोण स्नैप किया गया: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;
