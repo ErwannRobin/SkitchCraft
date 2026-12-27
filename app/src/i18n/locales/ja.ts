@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "バックドロップを変更",
   "Backdrop removed": "バックドロップを削除済み",
   "Not available for PDF pages": "PDFページでは使用できません",
+  "Pin to screen": "画面に固定",
+  "Pin to Screen": "画面に固定",
+  "Pinned picture": "固定した画像",
+  "Pinned picture: {name}": "固定した画像：{name}",
+  "Size {n}%": "サイズ {n}%",
+  "Opacity {n}%": "不透明度 {n}%",
+  "Larger": "大きくする",
+  "Smaller": "小さくする",
+  "Move (⇧: 50 px)": "移動（⇧：50 px）",
+  "Show on every desktop": "すべてのデスクトップに表示",
 };
 export default strings;

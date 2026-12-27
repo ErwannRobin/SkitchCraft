@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "ব্যাকড্রপ বদলানো হয়েছে",
   "Backdrop removed": "ব্যাকড্রপ সরানো হয়েছে",
   "Not available for PDF pages": "PDF পৃষ্ঠার জন্য উপলব্ধ নয়",
+  "Pin to screen": "স্ক্রিনে পিন করুন",
+  "Pin to Screen": "স্ক্রিনে পিন করুন",
+  "Pinned picture": "পিন করা ছবি",
+  "Pinned picture: {name}": "পিন করা ছবি: {name}",
+  "Size {n}%": "আকার {n}%",
+  "Opacity {n}%": "অস্বচ্ছতা {n}%",
+  "Larger": "বড় করুন",
+  "Smaller": "ছোট করুন",
+  "Move (⇧: 50 px)": "সরান (⇧: 50 px)",
+  "Show on every desktop": "সব ডেস্কটপে দেখান",
 };
 export default strings;

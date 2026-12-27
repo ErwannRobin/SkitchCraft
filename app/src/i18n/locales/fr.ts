@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "Décor modifié",
   "Backdrop removed": "Décor retiré",
   "Not available for PDF pages": "Indisponible pour les pages PDF",
+  "Pin to screen": "Épingler à l’écran",
+  "Pin to Screen": "Épingler à l’écran",
+  "Pinned picture": "Image épinglée",
+  "Pinned picture: {name}": "Image épinglée : {name}",
+  "Size {n}%": "Taille {n} %",
+  "Opacity {n}%": "Opacité {n} %",
+  "Larger": "Agrandir",
+  "Smaller": "Réduire",
+  "Move (⇧: 50 px)": "Déplacer (⇧ : 50 px)",
+  "Show on every desktop": "Afficher sur tous les bureaux",
 };
 export default strings;

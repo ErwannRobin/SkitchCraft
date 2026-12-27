@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "Latar hias diubah",
   "Backdrop removed": "Latar hias dihapus",
   "Not available for PDF pages": "Tidak tersedia untuk halaman PDF",
+  "Pin to screen": "Sematkan ke layar",
+  "Pin to Screen": "Sematkan ke Layar",
+  "Pinned picture": "Gambar tersemat",
+  "Pinned picture: {name}": "Gambar tersemat: {name}",
+  "Size {n}%": "Ukuran {n}%",
+  "Opacity {n}%": "Opasitas {n}%",
+  "Larger": "Lebih besar",
+  "Smaller": "Lebih kecil",
+  "Move (⇧: 50 px)": "Pindahkan (⇧: 50 px)",
+  "Show on every desktop": "Tampilkan di semua desktop",
 };
 export default strings;

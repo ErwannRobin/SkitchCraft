@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "백드롭 변경됨",
   "Backdrop removed": "백드롭 제거됨",
   "Not available for PDF pages": "PDF 페이지에서는 사용할 수 없음",
+  "Pin to screen": "화면에 고정",
+  "Pin to Screen": "화면에 고정",
+  "Pinned picture": "고정된 사진",
+  "Pinned picture: {name}": "고정된 사진: {name}",
+  "Size {n}%": "크기 {n}%",
+  "Opacity {n}%": "불투명도 {n}%",
+  "Larger": "크게",
+  "Smaller": "작게",
+  "Move (⇧: 50 px)": "이동 (⇧: 50px)",
+  "Show on every desktop": "모든 데스크탑에 표시",
 };
 export default strings;

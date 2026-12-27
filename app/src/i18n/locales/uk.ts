@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "Підкладку змінено",
   "Backdrop removed": "Підкладку прибрано",
   "Not available for PDF pages": "Недоступно для сторінок PDF",
+  "Pin to screen": "Закріпити на екрані",
+  "Pin to Screen": "Закріпити на екрані",
+  "Pinned picture": "Закріплена картинка",
+  "Pinned picture: {name}": "Закріплена картинка: {name}",
+  "Size {n}%": "Розмір {n}%",
+  "Opacity {n}%": "Непрозорість {n}%",
+  "Larger": "Більше",
+  "Smaller": "Менше",
+  "Move (⇧: 50 px)": "Переміщення (⇧: 50 px)",
+  "Show on every desktop": "Показувати на всіх робочих столах",
 };
 export default strings;

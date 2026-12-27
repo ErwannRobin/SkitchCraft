@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "Fon değiştirildi",
   "Backdrop removed": "Fon kaldırıldı",
   "Not available for PDF pages": "PDF sayfaları için kullanılamaz",
+  "Pin to screen": "Ekrana sabitle",
+  "Pin to Screen": "Ekrana Sabitle",
+  "Pinned picture": "Sabitlenmiş resim",
+  "Pinned picture: {name}": "Sabitlenmiş resim: {name}",
+  "Size {n}%": "Boyut %{n}",
+  "Opacity {n}%": "Opaklık %{n}",
+  "Larger": "Büyüt",
+  "Smaller": "Küçült",
+  "Move (⇧: 50 px)": "Taşı (⇧: 50 px)",
+  "Show on every desktop": "Tüm masaüstlerinde göster",
 };
 export default strings;

@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "غُيّرت الخلفية الزخرفية",
   "Backdrop removed": "أُزيلت الخلفية الزخرفية",
   "Not available for PDF pages": "غير متاح لصفحات PDF",
+  "Pin to screen": "تثبيت على الشاشة",
+  "Pin to Screen": "تثبيت على الشاشة",
+  "Pinned picture": "صورة مثبّتة",
+  "Pinned picture: {name}": "صورة مثبّتة: {name}",
+  "Size {n}%": "الحجم {n}%",
+  "Opacity {n}%": "العتامة {n}%",
+  "Larger": "أكبر",
+  "Smaller": "أصغر",
+  "Move (⇧: 50 px)": "تحريك (⇧: 50 بكسل)",
+  "Show on every desktop": "الإظهار على كل أسطح المكتب",
 };
 export default strings;

@@ -1426,5 +1426,15 @@ const strings: Record<string, string> = {
   "Backdrop changed": "已更改衬底",
   "Backdrop removed": "已移除衬底",
   "Not available for PDF pages": "不适用于 PDF 页面",
+  "Pin to screen": "钉在屏幕上",
+  "Pin to Screen": "钉在屏幕上",
+  "Pinned picture": "已钉住的图片",
+  "Pinned picture: {name}": "已钉住的图片：{name}",
+  "Size {n}%": "大小 {n}%",
+  "Opacity {n}%": "不透明度 {n}%",
+  "Larger": "变大",
+  "Smaller": "变小",
+  "Move (⇧: 50 px)": "移动（⇧：50 像素）",
+  "Show on every desktop": "在所有桌面上显示",
 };
 export default strings;
