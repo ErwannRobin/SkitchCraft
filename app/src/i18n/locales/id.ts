@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "Tampilkan di semua desktop",
   "Magnifier": "Kaca pembesar",
   "A magnifier is still loading its picture. Try again in a moment.": "Sebuah kaca pembesar masih memuat gambarnya. Coba lagi sebentar lagi.",
+  "Style": "Gaya",
+  "Clean": "Rapi",
+  "Draft": "Sketsa",
+  "Style: not for this tool": "Gaya: tidak untuk alat ini",
+  "Style changed": "Gaya diubah",
 };
 export default strings;

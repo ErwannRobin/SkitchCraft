@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "Hiển thị trên mọi màn hình nền",
   "Magnifier": "Kính lúp",
   "A magnifier is still loading its picture. Try again in a moment.": "Một kính lúp vẫn đang tải hình của nó. Hãy thử lại sau giây lát.",
+  "Style": "Kiểu",
+  "Clean": "Gọn gàng",
+  "Draft": "Vẽ tay",
+  "Style: not for this tool": "Kiểu: không áp dụng cho công cụ này",
+  "Style changed": "Đã đổi kiểu",
 };
 export default strings;

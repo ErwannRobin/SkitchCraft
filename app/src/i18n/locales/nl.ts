@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "Toon op alle bureaubladen",
   "Magnifier": "Vergrootglas",
   "A magnifier is still loading its picture. Try again in a moment.": "Een vergrootglas laadt zijn afbeelding nog. Probeer het zo meteen opnieuw.",
+  "Style": "Stijl",
+  "Clean": "Strak",
+  "Draft": "Schets",
+  "Style: not for this tool": "Stijl: niet voor dit hulpmiddel",
+  "Style changed": "Stijl gewijzigd",
 };
 export default strings;

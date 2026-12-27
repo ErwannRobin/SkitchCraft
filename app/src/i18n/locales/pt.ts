@@ -1439,5 +1439,10 @@ const strings: Record<string, string> = {
   "Show on every desktop": "Mostrar em todas as áreas de trabalho",
   "Magnifier": "Lupa",
   "A magnifier is still loading its picture. Try again in a moment.": "Uma lupa ainda está a carregar a sua imagem. Tente novamente dentro de momentos.",
+  "Style": "Estilo",
+  "Clean": "Limpo",
+  "Draft": "Esboço",
+  "Style: not for this tool": "Estilo: não disponível para esta ferramenta",
+  "Style changed": "Estilo alterado",
 };
 export default strings;
