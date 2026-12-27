@@ -1,10 +1,10 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
-// selected elements (colour, fill or background, width, border, a stamp's text, a step's number, an obscured area's shape,
-// the strength of the spotlights' dim layer).
+// selected elements (shape and fill, text background, size, a stamp's text, a step's number, an obscured area's shape,
+// the strength of the spotlights' dim layer). The colour and the border are not here: the left strip has them.
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, shapeFillOf, shapeFillPatch, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, STAMPS, shapeFillOf, shapeFillPatch, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
 import { dimLayer, dimSlider } from '../annotate/spotlight';
 import { SCALE_CHOICES, TOLERANCE, clampTolerance, formatLength } from '../annotate/ruler';
 import type { Annotation, Color, Rect, StampSymbol } from '../lib/types';
@@ -18,7 +18,6 @@ import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
 import { usePopover } from './Popover';
 import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
-import { keyTip, useKeysShown } from './shortcutHints';
 import { PlaceItemIcon } from './StampPreview';
 import { StampGlyph } from './StampGlyph';
 import { IconPicker } from './IconPicker';
@@ -31,8 +30,6 @@ const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a &
 const KIND_LABEL: Record<Annotation['kind'], string> = {
   arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji', highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area', image: 'Image',
 };
-const NO_COLOUR = new Set<Annotation['kind']>(['emoji', 'redaction', 'stamp', 'image']);
-const NO_BORDER = new Set<Annotation['kind']>(['highlight', 'redaction', 'image']);
 const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
   { name: 'None', color: null }, { name: 'White', color: { r: 255, g: 255, b: 255, a: 255 } }, { name: 'Black', color: { r: 28, g: 28, b: 30, a: 255 } },
   { name: 'Yellow', color: { r: 255, g: 204, b: 0, a: 255 } },
@@ -428,11 +425,9 @@ function MeasureChoices({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
-/** The options of the selected elements. `simple` (simple mode): only what the left tool strip lacks (no colour, size,
- * border or delete); nothing when the selection has no such option. */
+/** The options of the selected elements: only what the left tool strip lacks (no colour or border), and the size, clearer
+ * here than in the strip. `simple` (simple mode): no size and no stamp icons. Nothing when the selection has no option. */
 function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items: Annotation[]; simple?: boolean }) {
-  useKeysShown(); // tooltips follow the "Show shortcuts" switch
-  const kinds = new Set(items.map((a) => a.kind));
   const sizeCtx = items.map((a) => sizeContext('select', undefined, sizeSubject(a))).find((c) => c !== null) ?? null;
   const st = { ...annot.style, ...(annot.selectionStyle ?? {}) };
   const title = items.length === 1 ? t(items[0].kind === 'arrow' && items[0].head === false ? 'Line' : KIND_LABEL[items[0].kind]) : t('{n} items', { n: items.length });
@@ -446,7 +441,7 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
   const boxShape = boxes.length && boxes.every((a) => boxShapeOf(a) === boxShapeOf(boxes[0])) ? boxShapeOf(boxes[0]) : null;
   const stampList = items.filter((a): a is Extract<Annotation, { kind: 'stamp' }> => a.kind === 'stamp');
   const stamps = stampList.length > 0;
-  if (simple && !(stamp || marker || image || redaction || text || boxes.length || stamps)) return null;
+  if (!(stamp || marker || image || redaction || text || boxes.length || stamps || (!simple && sizeCtx))) return null;
   return (
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
@@ -458,12 +453,10 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
           onSymbol={(symbol) => annot.updateSelected((a) => { if (a.kind !== 'stamp') return a; const { icon: _icon, ...rest } = a; void _icon; return { ...rest, symbol }; })}
           onIcon={(icon) => annot.updateSelected((a) => (a.kind === 'stamp' ? { ...a, icon } : a))} />
       )}
-      {!simple && [...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {boxes.length > 0 && <BoxShapes annot={annot} value={boxShape} fill={shapes ? shapeFillOf(st) : null} />}
       {text && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={text.background}
         onPick={(c) => annot.updateSelected((a) => (a.kind === 'text' ? { ...a, background: c } : a))} />}
       {!simple && sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
-      {!simple && [...kinds].some((k) => !NO_BORDER.has(k)) && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
       {redaction && (() => {
         const round = redaction.shape === 'ellipse', erase = redaction.method === 'erase';
         const set = (patch: { shape?: 'rect' | 'ellipse'; method?: 'pixelate' | 'erase' }) =>
@@ -486,7 +479,6 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
           </>
         );
       })()}
-      {!simple && <button type="button" className="ctx-icon danger" title={keyTip(t('Delete'), '⌫')} aria-label={t('Delete')} onClick={() => annot.deleteSelected()}><TrashIcon /></button>}
     </div>
   );
 }
@@ -592,17 +584,14 @@ function Dock({ children }: { children: ReactNode }) {
 function StyleBar({ annot }: { annot: AnnotatorApi }) {
   const st = annot.style, tool = annot.tool;
   // measure: only what changes the measurement, not the look of a stamped one
-  const colour = tool !== 'redact' && tool !== 'crop' && tool !== 'measure';
   const sizeCtx = tool === 'measure' ? null : sizeContext(tool, tool === 'pen' ? st.pen : st.shape);
   const size = annot.selectionStyle?.size ?? st.size; // the text being typed may have its own
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
       {tool === 'marker' && <StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} />}
-      {colour && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {tool === 'shape' && <ShapeToolChoices annot={annot} />}
       {tool === 'measure' && <MeasureChoices annot={annot} />}
       {sizeCtx && <SizeChips ctx={sizeCtx} value={size} onPick={(size) => annot.setStyle({ size })} />}
-      {colour && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
       {tool === 'text' && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={annot.textBackground} onPick={(c) => annot.setTextBackground(c)} />}
     </div>
   );
@@ -629,7 +618,6 @@ function SelectBar({ annot }: { annot: AnnotatorApi }) {
 
 /** Stamp tool, nothing selected: the item each click places, and its settings (laid out like a selection's options). */
 function StampToolBar({ annot, item, simple = false }: { annot: AnnotatorApi; item: PlaceItem; simple?: boolean }) {
-  useKeysShown();
   const st = annot.style;
   const sizeCtx = sizeContext('stamp', undefined, item.type);
   return (
@@ -655,7 +643,6 @@ function StampToolBar({ annot, item, simple = false }: { annot: AnnotatorApi; it
           onIcon={(icon) => annot.armStamp({ ...item, icon })} />
       )}
       {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
-      <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />
     </div>
   );
 }
