@@ -31,6 +31,13 @@ release() {
   "$MAKE" "$target" "$@" || die "$target failed. Once it is fixed, run make release-all again: it skips the systems already online."
 }
 
+# A missing tool of the Windows build stops here, before macOS is published; not needed once Windows is online.
+windows=missing
+if [ "${PUBLISH:-1}" = 1 ]; then
+  windows=$(node scripts/release/online-state.mjs "$version" windows) || die "could not read the release online; try again"
+fi
+[ "$windows" != missing ] || CHECK=1 ./scripts/release/windows.sh
+
 release macos release-mac
 release windows release-windows
 release linux release-linux ARCH=x86_64

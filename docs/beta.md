@@ -335,7 +335,9 @@ and `make release-linux-arm64-setup`), `make release-all` runs `make release-mac
 `make release-linux` and `make release-linux-arm64`, one after the other. Each one builds, uploads without asking and
 joins the release of the version online; the first that fails stops the rest. Run `make release-all` again to
 continue: it skips the systems of this version already online. When an upload stopped just before `latest.json`, it
-says how to finish it first. `YES=0 make release-all` asks before each upload. The Mac App Store package is not part of it: `make release-mac-appstore` ([app-store.md](app-store.md)).
+says how to finish it first. Before the first build, it checks that the tools of the Windows build are there (unless
+Windows is already online), so that a missing one stops it before macOS is published.
+`YES=0 make release-all` asks before each upload. The Mac App Store package is not part of it: `make release-mac-appstore` ([app-store.md](app-store.md)).
 
 ## What the app does for the beta
 

@@ -11,6 +11,7 @@
 #   PUBLISH=0      build and stop before uploading (any version; otherwise a version is published only once and must
 #                  be newer than the release online: make version makes the next one)
 #   YES=1          upload without asking
+#   CHECK=1        only check that the tools and the key are there, build nothing (make release-all starts with it)
 #
 # The upload is scripts/release/upload.sh: `make release-windows-upload` runs it alone, without building again.
 #
@@ -36,10 +37,10 @@ case "$(uname -s)" in
   Darwin)
     cross=1
     # Installed by scripts/release/windows-cross-setup.sh. Homebrew's LLVM (clang-cl) and LLD (lld-link) are not on
-    # the PATH.
+    # the PATH. MinGW-w64 and nasm build the ffmpeg.exe in the installer (scripts/release/ffmpeg-windows.sh).
     command -v brew >/dev/null || die "Homebrew is needed: run make release-windows-setup"
     PATH="$(brew --prefix lld)/bin:$(brew --prefix llvm)/bin:$PATH"
-    for tool in makensis cargo-xwin clang-cl lld-link; do
+    for tool in makensis cargo-xwin clang-cl lld-link x86_64-w64-mingw32-gcc nasm; do
       command -v "$tool" >/dev/null || die "$tool is missing: run make release-windows-setup"
     done
     rustup target list --installed | grep -qx "$TARGET" || die "the Rust target $TARGET is missing: run make release-windows-setup"
@@ -50,6 +51,7 @@ case "$(uname -s)" in
   *) die "this builds the Windows release: run it on Windows (Git Bash) or on a Mac" ;;
 esac
 [ -f "$KEY" ] || die "no updater key at $KEY (docs/beta.md, step 2; or set KEY=path)"
+[ "${CHECK:-0}" != 1 ] || { echo "Windows build: the tools and the updater key are there."; exit 0; }
 
 conf=app/src-tauri/tauri.conf.json
 version=$(node -p "require('./$conf').version")
