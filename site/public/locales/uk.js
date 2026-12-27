@@ -697,6 +697,7 @@ export default {
   "arrow": "стрілка",
   "rectangle": "прямокутник",
   "ellipse": "еліпс",
+  "triangle": "трикутник",
   "numbered marker": "нумерована мітка",
   "stamp": "штамп",
   "emoji": "емодзі",

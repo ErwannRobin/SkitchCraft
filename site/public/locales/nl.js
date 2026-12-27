@@ -697,6 +697,7 @@ export default {
   "arrow": "pijl",
   "rectangle": "rechthoek",
   "ellipse": "ellips",
+  "triangle": "driehoek",
   "numbered marker": "genummerd label",
   "stamp": "stempel",
   "emoji": "emoji",

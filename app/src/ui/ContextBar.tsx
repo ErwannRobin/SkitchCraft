@@ -4,7 +4,7 @@
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, STAMPS, shapeFillOf, shapeFillPatch, shapeFills, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, STAMPS, fillFor, shapeFillOf, shapeFillPatch, shapeFills, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
 import { dimLayer, dimSlider } from '../annotate/spotlight';
 import { clampZoom, isMagnifier, zoomSlider, zoomsLabel } from '../annotate/magnifier';
 import { SCALE_CHOICES, TOLERANCE, clampTolerance, formatLength } from '../annotate/ruler';
@@ -29,7 +29,7 @@ import { MAX_STEP, MIN_STEP } from '../annotate/steps';
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
 const KIND_LABEL: Record<Annotation['kind'], string> = {
-  arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji', highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area', image: 'Image',
+  arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji', highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area', image: 'Image',
 };
 const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
   { name: 'None', color: null }, { name: 'White', color: { r: 255, g: 255, b: 255, a: 255 } }, { name: 'Black', color: { r: 28, g: 28, b: 30, a: 255 } },
@@ -432,7 +432,7 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
   const sizeCtx = items.map((a) => sizeContext('select', undefined, sizeSubject(a))).find((c) => c !== null) ?? null;
   const st = { ...annot.style, ...(annot.selectionStyle ?? {}) };
   const title = items.length === 1 ? t(items[0].kind === 'arrow' && items[0].head === false ? 'Line' : KIND_LABEL[items[0].kind]) : t('{n} items', { n: items.length });
-  const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse');
+  const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'triangle');
   const text = items.find((a): a is Extract<Annotation, { kind: 'text' }> => a.kind === 'text');
   const stamp = items.length === 1 && items[0].kind === 'stamp' ? items[0] : null;
   const marker = items.length === 1 && items[0].kind === 'marker' ? items[0] : null;
@@ -484,7 +484,7 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
   );
 }
 
-const SHAPE_LABEL: Record<BoxShape, string> = { roundRect: 'Rounded rectangle', rect: 'Rectangle', ellipse: 'Ellipse', highlightBox: 'Highlight box' };
+const SHAPE_LABEL: Record<BoxShape, string> = { roundRect: 'Rounded rectangle', rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', highlightBox: 'Highlight box' };
 
 const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', spotlight: 'Spotlight', magnifier: 'Magnifier' };
 
@@ -529,11 +529,11 @@ function MagnifierOptions({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
-/** A box's shape (rounded rectangle, rectangle, ellipse, highlight box) and, `fill` not null, outline, filled, spotlight or magnifier. Picking a
+/** A box's shape (rounded rectangle, rectangle, ellipse, triangle, highlight box) and, `fill` not null, outline, filled, spotlight or magnifier. Picking a
  * shape switches the selected boxes and the shape tool to it. */
-function BoxShapes({ annot, value, fill }: { annot: AnnotatorApi; value: BoxShape | null; fill: ShapeFill | null }) {
+function BoxShapes({ annot, value, fill: chosen }: { annot: AnnotatorApi; value: BoxShape | null; fill: ShapeFill | null }) {
   const [advanced] = useAdvanced();
-  const fills = shapeFills(advanced, fill);
+  const fill = chosen && fillFor(value, chosen), fills = shapeFills(advanced, fill, value);
   return (
     <>
       <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>

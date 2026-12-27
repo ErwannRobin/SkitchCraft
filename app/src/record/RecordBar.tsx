@@ -2,7 +2,7 @@
 // (else below it, else inside it at the top): Cancel (a round ✕ at the top left); Microphone, Sounds, Camera, Fullscreen; elapsed time,
 // Record / Pause (a recording starts paused, the user starts it when ready) and Stop. The choices are kept for the next recording. A second row
 // (the mode: Annotate or Use apps, then the drawing tools, then how the video shows the pointer; rectangle / ellipse,
-// pen / highlighter and the emoji share a button whose small arrow opens a popup with the choices, the emoji's a picker)
+// pen / highlighter / smart draw and the emoji share a button whose small arrow opens a popup with the choices, the emoji's a picker)
 // of drawing tools, always there (picking a tool draws with it, picking it again stops drawing; with the camera selected,
 // colors and size go to its border; with drawings selected, the size button shows and changes theirs). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
@@ -15,13 +15,14 @@ import { emojiImage } from '../lib/nativeEmoji';
 import { ClearAllIcon, GlyphIcon } from '../ui/icons';
 import { EMOJI_GLYPH, SIZE_SCALE_PX, sizeContext, sizeSubject, sizeTitle, sizeToolGlyph } from '../ui/sizeGlyphs';
 import { PEN_GLYPH, toolGlyph } from '../ui/toolGlyphs';
+import { ShapeChoices } from '../annotate/ShapeSuggestions';
 import { EmojiPicker } from './EmojiPicker';
 import { formatElapsed } from './elapsed';
 import {
   cameraChoices, EV, groupHasMenu, groupItem, growForPopup, isDeviceId, itemActive, itemForTool, LIVE_EMOJI_KEY, liveToolForKey, listenStudio, loadCameraDevices, loadFade,
   loadLiveEmoji, loadToolStyle, nextSize, POINTER_MODES, RECORD_AUDIO_KEY, RECORD_CAMERA_DEVICE_KEY, RECORD_CAMERA_KEY, RECORD_FADE_KEY, RECORD_MIC_DEVICE_KEY, RECORD_POINTER_KEY,
   RECORD_SYSTEM_AUDIO_KEY, resizeWindow, sameColor, saveRecordPref, saveToolStyle, sendTo, shrinkAfterPopup, START_TOOL, studioDrawShortcut, styleForItem, SWATCHES, TOOL_GROUPS,
-  type Box, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type StudioSelection, type StudioStyle, type ToolGroup, type ToolItem,
+  type Box, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type StudioSelection, type StudioShapePick, type StudioShapes, type StudioStyle, type ToolGroup, type ToolItem,
 } from './studio';
 import { CameraIcon, ChevronDownIcon, FadeIcon, FullscreenIcon, MicIcon, PointerHiddenIcon, PointerIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
 import { popupSourceMenu } from './sourceMenu';
@@ -38,6 +39,8 @@ import { keyTip, useKeysShown } from '../ui/shortcutHints';
 const stylePayload = (l: { tool: LiveTool; style: ToolStyle; emoji: string }): StudioStyle => ({ tool: l.tool, style: l.style, emoji: l.emoji });
 /** The tool's name with its key, if it has one. */
 const toolLabel = (item: ToolItem) => (TOOL_KEYS[item.tool] ? `${t(item.label)} (${TOOL_KEYS[item.tool].toUpperCase()})` : t(item.label));
+/** The popup of the shapes a smart drawing can become (no tool group has this id). */
+const SHAPES_POP = 'shapes';
 const emojiName = (id: string) => t(emojiInfo(id)?.name ?? 'Emoji');
 
 /** An emoji as the canvas draws it (the platform's own emoji, else the bundled art). */
@@ -102,6 +105,9 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const [pop, setPop] = useState<{ group: string; left: number } | null>(null);
   const [popUp, setPopUp] = useState(false);
   const popEl = useRef<HTMLDivElement>(null);
+  /** The shapes the smart drawing brought back by an undo can become (the overlay sends them): a popup under Undo. */
+  const [shapes, setShapes] = useState<StudioShapes['matches']>(null);
+  const undoBtn = useRef<HTMLButtonElement>(null);
   /** Room the window took for the popup, to give back when it closes (null: the window is the bar alone). */
   const popRoom = useRef<{ up: boolean; h: number; bar: { w: number; h: number } } | null>(null);
   /** The window's resizes for the popup run one after the other (closing one popup and opening another). */
@@ -141,6 +147,11 @@ export function RecordBar({ backend }: { backend: Backend }) {
         // keys pressed in the drawing overlay while drawing: the same shortcuts as here
         listenStudio<StudioKey>(EV.key, (k) => keyRef.current(k)),
         listenStudio<StudioSelection | null>(EV.selection, (p) => setSelItem(p ?? null)),
+        listenStudio<StudioShapes>(EV.shapes, ({ matches }) => {
+          setShapes(matches);
+          if (matches) setPop({ group: SHAPES_POP, left: Math.max(0, (undoBtn.current?.getBoundingClientRect().left ?? 0) - 6) });
+          else setPop((p) => (p?.group === SHAPES_POP ? null : p));
+        }),
         // the global shortcut, from any app: the same switch as D
         listenStudio<unknown>(EV.toggleDraw, () => keyRef.current({ key: 'd', mod: false, shift: false, alt: false })),
       ]);
@@ -192,6 +203,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
     const left = Math.max(0, anchor.getBoundingClientRect().left - 6);
     setPop((p) => (p?.group === g.id ? null : { group: g.id, left }));
   };
+  const pickShape = (shape: StudioShapePick['shape']) => { setShapes(null); void sendTo('rec-draw', EV.shapePick, { shape }); };
+  // the popup of shapes was closed without a choice: the overlay stops offering them too
+  const shapesOpen = pop?.group === SHAPES_POP;
+  useEffect(() => { if (!shapesOpen && shapes) pickShape(null); }, [shapesOpen, shapes]);
   // each choice also becomes the default of the next recording
   const setMic = (on: boolean) => {
     setAudio(on); saveRecordPref(RECORD_AUDIO_KEY, on);
@@ -417,7 +432,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
           <GlyphIcon g={sizeGlyph} size={SIZE_SCALE_PX[shownSize]} />
         </button>
         <span className="rec-sep" aria-hidden="true" />
-        <button type="button" className="rec-tool" title={keyTip(t('Undo'), '⌘Z')} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
+        <button ref={undoBtn} type="button" className="rec-tool" title={keyTip(t('Undo'), '⌘Z')} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
         <button type="button" className="rec-tool" title={t('Clear')} aria-label={t('Clear')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'clear' })}><ClearAllIcon size={16} /></button>
         <button type="button" className="rec-tool rec-fade" aria-pressed={fade} title={t('Fade out: new drawings disappear by themselves')} aria-label={t('Fade out')} onClick={() => setFade(!fade)}><FadeIcon size={18} /></button>
         {canPointer && (
@@ -436,6 +451,11 @@ export function RecordBar({ backend }: { backend: Backend }) {
         )}
       </div>
     </div>
+    {shapesOpen && shapes && (
+      <div ref={popEl} className="rec-pop rec-shapes" role="dialog" aria-label={t('Similar shapes')} style={{ left: pop!.left, top: popTop ?? (root.current?.offsetHeight ?? 88) + 8 }}>
+        <ShapeChoices matches={shapes} onPick={(s) => { pickShape(s); setPop(null); }} />
+      </div>
+    )}
     {popGroup && (
       <div ref={popEl} className="rec-pop" role="dialog" aria-label={t('More choices')}
         style={{ left: pop!.left, ...(popTop === 0 ? { top: 0 } : { top: (root.current?.offsetHeight ?? 88) + 8 }) }}>

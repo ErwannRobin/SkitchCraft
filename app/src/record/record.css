@@ -45,7 +45,7 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-icon { width: 30px; padding: 0; display: inline-grid; place-items: center; }
 .rec-bar .rec-tool { width: 30px; height: 30px; padding: 0; border: 0; display: inline-grid; place-items: center; flex: none; }
 .rec-bar .rec-tool[aria-pressed="true"] { background: var(--accent-fill); color: var(--accent-text); }
-/* a tool with choices (rectangle / ellipse, pen / highlighter, emoji): the small arrow opens them in a menu */
+/* a tool with choices (rectangle / ellipse, pen / highlighter / smart draw, emoji): the small arrow opens them in a menu */
 .rec-group { display: inline-flex; align-items: center; flex: none; }
 .rec-bar .rec-more { width: 12px; height: 30px; padding: 0; border: 0; border-radius: 6px; display: inline-grid; place-items: center; color: var(--muted); flex: none; }
 .rec-bar .rec-more:hover, .rec-bar .rec-more[aria-expanded="true"] { color: var(--text); }
@@ -68,6 +68,10 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-pop .rec-tool { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; }
 .rec-pop .rec-tool[aria-pressed="true"] { background: var(--accent-fill); color: var(--accent-text); }
 .rec-pop button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rec-shapes { display: flex; flex-direction: column; white-space: nowrap; }
+.rec-pop .shape-choice { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 9px 3px 7px; border-radius: 7px; text-align: start; }
+.rec-pop .shape-choice:hover { background: var(--sunken, rgba(127, 127, 127, .14)); }
+.rec-shapes .shape-score { margin-inline-start: auto; padding-inline-start: 10px; font-variant-numeric: tabular-nums; }
 .rec-emoji-picker { width: 292px; display: flex; flex-direction: column; gap: 6px; }
 .rec-emoji-picker input { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg, transparent); color: var(--text); font: inherit; outline: none; }
 .rec-emoji-picker input:focus { border-color: var(--accent); }

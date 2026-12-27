@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "Стиль змінено",
   "Fade out": "Згасання",
   "Fade out: new drawings disappear by themselves": "Згасання: нові малюнки зникають самі",
+  "Smart draw": "Розумне малювання",
+  "Oval": "Овал",
+  "Triangle": "Трикутник",
+  "Circle": "Коло",
+  "Similar shapes": "Схожі фігури",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Пряма стрілка з прив’язкою кута: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

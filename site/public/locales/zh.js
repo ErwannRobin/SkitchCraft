@@ -697,6 +697,7 @@ export default {
   "arrow": "箭头",
   "rectangle": "矩形",
   "ellipse": "椭圆",
+  "triangle": "三角形",
   "numbered marker": "编号标记",
   "stamp": "印章",
   "emoji": "表情符号",

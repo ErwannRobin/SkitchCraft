@@ -27,6 +27,8 @@ import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import { movingBox, pointTargets, snapMove, snapPoint, snapResize, snapScale, snapTargets, SNAP_TOLERANCE_PX, type SnapGuide, type SnapTarget } from './snap';
 import { sameColor } from '../ui/color';
 import { clampZoom, isMagnifier, setMagnifierZoom, withLook } from './magnifier';
+import { pushSmartDrawing, suggestionAt, type ShapeSuggestion, type SmartScores } from './smartDraw';
+import { boundsOf, smartAnnotation, type SmartShape } from './recognize';
 import { dimForNew, joinDimLayer, setSpotlightDim } from './spotlight';
 import { draftAnnotation, newDraftSeed } from './draft';
 import { convertBoxShape, magnifyAnnotation, resizeAnnotation, restyleAnnotation, spotlightAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
@@ -132,6 +134,8 @@ const NUDGE_MERGE_MS = 600;
 const RULER_ANNOUNCE_MS = 500;
 const IS_MAC = isMacPlatform();
 const MOVE_SLOP_PX = 3;
+/** A smart drawing smaller than this on screen is a dot or a tick, not a shape. */
+const SMART_MIN_PX = 10;
 const isField = (t: EventTarget | null) =>
   t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -213,6 +217,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const tileFetchR = useRef<Fetch | null>(null);
   /** The newest edge search: an older one that finishes later is dropped. */
   const probeSeq = useRef(0);
+  /** Smart draw: the shapes offered after an undo brought the free drawing back, or null. */
+  const [shapeSuggestion, setSuggestionState] = useState<ShapeSuggestion | null>(null);
+  const suggestionR = useRef<ShapeSuggestion | null>(null);
+  const setSuggestion = (v: ShapeSuggestion | null) => { if (v !== suggestionR.current) { suggestionR.current = v; setSuggestionState(v); } };
+  const smartScores = useRef<SmartScores>(new WeakMap());
   /** Where the pointer last moved during a drag, so a modifier pressed or released mid-drag updates it at once. */
   const lastMoveR = useRef<{ p: Point; ctx: ToolPointerCtx } | null>(null);
 
@@ -246,13 +255,15 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   /** Set when the current step was reached from the action history (a jump): only then does a change ask first.
    *  Undo / redo (⌘Z, ⇧⌘Z) clear it, so editing after an undo silently drops the undone steps, as everywhere else. */
   const jumpedR = useRef(false);
-  const commit = useCallback((fn: (s: History) => History) => {
+  /** `undone`: what a refused change goes back to, when it is not the step before the new one (a change of two steps). */
+  const commit = useCallback((fn: (s: History) => History, undone?: History) => {
     const cur = hR.current;
     const n = fn(cur);
     if (n === cur) return;
+    setSuggestion(null);
     const redo = isRedoOf(cur, n);
     if (guardR.current && jumpedR.current && !steppingR.current && cur.future.length > 0 && n.future.length === 0 && !redo) {
-      const before: History = { ...cur, list: n.past[n.past.length - 1] ?? cur.list, crop: n.pastCrop[n.pastCrop.length - 1] ?? null, image: n.pastImage[n.pastImage.length - 1] ?? null, backdrop: n.pastBackdrop[n.pastBackdrop.length - 1] ?? null };
+      const before: History = undone ?? { ...cur, list: n.past[n.past.length - 1] ?? cur.list, crop: n.pastCrop[n.pastCrop.length - 1] ?? null, image: n.pastImage[n.pastImage.length - 1] ?? null, backdrop: n.pastBackdrop[n.pastBackdrop.length - 1] ?? null };
       guardR.current({
         dropped: cur.future.length,
         proceed: () => { hR.current = n; setH(n); },
@@ -294,11 +305,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   /** Straight lines, arrows and the highlighter: ⇧ snaps the drawn end to 0°, 30°, 45°, 60°, 90°… from the start. */
   /** ⇧ while drawing: rectangles and ellipses snap to 1:1, 4:3, 3:2, 16:9, 2:1 (either way). */
   /** Masking tools: ⇧ snaps the same ratios, and the snapped box shrinks evenly to stay on the picture. */
-  /** ⇧ with the highlighter: a straight stroke from the start, at a snapped angle, in place of the free one. */
-  const straightHighlight = (shift: boolean) => shift && toolR.current === 'pen' && styleR.current.pen === 'highlighter';
+  /** ⇧ with the highlighter (a straight stroke) or smart draw (a straight arrow): from the start, at a snapped angle, in place of the free line. */
+  const straightPen = (shift: boolean) => shift && toolR.current === 'pen' && styleR.current.pen !== 'pen';
   const drawEnd = (a: Point, b: Point, shift: boolean): Point => {
     if (!shift) return b;
-    if (toolR.current === 'arrow' || straightHighlight(shift)) return snapLineAngle(a, b);
+    if (toolR.current === 'arrow' || straightPen(shift)) return snapLineAngle(a, b);
     if (toolR.current === 'redact') {
       const d = docR.current, a2 = d ? fitEndInDoc(a, a, d, false) : a, e = snapBoxRatio(a2, b);
       return d ? fitEndInDoc(a2, e, d, true) : e;
@@ -313,14 +324,15 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     bendsR.current = bendCount(bends);
     return bends;
   };
-  /** ⇧ held: a straight arrow, or a straight stroke of the highlighter. */
-  const straightDraw = (shift: boolean) => shift && (toolR.current === 'arrow' || straightHighlight(shift));
+  /** ⇧ held: a straight arrow, or a straight stroke of the highlighter or of smart draw. */
+  const straightDraw = (shift: boolean) => shift && (toolR.current === 'arrow' || straightPen(shift));
   /** Seed of the draft shape being drawn: one for the whole drag, so its wobble does not change on every move. */
   const drawSeed = useRef(0);
   const build = (a: Point, b: Point, straight = false): Annotation | null => {
     const s = styleR.current, w = wOf(s), id = newId(), outline = borderFor(s.color, s.outline), draft = drawsDraft(s) ? { draft: drawSeed.current } : {};
+    const arrow = (): Annotation => ({ kind: 'arrow', id, start: a, end: b, ...drawnBends(straight), stroke: { color: s.color, width: ARROW_WIDTH * w }, outline, ...draft });
     switch (toolR.current) {
-      case 'arrow': return { kind: 'arrow', id, start: a, end: b, ...drawnBends(straight), stroke: { color: s.color, width: ARROW_WIDTH * w }, outline, ...draft };
+      case 'arrow': return arrow();
       case 'shape': {
         if (s.shape === 'line') return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: w }, outline, head: false, ...draft };
         const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: s.color.a && 255 } : null;
@@ -329,10 +341,12 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         // the live drawing overlay has no pixels under it to enlarge
         const lens = s.shapeMagnifier && docR.current?.format !== 'live' ? { magnify: clampZoom(s.magnifierZoom), ...(s.magnifierGlass ? { glass: true } : {}), ...(s.magnifierShadow ? { castShadow: true } : {}) } : {};
         if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit, ...lens, ...draft };
+        if (s.shape === 'triangle') return { kind: 'triangle', id, bounds, stroke, fill, outline };
         if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: highlightInk(s.color) };
         return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit, ...lens, ...draft };
       }
       case 'pen':
+        if (s.pen === 'smart' && straight) return arrow();
         return s.pen === 'highlighter'
           ? { kind: 'pen', id, points: straight ? [a, b] : [...pen.current], stroke: { color: highlightInk(s.color), width: 6 * w }, highlighter: true }
           : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline, ...draft };
@@ -480,6 +494,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const down = useCallback((p0: Point, ctx: ToolPointerCtx) => {
     if (!docR.current) return;
+    setSuggestion(null);
     viewScale.current = ctx.scale;
     const t = toolR.current;
     if (t !== 'text' && editorR.current) return; // the blur is committing it
@@ -669,7 +684,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         const tiny = a.kind === 'arrow' ? Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) < 1
           : 'bounds' in a ? a.bounds.width < 1 || a.bounds.height < 1
           : a.kind === 'pen' ? a.points.length < 2 : false;
-        if (!tiny) push((l) => [...l, a]);
+        if (tiny) break;
+        const box = a.kind === 'pen' && styleR.current.pen === 'smart' ? boundsOf(a.points) : null;
+        if (a.kind === 'pen' && box && Math.max(box.width, box.height) * viewScale.current >= SMART_MIN_PX) {
+          commit((s) => pushSmartDrawing(s, a, smartScores.current), hR.current);
+        } else push((l) => [...l, a]);
         break;
       }
       case 'marker': placeMarker(dg.at); break;
@@ -923,7 +942,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     [setSel]);
   const setAnnotationsHidden = useCallback((on: boolean) => {
     if (hiddenR.current === on) return;
-    hiddenR.current = on; setHiddenState(on);
+    hiddenR.current = on; setHiddenState(on); setSuggestion(null);
     if (on) { setSel([]); setDraft(null); }
   }, [setSel]);
   const deleteSelected = useCallback(() => {
@@ -991,7 +1010,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const setTool = useCallback((t: ToolId) => {
     if (ADVANCED_TOOLS.includes(t) && !isAdvanced()) return; // simple mode does not have it, whatever asks (key, menu)
-    setToolState(t);
+    setToolState(t); setSuggestion(null);
     if (t !== 'measure' || toolR.current !== 'measure') clearRuler(); // a measurement belongs to the tool: it goes with it
     if (t !== 'select') setAnnotationsHidden(false); // drawing shows what is drawn on
     if (t !== 'select') { setSel([]); setPixelSelection(null); }
@@ -1061,7 +1080,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, []);
 
   const setStyle = useCallback((patch: Partial<ToolStyle>) => {
-    setStyleState((s) => ({ ...s, ...patch }));
+    setStyleState((s) => ({ ...s, ...patch })); setSuggestion(null);
     // another tolerance: the edges of the measured item are searched again with it
     const item = rulerR.current;
     if (patch.measureTolerance !== undefined && item?.kind === 'item') {
@@ -1126,6 +1145,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const escape = useCallback(() => {
     if (drag.current) { cancel(); return; }
+    if (suggestionR.current) { setSuggestion(null); return; }
     if (editorR.current) { cancelText(); return; }
     // Esc leaves the crop tool too (like every other tool), dropping the crop being drawn
     if (cropDraftR.current) { setCropDraft(null); if (toolR.current === 'crop') setTool('select'); return; }
@@ -1169,7 +1189,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setMarqueeShape('rect'); setTransforming(false);
     selR.current = []; setSelectedIds([]); pixelR.current = null; setPixelState(null); pixelShapeR.current = 'rect'; setPixelShapeState('rect');
     lastMoveR.current = null; hiddenR.current = false; setHiddenState(false);
-    clearRuler();
+    clearRuler(); setSuggestion(null);
     drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null; sliderAt.current = null;
   };
 
@@ -1183,6 +1203,18 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (next.image?.docId !== before) { setCropDraft(null); setPixelSelection(null); }
     return true;
   };
+  /** One undo or redo; back on a smart drawing, the shapes it can become are offered. */
+  const stepOnce = (fn: (s: History) => History): boolean => {
+    jumpedR.current = false;
+    const moved = stepHistory(fn);
+    if (moved) setSuggestion(suggestionAt(hR.current, smartScores.current));
+    return moved;
+  };
+  const pickShape = useCallback((shape: SmartShape) => {
+    const sg = suggestionR.current, m = sg?.matches.find((x) => x.shape === shape);
+    if (sg && m) push((l) => l.map((a) => (a.id === sg.id && a.kind === 'pen' ? smartAnnotation(a, m) : a)));
+  }, [push]);
+  const dismissShapes = useCallback(() => setSuggestion(null), []);
   const undoImageEdit = (docId: number) => stepHistory((s) => historyUndoImageEdit(s, docId));
 
   const applyImageEdit = useCallback((next: ImageSummary, map: PointMap | null, extra?: ImageEditExtra) => {
@@ -1214,7 +1246,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   useEffect(() => {
     const ids = new Set(selectedIds);
     const a = hR.current.list.find((x) => ids.has(x.id));
-    if (a) setStyleState((s) => ({ ...s, ...toolStyleFromAnnotation(a, baseWidth()) }));
+    // a free drawing selected while smart draw is the pen: it stays the pen
+    if (a) setStyleState((s) => ({ ...s, ...toolStyleFromAnnotation(a, baseWidth()), ...(a.kind === 'pen' && !a.highlighter && s.pen === 'smart' ? { pen: s.pen } : {}) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey]);
   /** Style read back from the first selected element, so the chrome shows the selection's settings; the size is that of the
@@ -1252,8 +1285,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // AnnotatorApi
     tool, setTool, style, setStyle, stepSize,
     annotations: h.list, canUndo: h.past.length > 0, canRedo: h.future.length > 0,
-    undo: () => { jumpedR.current = false; return stepHistory(historyUndo); },
-    redo: () => { jumpedR.current = false; return stepHistory(historyRedo); },
+    undo: () => stepOnce(historyUndo),
+    redo: () => stepOnce(historyRedo),
+    shapeSuggestion, pickShape, dismissShapes,
     undoImageEdit,
     // link notes (changes to the links of a PDF page) are not annotations to clear
     clear: () => { setSel([]); if (hR.current.list.some((a) => !isLinkNote(a))) push((l) => l.filter(isLinkNote)); setStepFaded(0); },
@@ -1267,6 +1301,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       const next = historyForget(s, ids);
       if (next === s) return;
       hR.current = next; setH(next);
+      if (suggestionR.current && ids.has(suggestionR.current.id)) setSuggestion(null);
       if (steps.length) setStepFaded(Math.max(stepFadedR.current, ...steps));
       // a drag of other elements puts back the list it started from: without these too
       const without = (l: Annotation[]) => l.filter((a) => !ids.has(a.id)), dg = drag.current;

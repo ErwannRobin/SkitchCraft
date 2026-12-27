@@ -1,7 +1,7 @@
 // Point maps for image edits, and similarity transforms (rotate / scale about a pivot) for the selection.
 import type { Annotation, EditOp, Point, Rect } from '../lib/types';
 import { measureText } from './measure';
-import { boundsOfPoints, mapArrowPoints, rectCenter, rectCorners, rotatePoint, rotationOf, snapRect } from './geometry';
+import { boundsOfPoints, mapArrowPoints, rectCenter, rectCorners, rotatePoint, rotationOf, snapRect, triangleFrom, trianglePoints } from './geometry';
 import type { PointMap } from './toolState';
 
 type Size = { width: number; height: number };
@@ -36,6 +36,12 @@ export const withRotation = <T extends Annotation>(a: T, rotation: number): T =>
   const out = { ...a, rotation } as T & { rotation?: number };
   if (Math.abs(rotation) < 1e-9) delete out.rotation;
   return out;
+};
+
+/** Sets `apex`, dropping the field when the top corner is in the middle. */
+export const withApex = (a: Extract<Annotation, { kind: 'triangle' }>, apex: number): Extract<Annotation, { kind: 'triangle' }> => {
+  const { apex: _, ...rest } = a; void _;
+  return Math.abs(apex - 0.5) < 1e-6 ? rest : { ...rest, apex };
 };
 
 /** Box kinds: recenter, resize from the local axes, and fold whole quarter turns into a width/height swap. */
@@ -84,6 +90,13 @@ export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
       const m = mapBox(a.bounds, rotationOf(a), map);
       const out = { ...a, bounds: m.bounds, stroke: a.stroke && { ...a.stroke, width: a.stroke.width * m.k } };
       return withRotation(a.kind === 'rect' ? { ...out, cornerRadius: a.cornerRadius * m.k } : out, m.rotation);
+    }
+    case 'triangle': {
+      // corner by corner: a mirrored or skewed triangle is still one, but its box is not
+      const c = rectCenter(a.bounds), rot = rotationOf(a);
+      const [top, r, l] = trianglePoints(a.bounds, a.apex).map((p) => map(rotatePoint(p, c, rot)));
+      const { bounds, rotation, apex } = triangleFrom(top, l, r);
+      return withApex(withRotation({ ...a, bounds, stroke: a.stroke && { ...a.stroke, width: a.stroke.width * kAt(c) } }, normDeg(rotation)), apex);
     }
     case 'highlight': {
       const m = mapBox(a.bounds, rotationOf(a), map);
@@ -192,7 +205,7 @@ export function rotateAnnotation(a: Annotation, d: number, about: Point): Annota
     case 'arrow': return mapArrowPoints(a, rp);
     case 'pen': return { ...a, points: a.points.map(rp) };
     case 'redaction': return a; // must stay on the pixels it hides
-    case 'rect': case 'ellipse': case 'highlight': case 'image': return withRotation({ ...a, bounds: recenter(a.bounds) }, normDeg(rotationOf(a) + d));
+    case 'rect': case 'ellipse': case 'triangle': case 'highlight': case 'image': return withRotation({ ...a, bounds: recenter(a.bounds) }, normDeg(rotationOf(a) + d));
     case 'text': case 'marker': case 'stamp': return withRotation({ ...a, position: rp(a.position) }, normDeg(rotationOf(a) + d));
     case 'emoji': return withRotation({ ...a, center: rp(a.center) }, normDeg(rotationOf(a) + d));
   }
@@ -206,7 +219,7 @@ export function scaleAnnotation(a: Annotation, k: number, about: Point): Annotat
     case 'arrow': return mapArrowPoints(a, sp);
     case 'pen': return { ...a, points: a.points.map(sp) };
     case 'rect': return { ...a, bounds: sb(a.bounds), cornerRadius: a.cornerRadius * k };
-    case 'ellipse': case 'highlight': case 'image': return { ...a, bounds: sb(a.bounds) };
+    case 'ellipse': case 'triangle': case 'highlight': case 'image': return { ...a, bounds: sb(a.bounds) };
     case 'redaction': return a;
     case 'text': return { ...a, position: sp(a.position), size: a.size * k };
     case 'marker': case 'stamp': return { ...a, position: sp(a.position), radius: a.radius * k };

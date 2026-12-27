@@ -697,6 +697,7 @@ export default {
   "arrow": "panah",
   "rectangle": "persegi panjang",
   "ellipse": "elips",
+  "triangle": "segitiga",
   "numbered marker": "penanda bernomor",
   "stamp": "stempel",
   "emoji": "emoji",

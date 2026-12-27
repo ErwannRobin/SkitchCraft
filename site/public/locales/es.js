@@ -697,6 +697,7 @@ export default {
   "arrow": "flecha",
   "rectangle": "rectángulo",
   "ellipse": "elipse",
+  "triangle": "triángulo",
   "numbered marker": "marcador numerado",
   "stamp": "sello",
   "emoji": "emoji",

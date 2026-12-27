@@ -697,6 +697,7 @@ export default {
   "arrow": "তীর",
   "rectangle": "আয়তক্ষেত্র",
   "ellipse": "উপবৃত্ত",
+  "triangle": "ত্রিভুজ",
   "numbered marker": "নম্বরযুক্ত চিহ্ন",
   "stamp": "স্ট্যাম্প",
   "emoji": "ইমোজি",

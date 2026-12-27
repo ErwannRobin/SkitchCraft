@@ -697,6 +697,7 @@ export default {
   "arrow": "ok",
   "rectangle": "dikdörtgen",
   "ellipse": "elips",
+  "triangle": "üçgen",
   "numbered marker": "numaralı işaret",
   "stamp": "damga",
   "emoji": "emoji",

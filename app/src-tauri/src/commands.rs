@@ -631,9 +631,10 @@ fn ora_layers(
 const DOC_JSON: &str = "skitchcraft/document.json";
 /// The newest `.skitchcraft` version this app reads. A document is written with the lowest version that can read
 /// it ([`document_version`]), so an older app still opens every document it understands.
-pub(crate) const DOC_VERSION: u32 = 3;
+pub(crate) const DOC_VERSION: u32 = 4;
 
-/// The `.skitchcraft` version of a document: 3 with a two-bend arrow (an older app would draw it with one bend), else
+/// The `.skitchcraft` version of a document: 4 with a triangle (an older app does not know it), else 3 with a
+/// two-bend arrow (an older app would draw it with one bend), else
 /// 2 with a backdrop (an app that only reads version 1 would drop it without a word, and lose it at the next save: it
 /// refuses the file with "saved by a newer SkitchCraft"), else 1. `annotations`: the objects as they are written.
 /// What a version reads is fixed: a new kind of fill (or any other new value in `backdrop`) needs a higher version,
@@ -645,10 +646,12 @@ pub(crate) fn document_version(
     let two_bends = |a: &serde_json::Value| {
         a["kind"] == "arrow" && a["via"].is_object() && a["via2"].is_object()
     };
-    if annotations
-        .as_array()
-        .is_some_and(|l| l.iter().any(two_bends))
-    {
+    let any = |f: &dyn Fn(&serde_json::Value) -> bool| {
+        annotations.as_array().is_some_and(|l| l.iter().any(f))
+    };
+    if any(&|a| a["kind"] == "triangle") {
+        4
+    } else if any(&two_bends) {
         3
     } else if backdrop.is_some() {
         2
@@ -1941,6 +1944,14 @@ mod tests {
         save_document_impl(&state, opened.id, Some(&src), &arrow, None, None, &out).unwrap();
         assert_eq!(saved_json(&out)["version"], 3);
         assert_eq!(open_document_impl(&out).unwrap().annotations, arrow);
+        // a triangle asks for version 4
+        let triangle = serde_json::json!([
+            {"kind": "triangle", "id": "t", "bounds": {"x": 4, "y": 4, "width": 20, "height": 12}, "apex": 0.25,
+             "stroke": {"color": {"r": 255, "g": 0, "b": 0, "a": 255}, "width": 2}, "fill": null}
+        ]);
+        save_document_impl(&state, opened.id, Some(&src), &triangle, None, None, &out).unwrap();
+        assert_eq!(saved_json(&out)["version"], 4);
+        assert_eq!(open_document_impl(&out).unwrap().annotations, triangle);
         // a version this app does not know is refused with a clear message (what an app that only reads
         // version 1 answers to a document with a backdrop: it never opens it without the backdrop)
         let doc = sc_ora::read(&out, &sc_ora::Limits::default())

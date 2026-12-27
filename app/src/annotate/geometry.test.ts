@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Point } from '../lib/types';
 import {
-  annotationBounds, arrowCurve, arrowOutline, straightenArrow, bodyBox, arrowPoint, hitTopmost, paintOrder, pivotOf, rotatePoint, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout,
+  annotationBounds, arrowCurve, arrowOutline, straightenArrow, bodyBox, arrowPoint, hitTopmost, paintOrder, pivotOf, rotatePoint, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout, rectCenter, triangleFrom, trianglePoints,
   resizeRect, snapRect, stampLabelLayout, stampSymbol, starPoints, textLayout, translateAnnotation,
 } from './geometry';
+import { mapAnnotation } from './transform';
 
 describe('arrowOutline', () => {
   const O = { x: 0, y: 0 };
@@ -256,5 +257,40 @@ describe('image annotation', () => {
     const under: Annotation = { kind: 'rect', id: 'r', bounds: { x: 100, y: 100, width: 80, height: 40 }, stroke: null, fill: { r: 1, g: 2, b: 3, a: 255 }, cornerRadius: 0 };
     expect(hitTopmost([under, img], { x: 120, y: 110 }, 0)?.id).toBe('r');
     expect(hitTopmost([img, under], { x: 120, y: 110 }, 0)?.id).toBe('r');
+  });
+});
+
+describe('triangle', () => {
+  const C = { r: 0, g: 0, b: 0, a: 255 };
+  const corners = (t: { bounds: { x: number; y: number; width: number; height: number }; rotation: number; apex: number }) =>
+    trianglePoints(t.bounds, t.apex).map((p) => rotatePoint(p, rectCenter(t.bounds), t.rotation));
+  const near = (got: Point[], want: Point[]) => { for (const w of want) expect(Math.min(...got.map((g) => Math.hypot(g.x - w.x, g.y - w.y)))).toBeLessThan(1e-6); };
+  it('box, rotation and top corner give back any three corners', () => {
+    const cases = [[[50, 0], [100, 80], [0, 80]], [[50, 80], [100, 0], [0, 0]], [[0, 0], [30, 90], [-70, 40]], [[340, 0], [0, 100], [300, 100]], [[-40, 0], [0, 100], [300, 100]]];
+    for (const c of cases) {
+      const [a, b, d] = c.map(([x, y]) => ({ x, y }));
+      for (const [t, p, q] of [[a, b, d], [a, d, b], [b, d, a], [d, a, b]]) {
+        const fit = triangleFrom(t, p, q);
+        expect(fit.apex).toBeGreaterThanOrEqual(0); expect(fit.apex).toBeLessThanOrEqual(1);
+        near(corners(fit), [a, b, d]);
+      }
+    }
+  });
+  it('is hit on its sides, inside only when filled, never in the corners of its box', () => {
+    const a = { kind: 'triangle' as const, id: 't', bounds: { x: 0, y: 0, width: 100, height: 100 }, stroke: { color: C, width: 4 }, fill: null };
+    expect(hitTest(a, { x: 25, y: 50 }, 2)).toBe(true);
+    expect(hitTest(a, { x: 50, y: 60 }, 2)).toBe(false);
+    expect(hitTest({ ...a, fill: C }, { x: 50, y: 60 }, 2)).toBe(true);
+    expect(hitTest({ ...a, fill: C }, { x: 5, y: 5 }, 2)).toBe(false);
+    expect(hitTest({ ...a, fill: C, rotation: 180 }, { x: 5, y: 5 }, 2)).toBe(true);
+  });
+  it('follows an image edit corner by corner, also mirrored', () => {
+    const a = { kind: 'triangle' as const, id: 't', bounds: { x: 10, y: 20, width: 100, height: 60 }, apex: 0.2, rotation: 25, stroke: { color: C, width: 4 }, fill: null };
+    const maps: ((p: Point) => Point)[] = [(p) => ({ x: 300 - p.x, y: p.y }), (p) => ({ x: p.x, y: 200 - p.y }), (p) => ({ x: 200 - p.y, y: p.x }), (p) => ({ x: 2 * p.x, y: 3 * p.y })];
+    for (const m of maps) {
+      const b = mapAnnotation(a, m);
+      if (b.kind !== 'triangle') throw new Error('kind');
+      near(corners({ bounds: b.bounds, rotation: b.rotation ?? 0, apex: b.apex ?? 0.5 }), corners(a).map(m));
+    }
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
-  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, paletteTools, shapeFillOf, shapeFillPatch, shapeFills,
+  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, fillFor, paletteTools, shapeFillOf, shapeFillPatch, shapeFills,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeFill, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
 import { canBeDraft } from '../annotate/draft';
@@ -19,10 +19,10 @@ import { keyTip, useKeysShown } from './shortcutHints';
 import { useAdvanced } from './advancedMode';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
-  { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
+  { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'triangle', label: 'Triangle' }, { id: 'highlightBox', label: 'Highlight box' },
 ];
 const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', spotlight: 'Spotlight', magnifier: 'Magnifier' };
-const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }];
+const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }, { id: 'smart', label: 'Smart draw' }];
 const REDACTS: { id: RedactVariant; label: string }[] = [
   { id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' },
   { id: 'erase', label: 'Remove: rectangle (blend of the colors around)' }, { id: 'eraseRound', label: 'Remove: round (blend of the colors around)' },
@@ -85,7 +85,7 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
   const choose = (patch: StylePatch) => { annot.setStyle(patch); annot.setTool(tool); close(); };
   const fillable = st.shape !== 'highlightBox' && st.shape !== 'line';
   const [advanced] = useAdvanced();
-  const fill = shapeFillOf(st), fills = shapeFills(advanced, fill).map((id) => ({ id, label: FILL_LABEL[id] }));
+  const fill = fillFor(st.shape, shapeFillOf(st)), fills = shapeFills(advanced, fill, st.shape).map((id) => ({ id, label: FILL_LABEL[id] }));
   const chooseFill = (f: ShapeFill) => {
     if (!fillable) return;
     annot.setStyle(shapeFillPatch(f));
@@ -259,9 +259,9 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
   const { tool, style } = annot, picked = annot.annotations.filter((a) => annot.selectedIds.includes(a.id));
   const clearable = picked.length ? picked.some(canBeTransparent)
     : !(tool === 'pen' && style.pen === 'highlighter') && !(tool === 'shape' && style.shape === 'highlightBox') && tool !== 'stamp';
-  // the style is for arrows, lines, shapes, pen strokes, steps and stamps; with no tool in hand it is set for the next ones
+  // the style is for arrows, lines, shapes (not the triangle), pen strokes, steps and stamps; with no tool in hand it is set for the next ones
   const styled = picked.length ? picked.some(canBeDraft)
-    : tool === 'select' || tool === 'arrow' || (tool === 'shape' && style.shape !== 'highlightBox') || (tool === 'pen' && style.pen === 'pen') || tool === 'marker' || (tool === 'stamp' && annot.stampItem?.type !== 'emoji');
+    : tool === 'select' || tool === 'arrow' || (tool === 'shape' && style.shape !== 'highlightBox' && style.shape !== 'triangle') || (tool === 'pen' && style.pen !== 'highlighter') || tool === 'marker' || (tool === 'stamp' && annot.stampItem?.type !== 'emoji');
   // a transparent element is only its border: "none" is not offered then
   const borders = shown.color.a === 0 ? OUTLINE_CHOICES.filter((c) => c.color.a > 0) : OUTLINE_CHOICES;
   const selected = annot.annotations.find((a) => annot.selectedIds.includes(a.id));

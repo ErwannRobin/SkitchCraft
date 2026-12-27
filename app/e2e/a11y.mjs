@@ -51,6 +51,18 @@ async function magnifier(p, draw) {
   await p.waitForSelector('input[type="range"][aria-label="Zoom"]');
 }
 
+/** Picks Smart draw in the command palette and draws an oval by hand in the middle of the picture. */
+async function smartOval(p) {
+  await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0');
+  await p.keyboard.type('Smart draw'); await p.keyboard.press('Enter');
+  const b = await p.locator('.canvas-wrap').boundingBox();
+  const at = (k) => [b.x + b.width / 2 + 90 * Math.cos((k * Math.PI) / 16), b.y + b.height / 2 + 50 * Math.sin((k * Math.PI) / 16)];
+  await p.mouse.move(...at(0));
+  await p.mouse.down();
+  for (let k = 1; k <= 32; k++) await p.mouse.move(...at(k));
+  await p.mouse.up();
+}
+
 /** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it; `init` runs in the page
  * before it loads (to set what the mock answers); `scope` limits the check to a part of the screen (a selector). */
 const SCENES = [
@@ -66,6 +78,11 @@ const SCENES = [
       await p.reload();
       await p.waitForSelector('.quick-share button:nth-child(3)');
     },
+  })),
+  // Smart draw: the shapes offered once an undo brought the free drawing back.
+  ...['light', 'dark'].map((colorScheme) => ({
+    name: `smart draw, suggested shapes, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme },
+    act: async (p) => { await smartOval(p); await p.keyboard.press('Control+z'); await p.waitForSelector('.shape-suggestions'); },
   })),
   // The Measure tool (advanced mode only): its options and the readout of a distance dragged over the picture.
   ...['light', 'dark'].map((colorScheme) => ({

@@ -1,6 +1,7 @@
 // Tool glyphs drawn for this project (24x24 grid). One source for the left tool strip (React) and the
 // floating tool badge on the canvas cursor (an SVG data URL), so both always look the same.
 import type { PenVariant, RedactVariant, ShapeFill, ShapeVariant, ToolId } from '../annotate/toolState';
+import type { SmartShape } from '../annotate/recognize';
 import type { StampSymbol } from '../lib/types';
 
 /** One shape of a glyph: filled (default) or stroked with `stroke` width. */
@@ -29,6 +30,7 @@ export const SHAPE_GLYPH: Record<ShapeVariant, Glyph> = {
   roundRect: [{ d: rrect(3.8, 5.8, 16.4, 12.4, 4.4), stroke: 2.6 }],
   rect: [{ d: rrect(3.8, 5.8, 16.4, 12.4, 0.6), stroke: 2.6 }],
   ellipse: [{ d: 'M3.6 12a8.4 6.3 0 1 0 16.8 0a8.4 6.3 0 1 0 -16.8 0', stroke: 2.6 }],
+  triangle: [{ d: 'M12 4.6L20.6 19H3.4z', stroke: 2.6 }],
   line: [{ d: 'M5 19L19 5', stroke: 2.6 }],
   highlightBox: [{ d: rrect(3.6, 5.6, 16.8, 12.8, 2), opacity: 0.45 }, { d: rrect(3.6, 5.6, 16.8, 12.8, 2), stroke: 1.8 }],
 };
@@ -45,6 +47,18 @@ export const PEN_GLYPH: Record<PenVariant, Glyph> = {
     { d: 'M14.6 3.3c.4-.4 1-.4 1.4 0l4.7 4.7c.4.4.4 1 0 1.4l-7.4 7.4-6.1-6.1z' },
     { d: 'M6.4 11.5l6.1 6.1-1.7 1.7H6.1l-1.6-1.6v-4.5z', opacity: 0.7 },
   ],
+  // the marker, smaller, over the clean oval its line becomes
+  smart: [
+    { d: 'M12.6 8.2C7.2 7.4 2.8 10 2.8 13.9c0 3.7 3.7 6.3 8.2 6.3s8.2-2.6 8.2-6.3', stroke: 2.4, opacity: 0.6 },
+    { d: 'M18.2 2.6c.4-.4 1-.4 1.4 0l1.9 1.9c.4.4.4 1 0 1.4l-7 7-3.3-3.3z' },
+    { d: 'M10.4 10.6l3 3-3.5 1c-.3.1-.6-.2-.5-.5z', opacity: 0.8 },
+  ],
+};
+
+/** What a smart drawing can become. */
+export const SMART_GLYPH: Record<SmartShape, Glyph> = {
+  arrow: GLYPH.arrow, rect: SHAPE_GLYPH.roundRect, ellipse: SHAPE_GLYPH.ellipse, triangle: SHAPE_GLYPH.triangle,
+  square: [{ d: rrect(4.6, 4.6, 14.8, 14.8, 4), stroke: 2.6 }], circle: [{ d: circle(12, 12, 7.6), stroke: 2.6 }],
 };
 
 // Pixel squares on a 4 x 4 grid, touching (no gaps), in different shades: a scrambled patch, not a puzzle cube.

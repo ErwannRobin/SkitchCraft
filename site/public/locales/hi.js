@@ -697,6 +697,7 @@ export default {
   "arrow": "तीर",
   "rectangle": "आयत",
   "ellipse": "दीर्घवृत्त",
+  "triangle": "त्रिभुज",
   "numbered marker": "क्रमांकित निशान",
   "stamp": "स्टैम्प",
   "emoji": "इमोजी",

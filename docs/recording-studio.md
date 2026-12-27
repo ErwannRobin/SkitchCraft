@@ -203,17 +203,21 @@ toggles, Esc in the overlay goes to Use apps, and the global shortcut **⌥⇧�
 `STUDIO_DRAW_SHORTCUT` in `shortcuts.rs`) toggles from any app: registered only while the studio is open, it sends
 `studio-toggle-draw` to the bar); while annotating, the bar is outlined in the accent color and `rec-ui` frames the recorded area (neither
 is in the video); while using the apps, the tools are dimmed and picking one goes back to annotating · tool buttons (`TOOL_GROUPS`) Arrow, Rectangle / Ellipse
-(one button), Line (shape line), Pen / Highlighter (one button), Text, Step marker, Redact (B), Emoji · 7 color swatches (Pink, Red, Orange, Yellow, Green, Blue,
+(one button), Line (shape line), Pen / Highlighter / Smart draw (one button), Text, Step marker, Redact (B), Emoji · 7 color swatches (Pink, Red, Orange, Yellow, Green, Blue,
 White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`; with drawings selected in the
 overlay, `studio-selection` makes it show their kind and size, and a click changes theirs) · Undo · Clear · Fade out (a switch, on by default, kept in `skitch.recordFade`) · the pointer
 control (above). Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`.
 
 A button that holds several choices shows the current one (the picked tool, else the style's variant, else the first)
-and a small arrow. The arrow opens a **popup** of icons (Rectangle, Ellipse; Pen, Highlighter) or, for the emoji, an
+and a small arrow. The arrow opens a **popup** of icons (Rectangle, Ellipse; Pen, Highlighter, Smart draw) or, for the emoji, an
 **emoji picker** (`record/EmojiPicker.tsx`: search, category tabs, the recent emoji shared with the stickers panel);
 picking one draws with it. The popup is HTML in the bar's window, which grows for it (`growForPopup`: under the bar, or
 above it at the bottom of the screen) and shrinks back when it closes (a pick, Esc, a press outside it, the window
 losing the focus). The emoji picked is kept per viewer (`skitch.liveEmoji`).
+
+When an undo brings a smart drawing back, the overlay sends the shapes it can become (`studio-shapes`) and the bar offers
+them in the same kind of popup, under Undo: like the bar, macOS and Windows leave it out of the video. The bar answers with the
+picked shape, or null when the popup closes (`studio-shape-pick`); the drawing then stays.
 
 **`rec-ui`** (`record/LiveChrome.tsx`): a window over the recorded area, above the drawings and the camera, below the
 bar, content-protected (macOS and Windows leave it out of the video; Linux cannot) and click-through. It shows what

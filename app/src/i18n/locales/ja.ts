@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "スタイルを変更",
   "Fade out": "フェードアウト",
   "Fade out: new drawings disappear by themselves": "フェードアウト：新しい描画は自動的に消えます",
+  "Smart draw": "スマート描画",
+  "Oval": "だ円",
+  "Triangle": "三角形",
+  "Circle": "円",
+  "Similar shapes": "似ている図形",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "まっすぐな矢印、角度をスナップ：0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

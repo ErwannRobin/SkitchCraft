@@ -697,6 +697,7 @@ export default {
   "arrow": "矢印",
   "rectangle": "四角形",
   "ellipse": "楕円",
+  "triangle": "三角形",
   "numbered marker": "番号マーカー",
   "stamp": "スタンプ",
   "emoji": "絵文字",

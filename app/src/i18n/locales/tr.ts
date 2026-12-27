@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "Stil değişti",
   "Fade out": "Solarak kaybolma",
   "Fade out: new drawings disappear by themselves": "Solarak kaybolma: yeni çizimler kendiliğinden kaybolur",
+  "Smart draw": "Akıllı çizim",
+  "Oval": "Oval",
+  "Triangle": "Üçgen",
+  "Circle": "Daire",
+  "Similar shapes": "Benzer şekiller",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Düz ok, açı yaslanır: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

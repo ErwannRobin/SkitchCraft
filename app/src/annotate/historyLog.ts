@@ -6,7 +6,7 @@ import type { HistoryState } from './useAnnotator';
 
 const isLine = (a: Annotation) => a.kind === 'arrow' && a.head === false;
 export const KIND_NAME: Record<Annotation['kind'], string> = {
-  arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji',
+  arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji',
   highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area', image: 'Image',
 };
 

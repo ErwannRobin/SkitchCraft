@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "Gaya diubah",
   "Fade out": "Memudar",
   "Fade out: new drawings disappear by themselves": "Memudar: gambar baru menghilang dengan sendirinya",
+  "Smart draw": "Gambar cerdas",
+  "Oval": "Oval",
+  "Triangle": "Segitiga",
+  "Circle": "Lingkaran",
+  "Similar shapes": "Bentuk serupa",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Panah lurus, sudut terkunci: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

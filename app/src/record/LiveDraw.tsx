@@ -10,7 +10,7 @@ import type { CanvasCtx, ToolPointerCtx } from '../viewer/ImageCanvas';
 import type { ToolStyle } from '../annotate/toolState';
 import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import {
-  EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioFade, type StudioKey, type StudioSelection, type StudioStyle,
+  EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioFade, type StudioKey, type StudioSelection, type StudioShapePick, type StudioShapes, type StudioStyle,
 } from './studio';
 import { Corners } from './Corners';
 import { FADE_OUT_MS, FadeClock } from './fade';
@@ -136,6 +136,7 @@ export function LiveDraw({ backend }: { backend: Backend }) {
         }),
         listenStudio<StudioDraw>(EV.draw, (p) => setOn(p.on)),
         listenStudio<StudioFade>(EV.fade, (p) => setFadeOn(p.on)),
+        listenStudio<StudioShapePick>(EV.shapePick, ({ shape }) => { if (shape) annRef.current.pickShape(shape); else annRef.current.dismissShapes(); }),
         listenStudio<StudioDrawCmd>(EV.cmd, ({ cmd }: { cmd: DrawCmd }) => {
           const a = annRef.current;
           if (cmd === 'undo') a.undo(); else if (cmd === 'redo') a.redo(); else clearAll();
@@ -156,13 +157,14 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     return () => { live = false; offs.forEach((f) => f()); };
   }, [clearAll]);
 
-  // keys while drawing is on: Esc = off (a text editor closes first, it handles its own Esc), ⌘Z / ⇧⌘Z. Capture phase, so it runs before
+  // keys while drawing is on: Esc = off (the suggested shapes go first; a text editor closes first, it handles its own Esc), ⌘Z / ⇧⌘Z. Capture phase, so it runs before
   // the annotator's own handler (which would switch the tool to select): the bar's tool stays the overlay's tool.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!onRef.current) return;
       const a = annRef.current;
       if (e.target instanceof HTMLTextAreaElement || a.editor) return;
+      if (e.key === 'Escape' && a.shapeSuggestion) { e.preventDefault(); e.stopImmediatePropagation(); a.dismissShapes(); return; }
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setOn(false); void sendTo('rec-bar', EV.drawOff); return; }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) a.redo(); else a.undo(); return; }
       // the bar's shortcuts work here too (tool keys, D): the bar owns the tool, it gets the key
@@ -182,7 +184,14 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     if (on) return;
     if (dragging.current) { dragging.current = false; annRef.current.canvasBindings.onToolCancel(); }
     if (annRef.current.selectedIds.length) annRef.current.select([]);
+    annRef.current.dismissShapes();
   }, [on]);
+  // the shapes a smart drawing can become show in the bar: this window is in the video
+  const shapes = ann.shapeSuggestion;
+  useEffect(() => {
+    const p: StudioShapes = { matches: shapes && shapes.matches.map(({ shape, score }) => ({ shape, score })) };
+    void sendTo('rec-bar', EV.shapes, p);
+  }, [shapes]);
 
   // the selection's frame and handles show in rec-ui, a window the video leaves out; the bar's size button follows the selection
   const selected = useMemo(() => {

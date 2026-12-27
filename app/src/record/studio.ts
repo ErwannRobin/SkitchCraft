@@ -4,6 +4,7 @@ import { DEFAULT_STYLE, PALETTE, SIZE_FACTORS, TOOL_KEYS, type SizeId, type Tool
 import { isTauri } from '../lib/backend';
 import type { Annotation, Color, PointerMode, Rect, RecordOptions, RegionShape } from '../lib/types';
 import type { SnapGuide } from '../annotate/snap';
+import type { ShapeMatch, SmartShape } from '../annotate/recognize';
 import { loadJson, saveJson } from '../ui/storage';
 import { emojiInfo } from '../lib/emoji';
 import { PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH } from '../ui/toolGlyphs';
@@ -81,6 +82,8 @@ export const EV = {
   chrome: 'studio-chrome',
   /** rec-draw → bar: the selected elements, for the size button (`StudioSelection`). */
   selection: 'studio-selection',
+  /** rec-draw → bar: the shapes the smart drawing brought back by an undo can become (`StudioShapes`); bar → rec-draw: the picked one (`StudioShapePick`). */
+  shapes: 'studio-shapes', shapePick: 'studio-shape-pick',
   /** bar → rec-camera: the bubble is selected (`{ on }`); rec-camera → rec-ui: where its selection shows (`StudioCameraBox`). */
   cameraSelected: 'studio-camera-selected', cameraBox: 'studio-camera-box',
   /** app → bar: the global studio shortcut was pressed (switch between drawing and using the apps). */
@@ -136,6 +139,10 @@ export type StudioLabel = 'rec-bar' | 'rec-draw' | 'rec-camera' | 'rec-ui';
 export interface StudioChrome { sel: Annotation[]; guides: SnapGuide[]; marquee: Rect | null; marqueeShape: RegionShape }
 /** The first selected element that has a size, its size step, or null (nothing selected). */
 export interface StudioSelection { item: Annotation; size: SizeId | null }
+/** The shapes offered in the bar, which the video leaves out; null: none (any more). */
+export interface StudioShapes { matches: Pick<ShapeMatch, 'shape' | 'score'>[] | null }
+/** The shape to replace the free drawing by; null: the popup was closed, the drawing stays. */
+export interface StudioShapePick { shape: SmartShape | null }
 /** The camera bubble's window (global logical points) while it is selected, else null. */
 export interface StudioCameraBox { box: Box | null }
 
@@ -169,6 +176,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   { id: 'draw', items: [
     { id: 'pen', label: 'Pen', tool: 'pen', patch: { pen: 'pen' } },
     { id: 'highlighter', label: 'Highlighter', tool: 'pen', patch: { pen: 'highlighter' } },
+    { id: 'smart', label: 'Smart draw', tool: 'pen', patch: { pen: 'smart' } },
   ] },
   one({ id: 'text', label: 'Text', tool: 'text' }),
   one({ id: 'marker', label: 'Step marker', tool: 'marker' }),

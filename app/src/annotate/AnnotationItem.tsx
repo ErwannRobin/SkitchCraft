@@ -3,7 +3,7 @@ import type { AnimationPlayer } from './animationPlayer';
 import { emojiImage } from '../lib/nativeEmoji';
 import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 import {
-  arrowCurve, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
+  arrowCurve, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect, trianglePoints,
   PILL_FILL, pivotOf, rgba, rotationOf, shadowEmoji, shadowStamp, shadowStroked, shadowText, stampIconTransform, stampLabelLayout, stampSymbol, textLayout,
 } from './geometry';
 import { CHALK_SIZE, draftArrow, draftDisc, draftPill, draftSeed, draftShapeOf, draftStroke, drawnBounds, grainOf } from './draft';
@@ -151,11 +151,13 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
         </Finish>
       );
     }
-    case 'rect': case 'ellipse': {
+    case 'rect': case 'ellipse': case 'triangle': {
       const w = a.stroke?.width ?? 0, o = haloStroked(w), b = a.bounds;
-      const draft = draftShapeOf(a), area = draft && closed(draft.area), lines = draft && w > 0 && draft.strokes.map(closed).join('');
-      const shape = (extra: React.SVGProps<SVGRectElement & SVGEllipseElement>) => draft
+      const draft = a.kind === 'triangle' ? null : draftShapeOf(a), area = draft && closed(draft.area), lines = draft && w > 0 && draft.strokes.map(closed).join('');
+      const shape = (extra: React.SVGProps<SVGRectElement & SVGEllipseElement & SVGPolygonElement>) => draft
         ? <path d={area!} {...(extra as object)} />
+        : a.kind === 'triangle'
+        ? <polygon points={pts(trianglePoints(b, a.apex))} {...(extra as object)} />
         : a.kind === 'rect'
         ? <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={clampCornerRadius(a.cornerRadius, b.width, b.height)} {...(extra as object)} />
         : <ellipse cx={b.x + b.width / 2} cy={b.y + b.height / 2} rx={b.width / 2} ry={b.height / 2} {...(extra as object)} />;

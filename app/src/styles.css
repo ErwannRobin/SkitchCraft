@@ -883,5 +883,11 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
 .ruler-stamp { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; }
 .ruler-readout .ruler-sub { font-weight: 500; color: #d7dae0; }
 .ruler-readout > button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; box-shadow: none; }
+/* smart draw: the shapes offered for a free drawing (ShapeSuggestions.tsx) */
+.shape-suggestions { position: absolute; z-index: 4; display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: var(--pop); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--pop-border), 0 6px 18px rgba(0, 0, 0, 0.25); font-size: 13px; white-space: nowrap; }
+.shape-suggestions .shape-choice { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 9px 3px 7px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.shape-suggestions .shape-choice:hover { background: var(--sunken, rgba(127, 127, 127, 0.14)); }
+.shape-score { margin-inline-start: auto; padding-inline-start: 10px; font-variant-numeric: tabular-nums; }
 .px-bar .ctxbar { flex-wrap: nowrap; gap: 2px; padding: 4px 6px; }
 .px-bar .px-filters { width: auto; padding: 0 6px; display: inline-flex; align-items: center; gap: 3px; }

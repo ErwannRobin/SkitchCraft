@@ -58,7 +58,7 @@ function bySubject(k: SizeSubject): SizeContext | null {
     case 'line': return CTX.line;
     case 'pen': return CTX.stroke;
     case 'highlighter': return CTX.highlighter;
-    case 'rect': case 'ellipse': return CTX.border;
+    case 'rect': case 'ellipse': case 'triangle': return CTX.border;
     case 'text': return CTX.text;
     case 'marker': case 'stamp': return CTX.marker;
     case 'emoji': return CTX.emoji;
@@ -87,7 +87,7 @@ export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant
       case 'pen': return PEN_GLYPH.pen;
       case 'highlighter': return PEN_GLYPH.highlighter;
       case 'rect': return SHAPE_GLYPH[sel.kind === 'rect' && sel.cornerRadius > 0 ? 'roundRect' : 'rect'];
-      case 'ellipse': return SHAPE_GLYPH.ellipse;
+      case 'ellipse': case 'triangle': return SHAPE_GLYPH[sel.kind === 'triangle' ? 'triangle' : 'ellipse'];
       case 'text': return GLYPH.text;
       case 'marker': case 'stamp': return GLYPH.marker;
       case 'emoji': return EMOJI_GLYPH;

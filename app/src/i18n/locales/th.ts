@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "เปลี่ยนสไตล์แล้ว",
   "Fade out": "ค่อย ๆ จางหาย",
   "Fade out: new drawings disappear by themselves": "ค่อย ๆ จางหาย: ภาพวาดใหม่จะหายไปเอง",
+  "Smart draw": "วาดอัจฉริยะ",
+  "Oval": "รูปไข่",
+  "Triangle": "สามเหลี่ยม",
+  "Circle": "วงกลม",
+  "Similar shapes": "รูปทรงที่คล้ายกัน",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "ลูกศรตรง ยึดมุม: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;

@@ -1446,5 +1446,11 @@ const strings: Record<string, string> = {
   "Style changed": "스타일 변경",
   "Fade out": "페이드 아웃",
   "Fade out: new drawings disappear by themselves": "페이드 아웃: 새로 그린 그림이 저절로 사라집니다",
+  "Smart draw": "스마트 그리기",
+  "Oval": "타원형",
+  "Triangle": "삼각형",
+  "Circle": "원",
+  "Similar shapes": "비슷한 도형",
+  "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "곧은 화살표, 각도 맞춤: 0°, 30°, 45°, 60°, 90°…",
 };
 export default strings;
