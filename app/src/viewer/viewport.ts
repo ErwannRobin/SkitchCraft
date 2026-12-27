@@ -118,10 +118,10 @@ export function isFitNorm(n: NormView, eps = 1e-6): boolean {
   return Math.abs(n.zoom - 1) < eps && Math.abs(n.fx - 0.5) < eps && Math.abs(n.fy - 0.5) < eps;
 }
 
-/** CSS `clip-path` that shows only `r` (image px) at this view, or undefined for no clip. */
-export function clipInset(r: { x: number; y: number; width: number; height: number } | null | undefined, view: View, vp: Size): string | undefined {
+/** CSS `clip-path` that shows only `r` (image px) at this view, with corners rounded by `radius` (image px); undefined for no clip. */
+export function clipInset(r: { x: number; y: number; width: number; height: number } | null | undefined, view: View, vp: Size, radius = 0): string | undefined {
   if (!r) return undefined;
   const left = (r.x - view.cx) * view.scale + vp.width / 2, top = (r.y - view.cy) * view.scale + vp.height / 2;
   const right = vp.width - left - r.width * view.scale, bottom = vp.height - top - r.height * view.scale;
-  return `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+  return `inset(${top}px ${right}px ${bottom}px ${left}px${radius > 0 ? ` round ${radius * view.scale}px` : ''})`;
 }

@@ -3,7 +3,7 @@
 // (SQLite, `shared_links`, D15): local only, no service contract. Pure functions and a small cache; SharedChip.tsx
 // draws them, App.tsx keeps the pairing.
 import { currentLang, t } from '../i18n';
-import type { Annotation, Rect } from '../lib/types';
+import type { Annotation, Backdrop, Rect } from '../lib/types';
 import type { Publication, Published } from '../lib/cloud';
 
 /** A document paired with its link (the Rust `sc_db::SharedLink`, camelCase). */
@@ -72,8 +72,9 @@ export function hashText(s: string, seed = 0): string {
  * command gives the picture a new engine document). The same picture in the same state gives the same fingerprint;
  * any change that would change the shared picture gives another one.
  */
-export function fingerprintOf(h: { list: readonly Annotation[]; crop: Rect | null; image?: { docId: number } | null }): string {
-  return `v1:${hashText(canonicalJson({ a: h.list, c: h.crop, i: h.image ? h.image.docId : null }))}`;
+export function fingerprintOf(h: { list: readonly Annotation[]; crop: Rect | null; image?: { docId: number } | null; backdrop?: Backdrop | null }): string {
+  // the backdrop only counts when there is one: a picture shared without it keeps the fingerprint it had
+  return `v1:${hashText(canonicalJson({ a: h.list, c: h.crop, i: h.image ? h.image.docId : null, ...(h.backdrop ? { b: h.backdrop } : {}) }))}`;
 }
 
 // ---- the chip's state ----

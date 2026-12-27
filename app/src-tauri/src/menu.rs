@@ -23,6 +23,7 @@ const IMAGE_ITEMS: &[(&str, &str, Option<&str>)] = &[
     ("replace", "Replace Image\u{2026}", None),
     ("crop", "Crop", None),
     ("extend", "Extend Canvas\u{2026}", None),
+    ("backdrop", "Backdrop\u{2026}", None),
     ("straighten", "Straighten", None),
     ("redEye", "Fix Red Eyes", None),
     ("rotateLeft", "Rotate Left", Some("CmdOrCtrl+L")),

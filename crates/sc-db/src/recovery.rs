@@ -45,6 +45,9 @@ pub struct ManifestItem {
     /// Crop, stored verbatim.
     #[serde(default)]
     pub crop: Value,
+    /// Backdrop of the document, stored verbatim (null: none; absent in snapshots written before it existed).
+    #[serde(default)]
+    pub backdrop: Value,
     /// Document the image came from (informational; ids do not survive a restart).
     #[serde(default)]
     pub image_doc_id: Option<u64>,
@@ -430,6 +433,7 @@ mod tests {
             file_name: format!("{key}.png"),
             annotations: json!([{"kind": "arrow"}]),
             crop: json!({"x": 1, "y": 2, "w": 3, "h": 4}),
+            backdrop: json!({"padding": 8}),
             image_doc_id: doc,
             source_modified_ms: Some(123),
             source_size: Some(456),
