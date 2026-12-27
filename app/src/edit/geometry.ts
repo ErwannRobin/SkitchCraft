@@ -49,7 +49,7 @@ export function extendProblem(m: Margins, d: Dims, maxPixels: number | null): st
 
 // ---------------------------------------------------------------- straighten
 
-/** The image corners moved towards the centre by `fraction` of each side. */
+/** The image corners moved towards the center by `fraction` of each side. */
 export function insetQuad({ width: w, height: h }: Dims, fraction = 0.05): Quad {
   const x = w * fraction, y = h * fraction;
   return [{ x, y }, { x: w - x, y }, { x: w - x, y: h - y }, { x, y: h - y }];
@@ -98,5 +98,5 @@ export function hitEye(eyes: RedEye[], p: Point, scale: number, tolerancePx = 4)
   return -1;
 }
 
-/** Circle from a drag: centred on the press point, radius = drag distance (at least 1 px). */
+/** Circle from a drag: centered on the press point, radius = drag distance (at least 1 px). */
 export const eyeFromDrag = (a: Point, b: Point): RedEye => ({ x: a.x, y: a.y, radius: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)) });

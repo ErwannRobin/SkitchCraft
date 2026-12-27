@@ -417,7 +417,7 @@ fn set_opaque(window: &Window, opaque: bool) {
         if ptr.is_null() {
             return;
         }
-        // SAFETY: tao's NSWindow, used on the main thread; NSColor's class methods return autoreleased colours that
+        // SAFETY: tao's NSWindow, used on the main thread; NSColor's class methods return autoreleased colors that
         // the window retains when set.
         unsafe {
             let w = &*ptr.cast::<AnyObject>();
@@ -562,7 +562,7 @@ pub(crate) fn open_window(
         .resizable(false)
         // the native shadow would outline the transparent area around the tab; the UI draws its own edge
         .shadow(false);
-    // no system frame: the UI draws the title bar with the menus and window buttons, in its own colours; transparent
+    // no system frame: the UI draws the title bar with the menus and window buttons, in its own colors; transparent
     // below the status bar so the drag tab hangs out of the window (see tauri.windows.conf.json)
     #[cfg(target_os = "windows")]
     let builder = builder
@@ -957,7 +957,7 @@ pub fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Centres the calling window on its screen.
+/// Centers the calling window on its screen.
 #[tauri::command]
 pub fn center_window(window: tauri::WebviewWindow) -> Result<(), CmdError> {
     window
@@ -968,7 +968,7 @@ pub fn center_window(window: tauri::WebviewWindow) -> Result<(), CmdError> {
 /// Lets the green title-bar button (and Window ▸ Enter Full Screen) put the window in full screen, although the window
 /// is not natively resizable (the UI resizes it from its visible border).
 ///
-/// macOS shows a non-resizable window centred on black in full screen, so the resizable mask is added when the window
+/// macOS shows a non-resizable window centered on black in full screen, so the resizable mask is added when the window
 /// is about to enter full screen and removed once it has left it. That is done here, from the window's notifications,
 /// so every way in behaves the same. The UI is told through the `fullscreen-changed` event (payload: a bool).
 pub fn enable_full_screen(w: &tauri::WebviewWindow) {
@@ -1041,7 +1041,7 @@ fn observe_full_screen(ns: &objc2_app_kit::NSWindow, app: AppHandle, label: Stri
         })
     };
     // SAFETY: the blocks only touch the window on the main thread (queue `None` = the posting thread, which is the
-    // main one for window notifications) and own everything they capture. The centre keeps the returned observers.
+    // main one for window notifications) and own everything they capture. The center keeps the returned observers.
     unsafe {
         let enter = center.addObserverForName_object_queue_usingBlock(
             Some(NSWindowWillEnterFullScreenNotification),
@@ -1065,7 +1065,7 @@ type Observer =
 
 #[cfg(target_os = "macos")]
 thread_local! {
-    /// The full-screen observers of each window, by label. Main thread only (the centre holds them until removed).
+    /// The full-screen observers of each window, by label. Main thread only (the center holds them until removed).
     static OBSERVERS: std::cell::RefCell<std::collections::HashMap<String, Vec<Observer>>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
@@ -1075,13 +1075,13 @@ fn remove_observers(label: &str) {
     let center = objc2_foundation::NSNotificationCenter::defaultCenter();
     if let Some(list) = OBSERVERS.with(|o| o.borrow_mut().remove(label)) {
         for obs in list {
-            // SAFETY: `obs` was returned by `addObserverForName...` on this centre.
+            // SAFETY: `obs` was returned by `addObserverForName...` on this center.
             unsafe { center.removeObserver(obs.as_ref()) };
         }
     }
 }
 
-/// Removes the full-screen observers of a window that has closed (they would otherwise stay in the centre).
+/// Removes the full-screen observers of a window that has closed (they would otherwise stay in the center).
 fn forget_full_screen(app: &AppHandle, label: &str) {
     #[cfg(target_os = "macos")]
     {

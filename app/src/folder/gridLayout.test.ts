@@ -83,7 +83,7 @@ describe('scroll helpers', () => {
     expect(centerScrollTop(0, l, vh)).toBe(0);
     expect(centerScrollTop(999, l, vh)).toBe(l.totalHeight - vh);
   });
-  it('centres a middle row', () => {
+  it('centers a middle row', () => {
     const idx = l.cols * 20;
     expect(centerScrollTop(idx, l, vh)).toBeCloseTo(rowTop(l, 20) + l.cellH / 2 - vh / 2, 5);
   });

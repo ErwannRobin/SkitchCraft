@@ -6,7 +6,7 @@ import {
 
 afterEach(() => { resetPolicies(); clearEntries(); });
 
-describe('notification catalogue', () => {
+describe('notification catalog', () => {
   it('is a fixed, ordered list with unique ids, labels and descriptions', () => {
     const ids = NOTIFY_TYPES.map((i) => i.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -45,9 +45,9 @@ describe('notification policies', () => {
   });
 });
 
-describe('notification centre sections', () => {
+describe('notification center sections', () => {
   const e = (id: number, type: NotifyEntry['type'], at: number): NotifyEntry => ({ id, type, kind: type === 'error' ? 'error' : 'info', text: `n${id}`, at });
-  it('has one section per type with entries, in catalogue order, newest first', () => {
+  it('has one section per type with entries, in catalog order, newest first', () => {
     const list = [e(1, 'error', 10), e(2, 'save', 20), e(3, 'save', 30), e(4, 'edit', 5)];
     const s = sectionsOf(list);
     expect(s.map((x) => x.info.id)).toEqual(['save', 'edit', 'error']);

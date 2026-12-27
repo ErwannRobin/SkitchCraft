@@ -32,7 +32,7 @@ const MIME: Record<string, string> = {
 };
 export const mimeOf = (name: string) => MIME[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
 
-/** The save dialog (where the browser has one), else the name the download gets; null when cancelled. */
+/** The save dialog (where the browser has one), else the name the download gets; null when canceled. */
 export async function pickSavePath(defaultName: string, description: string, exts: string[]): Promise<string | null> {
   const name = baseName(defaultName);
   const w = window as SaveWindow;

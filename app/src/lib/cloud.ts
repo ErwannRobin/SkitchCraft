@@ -132,7 +132,7 @@ export interface CloudBackend {
   /** What it holds moves to its parent, unless `withPictures` (its folders and pictures are deleted too). */
   cloudFolderDelete(id: string, withPictures: boolean): Promise<void>;
   cloudLibraryTags(): Promise<CloudTag[]>;
-  /** Renames (onto an existing name: the two become one) or recolours a tag on every picture. */
+  /** Renames (onto an existing name: the two become one) or recolors a tag on every picture. */
   cloudTagUpdate(name: string, change: { name?: string; color?: string }): Promise<CloudTag>;
   cloudTagDelete(name: string): Promise<void>;
   /** A picture's title, folder (null: the root) or tags (the full list); a field left out is not touched. */
@@ -490,7 +490,7 @@ export function countdownText(ms: number): string {
 export type Plan = string;
 export interface CloudAccount {
   signedIn: boolean; email: string | null;
-  /** The plan's id: shown through `planLabel`, never tested for behaviour (the capabilities below decide). */
+  /** The plan's id: shown through `planLabel`, never tested for behavior (the capabilities below decide). */
   plan: Plan;
   /** The plan's name as the service gives it, in the interface language. */
   planLabel: string;
@@ -702,7 +702,7 @@ const stringOr = (v: unknown): string | undefined => (typeof v === 'string' ? v 
 
 /**
  * A sidecar as the service or a file gives it, read as the current schema (C1): upgraded from its own version, unknown
- * fields ignored, an annotation of an unknown kind kept as `{ kind: 'generic', original_kind }` with its place, colour
+ * fields ignored, an annotation of an unknown kind kept as `{ kind: 'generic', original_kind }` with its place, color
  * and text. Null when it cannot be read; it never throws. A newer file (after a rollback) is read as far as it can be.
  */
 export function sidecarFromWire(value: unknown, current = SIDECAR_SCHEMA_VERSION, upgrades: Record<number, SidecarUpgrade> = SIDECAR_UPGRADES): Sidecar | null {
@@ -749,7 +749,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 /**
  * Keeps what can show in the published picture: drops an annotation wholly outside it (cropped away) and cuts the pen
  * points outside it, so that the sidecar tells nothing the picture does not. Bounds are generous (a box may be anchored
- * at its corner or its centre; a text's width is estimated high), so nothing visible is lost. The server applies the
+ * at its corner or its center; a text's width is estimated high), so nothing visible is lost. The server applies the
  * same rule (site/src/share.js, keepVisible): keep both in step.
  */
 export function keepVisible(o: SidecarAnnotation, width: number, height: number): SidecarAnnotation | null {
@@ -777,7 +777,7 @@ export function keepVisible(o: SidecarAnnotation, width: number, height: number)
 }
 
 /**
- * What each annotation is, where, its colour and text, in drawing order, in the published picture's coordinates.
+ * What each annotation is, where, its color and text, in drawing order, in the published picture's coordinates.
  * It holds no pixels, and a redaction keeps only its place and method: never anything about what it hides. Link notes
  * (invisible), pasted pictures' data and PDF line edits are left out. `offset`: how far a backdrop moves the picture
  * right and down in the published picture (`width` x `height` then count the backdrop).

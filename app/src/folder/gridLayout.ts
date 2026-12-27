@@ -70,7 +70,7 @@ export function revealScrollTop(index: number, l: GridLayout, scrollTop: number,
   return clampScroll(t, l, viewportH);
 }
 
-/** Scroll position that centres `index`'s row. */
+/** Scroll position that centers `index`'s row. */
 export function centerScrollTop(index: number, l: GridLayout, viewportH: number): number {
   const row = Math.floor(index / l.cols);
   return clampScroll(rowTop(l, row) + l.cellH / 2 - viewportH / 2, l, viewportH);

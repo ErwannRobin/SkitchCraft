@@ -17,7 +17,7 @@ fn remember_recents(paths: &[String]) {
 const IMAGE_ITEMS: &[(&str, &str, Option<&str>)] = &[
     ("removeBackground", "Remove Background", None),
     ("transparentArea", "Make an Area Transparent", None),
-    ("transparentColour", "Make a Colour Transparent", None),
+    ("transparentColor", "Make a Color Transparent", None),
     ("upscale2", "Upscale 2\u{d7}", None),
     ("upscale4", "Upscale 4\u{d7}", None),
     ("replace", "Replace Image\u{2026}", None),
@@ -32,7 +32,7 @@ const IMAGE_ITEMS: &[(&str, &str, Option<&str>)] = &[
     ("flipVertical", "Flip Vertical", None),
     ("rotateAngle", "Rotate by Angle\u{2026}", None),
     ("resize", "Resize\u{2026}", None),
-    ("adjust", "Adjust Colours\u{2026}", None),
+    ("adjust", "Adjust Colors\u{2026}", None),
 ];
 
 /// Id prefixes of the custom items; predefined items have numeric ids and are never forwarded.

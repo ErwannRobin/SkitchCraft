@@ -332,7 +332,7 @@ const intersect = (a: Rect, b: Rect): Rect => {
   const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
   return { x, y, width: Math.max(1, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(1, Math.min(a.y + a.height, b.y + b.height) - y) };
 };
-/** The part of a `w` x `h` picture still full of picture once straightened by `deg` (centred). */
+/** The part of a `w` x `h` picture still full of picture once straightened by `deg` (centered). */
 const inscribed = (w: number, h: number, deg: number): Rect => {
   const d = rotateAngleDims(w, h, deg, 'crop');
   return { x: (w - d.width) / 2, y: (h - d.height) / 2, width: d.width, height: d.height };
@@ -729,7 +729,7 @@ export default function App({ backend }: { backend: Backend }) {
    * it was last saved. */
   const pdfPages = useRef(new Map<string, { pdf: string; index: number; scale: number }>());
   const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null; proxy: PdfDoc | null }>());
-  /** Page pictures whose PDF page has text of its own (its text layer; others get recognised text). */
+  /** Page pictures whose PDF page has text of its own (its text layer; others get recognized text). */
   const pdfText = useRef(new Set<string>());
   /** `from`: the folder listing (and the PDF's position in it) the PDF was picked from, kept beside its pages. */
   type PdfFrom = { listing: FolderListing; index: number; virtual: number | null; virtualBase: { id: number; paths: string[] } | null };
@@ -1082,7 +1082,7 @@ export default function App({ backend }: { backend: Backend }) {
     return true;
   }, [backend, fail, push]);
   const copyNow = useCallback(async () => {
-    // selected text (of a PDF page, or recognised in a picture) wins over copying the picture
+    // selected text (of a PDF page, or recognized in a picture) wins over copying the picture
     if (copyPdfText() || copyTextRef.current()) return;
     // selected annotations are copied as objects, without the picture
     if (copyAnnotations()) return;
@@ -1114,7 +1114,7 @@ export default function App({ backend }: { backend: Backend }) {
       const snap = exportSnap(ad);
       if (!snap || !backend.prepareAnimatedDrag) return null;
       return withVideoProgress(ad.path, 'Saving video…', async () => backend.prepareAnimatedDrag!(await savedSource(ad.path), snap.pictureAnnotations, snap.crop ?? null, ad.fileName))
-        .catch((e) => { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); return null; });
+        .catch((e) => { if (wasCancelled(e)) push('edit', 'Edit canceled'); else fail(e); return null; });
     }
     if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
     // a PDF stays a PDF: the drag (and Share) carry the PDF with its annotations
@@ -1157,7 +1157,7 @@ export default function App({ backend }: { backend: Backend }) {
       // the turned / straightened animation shows at once: no message (undo stays on ⌘Z)
       // once this edit has let go of the busy flag (a follow-up may be another edit)
       if (after) window.setTimeout(() => after(summary), 0);
-    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
+    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit canceled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, registerAnimated, onDocCreated, push, fail, withVideoProgress]);
   const turnAnimation = useCallback((op: MediaOp) => reworkAnimation(
     (p) => backend.transformAnimation(p, applyMediaOp(IDENTITY, op)),
@@ -1223,7 +1223,7 @@ export default function App({ backend }: { backend: Backend }) {
         const hidden = snap.pictureAnnotations.some((a) => a.kind === 'redaction');
         push('save', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target, revealAction(target));
       }
-    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
+    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit canceled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail, withVideoProgress, savedSource, revealAction]);
   /** What each page of a PDF holds now (the page shown from the annotator, the others from their kept history). */
   const pdfSpecs = async (current: string, pages: string[]): Promise<{ histories: Map<string, History>; specs: PdfPageSpec[] }> => {
@@ -1327,7 +1327,7 @@ export default function App({ backend }: { backend: Backend }) {
       markSaved(nav.path, annot.current.snapshot());
       push('save', t('Saved'), out, revealAction(out));
       exported.current();
-    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
+    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit canceled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail, withVideoProgress, savedSource, revealAction]);
 
   // ---- media: save a rotated / flipped copy (same format)
@@ -1741,7 +1741,7 @@ export default function App({ backend }: { backend: Backend }) {
     const open = annot.current.displayDoc;
     return !!open && plainPicture(open.path);
   };
-  /** Adds `layers` as image annotations around `at` (document px; null: the centre of the view), each one a step lower. */
+  /** Adds `layers` as image annotations around `at` (document px; null: the center of the view), each one a step lower. */
   const insertImageLayers = (layers: ImageLayerData[], at: Point | null): boolean => {
     const cur = annot.current.displayDoc;
     if (!cur || !layers.length || annot.current.isEditing || busyRef.current) return false;
@@ -1907,7 +1907,7 @@ export default function App({ backend }: { backend: Backend }) {
         else notify('app', 'This file cannot be opened here', 'The browser demo opens the pictures your browser can show, PDFs, videos and SkitchCraft documents.');
       }).catch(fail);
     };
-    // dragenter too: Safari and Firefox take the drop only when both are cancelled
+    // dragenter too: Safari and Firefox take the drop only when both are canceled
     window.addEventListener('dragenter', over);
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
@@ -2300,7 +2300,7 @@ export default function App({ backend }: { backend: Backend }) {
     return annot.current.annotations.some((a) => hitTest(a, p, tol, measureText));
   }, []);
 
-  // ---- window modes, Share menu, About, notification centre, action history
+  // ---- window modes, Share menu, About, notification center, action history
   const [aboutOpen, setAboutOpen] = useState(false);
   // SkitchCraft Cloud (lib/cloud.ts): desktop only (the browser build has no upload path), and only in a build that
   // offers it (lib/cloudSwitch.ts).
@@ -2386,7 +2386,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, fail, cloudConfig]);
   /**
    * The first-share sheet (issue #287 §3.2): the first share, or the first with an editable copy, shows the picture as
-   * it will be uploaded and asks once. Resolves with the mode chosen, or null when cancelled.
+   * it will be uploaded and asks once. Resolves with the mode chosen, or null when canceled.
    */
   const [firstShare, setFirstShare] = useState<{ mode: ShareMode; snap: NonNullable<ReturnType<typeof exportSnap>>; size: { width: number; height: number }; done(m: ShareMode | null): void } | null>(null);
   const firstShareOpen = useRef(false);
@@ -2397,7 +2397,7 @@ export default function App({ backend }: { backend: Backend }) {
     }), []);
   /**
    * The result popover (issue #287 §3.3): one share at a time, its progress, its link and its editable copy. It
-   * replaces the "Publishing…" toast and the toast of the link; the notification centre still gets an entry.
+   * replaces the "Publishing…" toast and the toast of the link; the notification center still gets an entry.
    */
   const [result, setResult] = useState<ResultSession | null>(null);
   const resultRef = useRef(result); resultRef.current = result;
@@ -2724,7 +2724,7 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- text in the picture: select and copy it (any picture), click to edit it (a PDF's own text)
   const ocrCache = useRef(new Map<number, TextLine[] | 'pending' | 'none'>());
   const [ocrTick, setOcrTick] = useState(0);
-  /** The recognised text of the picture shown: any picture, and a PDF page with no text of its own (a scan). A PDF
+  /** The recognized text of the picture shown: any picture, and a PDF page with no text of its own (a scan). A PDF
    * page's own text is its text layer, see PdfTextLayer. */
   const pictureText = useMemo((): TextLine[] | null => {
     if (!displayDoc || (pdfPage && !ann.image && pdfText.current.has(displayDoc.path))) return null;
@@ -2782,7 +2782,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (pdfPage && !ann.image && pdfText.current.has(displayDoc.path)) return;
     codesOf(displayDoc.docId).catch(() => {});
   }, [codesOf, displayDoc, ann.tool, ann.image, media, pdfPage]);
-  /** The links of the picture shown: its codes and the web and mail addresses in its recognised text. */
+  /** The links of the picture shown: its codes and the web and mail addresses in its recognized text. */
   const links = useMemo((): PictureLink[] => {
     if (!displayDoc || (pdfPage && !ann.image && pdfText.current.has(displayDoc.path))) return [];
     return pictureLinks(codesFound.current.get(displayDoc.docId) ?? null, pictureText);
@@ -2822,7 +2822,7 @@ export default function App({ backend }: { backend: Backend }) {
   const hoverLink = useRef<PictureLink | null>(null);
 
   // the annotator hands presses on text and links (no tool picked) to these hooks: a click on a link offers to open or
-  // copy it, a drag selects text (recognised text of plain pictures only: a PDF page's text is the browser's own
+  // copy it, a drag selects text (recognized text of plain pictures only: a PDF page's text is the browser's own
   // selection, see PdfTextLayer)
   const textHooks = useRef({ words, links });
   textHooks.current = { words, links };
@@ -3137,7 +3137,7 @@ export default function App({ backend }: { backend: Backend }) {
   // desktop windows are transparent below the status bar so the drag tab can hang out of the window; a maximized window
   // fills the screen, the tab stays inside
   const overhang = (mac || ((windows || (linux && seeThrough)) && !winState.maximized)) && isTauri() && !fullScreen;
-  // Linux when the tab cannot hang out of the window (no compositor, maximized): it hangs into a grey strip instead.
+  // Linux when the tab cannot hang out of the window (no compositor, maximized): it hangs into a gray strip instead.
   // Web: the page cannot be see-through, so the tab hangs into a black strip, as if out of the window
   const web = !isTauri();
   const tabStrip = ((linux && winChrome) || web) && !overhang;

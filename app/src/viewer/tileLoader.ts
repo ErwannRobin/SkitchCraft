@@ -1,6 +1,6 @@
 export interface WantedTile { key: string; level: number; col: number; row: number; dist: number }
 
-/** Fetch queue: coarse levels first, then distance to centre. Max N in flight, dedupe, abort unwanted. */
+/** Fetch queue: coarse levels first, then distance to center. Max N in flight, dedupe, abort unwanted. */
 export class TileLoader {
   private inflight = new Map<string, AbortController>();
   private pending: WantedTile[] = [];

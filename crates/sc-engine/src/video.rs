@@ -953,7 +953,7 @@ mod tests {
         assert!((i32::from(p[0]) - 100).abs() <= 1 && (i32::from(p[1]) - 50).abs() <= 1);
         assert!((i32::from(p[2]) - 128).abs() <= 1 && p[3] == 255);
         assert_eq!(dst.get_pixel(1, 0).0, [9, 9, 9, 255]);
-        // transparent destination keeps the overlay colour
+        // transparent destination keeps the overlay color
         let mut clear = RgbaImage::new(1, 1);
         blend_over(
             &mut clear,
@@ -974,7 +974,7 @@ mod tests {
             assert_eq!(img.dimensions(), (320, 240), "{name}");
             assert!(
                 img.pixels().any(|p| p.0[0] != p.0[1]),
-                "{name}: poster is not a colour picture"
+                "{name}: poster is not a color picture"
             );
         }
         assert!(video_poster(&dir.path().join("missing.mov")).is_err());
@@ -994,7 +994,7 @@ mod tests {
     }
 
     #[test]
-    fn rewrite_round_trip_keeps_frames_size_audio_and_colour() {
+    fn rewrite_round_trip_keeps_frames_size_audio_and_color() {
         let dir = tempfile::tempdir().unwrap();
         let Some(v) = make_video(dir.path(), "a.mp4", true) else {
             eprintln!("skipped: no ffmpeg");
@@ -1026,7 +1026,7 @@ mod tests {
                 assert!(!tmp_path(&out).exists());
                 let poster = video_poster(&out).unwrap_or_else(|e| panic!("{name}/{ext}: {e}"));
                 assert_eq!(poster.dimensions(), (320, 240));
-                // a colour-matrix mistake would shift the mean by tens of levels
+                // a color-matrix mistake would shift the mean by tens of levels
                 let diff: u64 = poster
                     .pixels()
                     .zip(reference.pixels())
@@ -1037,7 +1037,7 @@ mod tests {
                     })
                     .sum();
                 let mean = diff as f64 / (320.0 * 240.0 * 3.0);
-                assert!(mean < 6.0, "{name}/{ext}: mean colour drift {mean}");
+                assert!(mean < 6.0, "{name}/{ext}: mean color drift {mean}");
                 if let Some(count) = probe(&out, "stream=nb_read_frames") {
                     assert_eq!(
                         count.trim().lines().next(),

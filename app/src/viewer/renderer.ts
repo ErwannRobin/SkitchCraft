@@ -30,7 +30,7 @@ uniform bool uBare;  // on a backdrop: no checkerboard, the page behind shows th
 out vec4 outColor;
 vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 toSrgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
-// Mirrors edit/adjust.ts (docs/p0-completion.md "Adjustments"); input and output are straight-alpha colour.
+// Mirrors edit/adjust.ts (docs/p0-completion.md "Adjustments"); input and output are straight-alpha color.
 vec3 adjust(vec3 c) {
   vec3 l = toLinear(c) * uAdj.x;
   l *= vec3(1.0 + uAdj.y, 1.0, 1.0 - uAdj.y);
@@ -144,7 +144,7 @@ export class TileRenderer {
     this.onInvalidate();
   }
 
-  /** Live colour-adjustment preview (null = none). Redraws when it changes. */
+  /** Live color-adjustment preview (null = none). Redraws when it changes. */
   setAdjust(adjust: Adjustments | null) {
     const a = adjust && ![adjust.exposure, adjust.temperature, adjust.brightness, adjust.contrast, adjust.saturation].every((v) => v === 0) ? adjust : null;
     const prev = this.adjust;
@@ -304,10 +304,10 @@ export class TileRenderer {
   }
 
   /**
-   * The colour the picture shows at viewport point (x, y) (CSS px), read right after a draw in the same task, or null
+   * The color the picture shows at viewport point (x, y) (CSS px), read right after a draw in the same task, or null
    * when that point is outside the picture (or nothing can be read). Opaque: a see-through pixel shows over the
    * checkerboard. But on a backdrop (`bare`), where the page behind shows through: the pixel then comes as drawn, its
-   * colour multiplied by its alpha, with that alpha, and the caller puts it over what lies behind (ImageCanvas).
+   * color multiplied by its alpha, with that alpha, and the caller puts it over what lies behind (ImageCanvas).
    */
   samplePixel(view: View, vp: Size, dpr: number, x: number, y: number): Color | null {
     const doc = this.doc;

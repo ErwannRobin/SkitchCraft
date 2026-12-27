@@ -1,7 +1,7 @@
 // Emoji shared by the canvas layer (rendering), the pickers and export parity.
 // The list is every standard emoji (assets/emoji/unicode.json, from Unicode's emoji-test.txt); the pickers show the ones
 // the system's emoji font draws (see nativeEmoji.ts). A curated subset also has bundled artwork (assets/emoji, Microsoft
-// Fluent Emoji Flat, MIT), used where the platform has no colour emoji font; the Rust renderer embeds the same SVGs.
+// Fluent Emoji Flat, MIT), used where the platform has no color emoji font; the Rust renderer embeds the same SVGs.
 import manifest from '../../../assets/emoji/manifest.json';
 import unicode from '../../../assets/emoji/unicode.json';
 import shortcodeData from '../../../assets/emoji/shortcodes.json';

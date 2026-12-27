@@ -221,7 +221,7 @@ fn shrink(luma: &[u8], w: u32, h: u32, max: f32) -> (Vec<u8>, u32, u32) {
     (small.into_raw(), nw, nh)
 }
 
-/// A picture turned about its centre onto a canvas that holds all of it (the corners are white).
+/// A picture turned about its center onto a canvas that holds all of it (the corners are white).
 struct Turn {
     /// Size of the turned picture.
     w: u32,
@@ -278,7 +278,7 @@ impl Turn {
     }
 }
 
-/// The box a code covers. The decoder gives points inside it: for QR codes the centres of the finder patterns (their
+/// The box a code covers. The decoder gives points inside it: for QR codes the centers of the finder patterns (their
 /// outer edge is found by walking out of each pattern: ink, gap, ink, then the quiet zone), for barcodes the two
 /// ends of the line it read (the bars' height is not known: a quarter of the width).
 fn code_box(
@@ -307,7 +307,7 @@ fn code_box(
             }
             let ink = at(cx, cy);
             for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
-                // runs: the centre's ink, a gap, the ring's ink; the edge is where the ring ends
+                // runs: the center's ink, a gap, the ring's ink; the edge is where the ring ends
                 let (mut x, mut y, mut run, mut steps) = (cx, cy, 0u8, 0u32);
                 loop {
                     let (nx, ny) = (x + dx, y + dy);
@@ -502,7 +502,7 @@ mod tests {
         assert_eq!(hits.len(), 1, "{hits:?}");
         assert_eq!(hits[0].text, "https://example.com/a?b=1");
         assert_eq!(hits[0].format, "QR code");
-        // the whole code, not only its finder patterns' centres
+        // the whole code, not only its finder patterns' centers
         assert!(covers(&hits[0], drawn, 3.0), "{:?} vs {drawn:?}", hits[0]);
     }
 
@@ -666,7 +666,7 @@ mod tests {
         })
     }
 
-    /// Corners of a `w`×`h` box centred on (`c`, `c`) and turned by `deg`.
+    /// Corners of a `w`×`h` box centered on (`c`, `c`) and turned by `deg`.
     fn turned(c: f64, w: f64, h: f64, deg: f64) -> [(f64, f64); 4] {
         let (sn, cs) = deg.to_radians().sin_cos();
         [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]

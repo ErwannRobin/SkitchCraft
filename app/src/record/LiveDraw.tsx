@@ -109,7 +109,7 @@ export function LiveDraw({ backend }: { backend: Backend }) {
           // the emoji tool: the stamp tool armed with the bar's emoji
           if (p.tool === 'stamp') { if (p.emoji && (a.tool !== 'stamp' || a.stampItem?.type !== 'emoji' || a.stampItem.glyph !== p.emoji)) a.armStamp({ type: 'emoji', glyph: p.emoji }); }
           else if (a.tool !== p.tool) a.setTool(p.tool);
-          // restyling with a selection would push an undo step: only what changed (a new size leaves the selection's colour alone)
+          // restyling with a selection would push an undo step: only what changed (a new size leaves the selection's color alone)
           const patch = Object.fromEntries(Object.entries(p.style).filter(([k, v]) => JSON.stringify(a.style[k as keyof ToolStyle]) !== JSON.stringify(v)));
           if (Object.keys(patch).length) a.setStyle(patch as Partial<ToolStyle>);
         }),

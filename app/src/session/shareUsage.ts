@@ -72,7 +72,7 @@ export const QUICK_GROUP_PX = 6;
 /**
  * Width (px) the top bar has left for the quick buttons once everything else has its room. `bar` is the bar without
  * its padding, `gap` the space between its three zones, `center` and `right` what those zones hold without the quick
- * buttons, and `left` the room the document's name keeps. The left and right zones share what the centre leaves in
+ * buttons, and `left` the room the document's name keeps. The left and right zones share what the center leaves in
  * equal parts, so the left one gets the smaller of a half and what the right one leaves.
  */
 export function quickShareFree(o: { bar: number; gap: number; left: number; center: number; right: number }): number {
@@ -123,7 +123,7 @@ export function setShareUsageOn(value: boolean): void {
 /** The counts to rank with: none while the setting is off. */
 export function shareUsage(): ShareUsage { return on ? usage : NONE; }
 
-/** A picture really went to the destination `id` (never called for a cancelled or failed share). */
+/** A picture really went to the destination `id` (never called for a canceled or failed share). */
 export function noteShareUse(id: string, now: number = Date.now()): void {
   if (!on || !id) return;
   // read again first: another window may have counted since

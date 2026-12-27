@@ -72,7 +72,7 @@ export default function pdf(root, ctx) {
       line.style.setProperty('--done', clamp(doneP, 0, 1.2).toFixed(3));
 
       const hs = [hx + 4, hy + hlLine.offsetHeight / 2], he = [hx + hlW, hy + hlLine.offsetHeight / 2];
-      ptr.update(time, [[0.3, WIN.w * 0.7, WIN.h * 0.8], [T.pen, ...win.centre('[data-tool="pen"]')], [T.sweep[0], ...hs, 'text'], [T.sweep[1], ...he], [T.dbl, ...wordAt], [T.type[1], wordAt[0] + 30, wordAt[1] + 40, 'arrow'], [d, wordAt[0] + 60, wordAt[1] + 80]],
+      ptr.update(time, [[0.3, WIN.w * 0.7, WIN.h * 0.8], [T.pen, ...win.center('[data-tool="pen"]')], [T.sweep[0], ...hs, 'text'], [T.sweep[1], ...he], [T.dbl, ...wordAt], [T.type[1], wordAt[0] + 30, wordAt[1] + 40, 'arrow'], [d, wordAt[0] + 60, wordAt[1] + 80]],
         [T.pen, T.sweep[0], T.dbl, T.dbl + 0.12], { show: [0.3, d - 0.3] });
     },
     cues(d) {

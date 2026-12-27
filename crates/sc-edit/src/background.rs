@@ -83,15 +83,15 @@ fn by_flat_fill(img: &RgbaImage, progress: &Progress) -> Result<EditOutput, Edit
     let n = w * h;
     let work = Work::new(progress, 2 * n as u64);
     let border = border_pixels(w, h);
-    let colours: Vec<[u8; 3]> = border
+    let colors: Vec<[u8; 3]> = border
         .iter()
         .map(|&(x, y)| {
             let p = src[y * w + x];
             [p[0], p[1], p[2]]
         })
         .collect();
-    let background = median_colour(&colours);
-    let mut deviations: Vec<f32> = colours.iter().map(|c| distance(*c, background)).collect();
+    let background = median_color(&colors);
+    let mut deviations: Vec<f32> = colors.iter().map(|c| distance(*c, background)).collect();
     deviations.sort_by(f32::total_cmp);
     let spread = deviations[deviations.len() * 9 / 10];
     let tolerance = (spread * 1.5 + 12.0).clamp(MIN_TOLERANCE, MAX_TOLERANCE);
@@ -118,7 +118,7 @@ fn by_flat_fill(img: &RgbaImage, progress: &Progress) -> Result<EditOutput, Edit
     }
     let removed = filled as f64 / n as f64;
     let mut notes = vec![format!(
-        "Background removed by border flood fill (flat), colour rgb({}, {}, {}), tolerance {:.0}.",
+        "Background removed by border flood fill (flat), color rgb({}, {}, {}), tolerance {:.0}.",
         background[0], background[1], background[2], tolerance
     )];
     if spread > UNIFORM_SPREAD {
@@ -151,9 +151,9 @@ fn border_pixels(w: usize, h: usize) -> Vec<(usize, usize)> {
     v
 }
 
-fn median_colour(colours: &[[u8; 3]]) -> [u8; 3] {
+fn median_color(colors: &[[u8; 3]]) -> [u8; 3] {
     let median = |c: usize| {
-        let mut v: Vec<u8> = colours.iter().map(|p| p[c]).collect();
+        let mut v: Vec<u8> = colors.iter().map(|p| p[c]).collect();
         v.sort_unstable();
         v[v.len() / 2]
     };

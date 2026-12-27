@@ -1,12 +1,12 @@
 // Snapping of dragged and resized elements to the others nearby (advanced mode; pure, no React).
 // Texts, rectangles, ellipses, step numbers, stamps and emoji snap to one another, whatever their kind: the edges and
-// centres of the moving box line up with those of the others, and guide lines show what lined up. Any element or
-// selection also snaps its centre or edges to the centre lines of the picture. The points of the Measure tool snap to
+// centers of the moving box line up with those of the others, and guide lines show what lined up. Any element or
+// selection also snaps its center or edges to the center lines of the picture. The points of the Measure tool snap to
 // every kind of element.
 import type { Annotation, AnnotationKind, Point, Rect } from '../lib/types';
 import { annotationBounds, boundsOfPoints, frameBox, rotationOf, type HandleId, type Measure } from './geometry';
 
-/** How close (screen px) an edge or centre must come to another one to snap to it. */
+/** How close (screen px) an edge or center must come to another one to snap to it. */
 export const SNAP_TOLERANCE_PX = 6;
 
 /** The kinds that snap, and that others snap to. */
@@ -16,11 +16,11 @@ const snappable = (a: Annotation) => SNAPPABLE.has(a.kind) && !rotationOf(a);
 /** A guide line, in document px: `axis` 'x' is the vertical line x = `at` from y = `from` to `to`; 'y' the horizontal one. */
 export interface SnapGuide { axis: 'x' | 'y'; at: number; from: number; to: number }
 
-/** Something to snap to: the edges and centre of `box`, or with `only` its lines on that axis alone. */
+/** Something to snap to: the edges and center of `box`, or with `only` its lines on that axis alone. */
 export interface SnapTarget { box: Rect; only?: 'x' | 'y' }
 
-/** The centre lines of the picture (`picture`: the visible area, the crop when there is one), as two targets. */
-export function pictureCentre(picture: Rect): SnapTarget[] {
+/** The center lines of the picture (`picture`: the visible area, the crop when there is one), as two targets. */
+export function pictureCenter(picture: Rect): SnapTarget[] {
   const cx = picture.x + picture.width / 2, cy = picture.y + picture.height / 2;
   return [
     { box: { x: cx, y: picture.y, width: 0, height: picture.height }, only: 'x' },
@@ -28,21 +28,21 @@ export function pictureCentre(picture: Rect): SnapTarget[] {
   ];
 }
 
-/** What the moving elements can snap to: the centre lines of the picture, and, when only texts, shapes, step numbers,
+/** What the moving elements can snap to: the center lines of the picture, and, when only texts, shapes, step numbers,
  * stamps and emoji move, none of them rotated, the unrotated ones of those that do not move. */
 export function snapTargets(list: Annotation[], moving: ReadonlySet<string>, measure: Measure, picture: Rect | null): SnapTarget[] {
   const mv = list.filter((a) => moving.has(a.id));
   if (!mv.length) return [];
-  const centre = picture ? pictureCentre(picture) : [];
-  if (!mv.every(snappable)) return centre;
-  return [...list.filter((a) => !moving.has(a.id) && snappable(a)).map((a) => ({ box: frameBox(a, measure) })), ...centre];
+  const center = picture ? pictureCenter(picture) : [];
+  if (!mv.every(snappable)) return center;
+  return [...list.filter((a) => !moving.has(a.id) && snappable(a)).map((a) => ({ box: frameBox(a, measure) })), ...center];
 }
 
 /** What a measured point can snap to: every unrotated element, whatever its kind (an arrow by its two ends and their
- * middle), and the centre lines of the picture. */
+ * middle), and the center lines of the picture. */
 export function pointTargets(list: Annotation[], measure: Measure, picture: Rect | null): SnapTarget[] {
   const box = (a: Annotation): Rect => (a.kind === 'arrow' ? boundsOfPoints([a.start, a.end]) : frameBox(a, measure));
-  return [...list.filter((a) => !rotationOf(a)).map((a) => ({ box: box(a) })), ...(picture ? pictureCentre(picture) : [])];
+  return [...list.filter((a) => !rotationOf(a)).map((a) => ({ box: box(a) })), ...(picture ? pictureCenter(picture) : [])];
 }
 
 /** The box around the moving elements (the upright bounds of a rotated one), or null when there are none. */
@@ -72,7 +72,7 @@ function nearestShift(own: number[], others: number[], tol: number): number {
 /** Equal up to rounding (a snapped edge lands on its target, give or take the float error of the arithmetic). */
 const same = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
 
-/** Guides for every edge or centre of `box` that lines up with one of `targets`, spanning the boxes that line up. */
+/** Guides for every edge or center of `box` that lines up with one of `targets`, spanning the boxes that line up. */
 export function snapGuides(box: Rect, targets: SnapTarget[]): SnapGuide[] {
   const out: SnapGuide[] = [];
   for (const axis of ['x', 'y'] as const) {
@@ -95,7 +95,7 @@ export function snapGuides(box: Rect, targets: SnapTarget[]): SnapGuide[] {
 
 const shifted = (r: Rect, dx: number, dy: number): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
 
-/** A move of `box` by (dx, dy), changed so its edges or centre line up with the targets when they come within `tol`. */
+/** A move of `box` by (dx, dy), changed so its edges or center line up with the targets when they come within `tol`. */
 export function snapMove(box: Rect, dx: number, dy: number, targets: SnapTarget[], tol: number): { dx: number; dy: number; guides: SnapGuide[] } {
   if (!targets.length) return { dx, dy, guides: [] };
   const moved = shifted(box, dx, dy);
@@ -105,7 +105,7 @@ export function snapMove(box: Rect, dx: number, dy: number, targets: SnapTarget[
 }
 
 /** The pointer `p` dragging handle `h` of the unrotated `box`, moved so the edges it drags line up with the targets
- * (edges or centres) when they come within `tol`. */
+ * (edges or centers) when they come within `tol`. */
 export function snapResize(box: Rect, h: HandleId, p: Point, targets: SnapTarget[], tol: number): { p: Point; guides: SnapGuide[] } {
   if (!targets.length) return { p, guides: [] };
   const q = { ...p };
@@ -121,13 +121,13 @@ export function snapResize(box: Rect, h: HandleId, p: Point, targets: SnapTarget
   return { p: q, guides: snapGuides(nb, targets).filter(dragged) };
 }
 
-/** The point `p`, moved onto the edges and centre lines of the targets that come within `tol`; with `only`, along that
+/** The point `p`, moved onto the edges and center lines of the targets that come within `tol`; with `only`, along that
  * axis alone. The guides are those of the lines it snapped to. */
 export function snapPoint(p: Point, targets: SnapTarget[], tol: number, only?: 'x' | 'y'): { p: Point; guides: SnapGuide[] } {
   const q = { ...p }, guides: SnapGuide[] = [];
   for (const axis of ['x', 'y'] as const) if (!only || only === axis) q[axis] += nearestShift([p[axis]], allLines(targets, axis), tol);
   for (const g of snapGuides({ ...q, width: 0, height: 0 }, targets)) {
-    // a point has one line per axis, not two edges and a centre
+    // a point has one line per axis, not two edges and a center
     if ((!only || only === g.axis) && !guides.some((o) => o.axis === g.axis)) guides.push(g);
   }
   return { p: q, guides };
@@ -139,19 +139,19 @@ export const scaleBox = (box: Rect, c: Point, k: number): Rect => ({
 });
 
 /** A scale `k` of the unrotated `box` around `c`, changed so one of its edges lines up with the targets (edges or
- * centres) when it comes within `tol`. */
+ * centers) when it comes within `tol`. */
 export function snapScale(box: Rect, c: Point, k: number, targets: SnapTarget[], tol: number): { k: number; guides: SnapGuide[] } {
   if (!targets.length) return { k, guides: [] };
   const cur = scaleBox(box, c, k);
   let best = k, gap = Infinity;
   const tx = allLines(targets, 'x'), ty = allLines(targets, 'y');
-  // [edge at k = 1, edge at k, centre on that axis, target lines on that axis]
+  // [edge at k = 1, edge at k, center on that axis, target lines on that axis]
   const edges: [number, number, number, number[]][] = [
     [box.x, cur.x, c.x, tx], [box.x + box.width, cur.x + cur.width, c.x, tx],
     [box.y, cur.y, c.y, ty], [box.y + box.height, cur.y + cur.height, c.y, ty],
   ];
   for (const [e0, ek, c0, lines] of edges) {
-    if (Math.abs(e0 - c0) < 1e-9) continue; // an edge on the centre does not move
+    if (Math.abs(e0 - c0) < 1e-9) continue; // an edge on the center does not move
     for (const t of lines) {
       const d = Math.abs(t - ek), nk = (t - c0) / (e0 - c0);
       if (d <= tol && d < gap && nk > 0) { gap = d; best = nk; }

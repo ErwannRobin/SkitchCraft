@@ -126,7 +126,7 @@ fn cubic(t: f32) -> [f32; 4] {
     ]
 }
 
-/// Bicubic sample at `(x, y)` (pixel-centre coordinates) on premultiplied alpha, edges clamped.
+/// Bicubic sample at `(x, y)` (pixel-center coordinates) on premultiplied alpha, edges clamped.
 fn sample(src: &[[u8; 4]], w: usize, h: usize, x: f64, y: f64) -> [u8; 4] {
     let x = x.clamp(-1.0, w as f64);
     let y = y.clamp(-1.0, h as f64);

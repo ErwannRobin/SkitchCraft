@@ -12,7 +12,7 @@ const MAX_SIDE: u32 = 65_536;
 /// Accumulator memory per parallel block (bytes).
 const BLOCK_BYTES: usize = 64 << 20;
 
-/// Resampling taps for one axis, normalised, in a flat table.
+/// Resampling taps for one axis, normalized, in a flat table.
 struct Axis {
     first: Vec<i32>,
     start: Vec<usize>,
@@ -28,14 +28,14 @@ impl Axis {
         let mut start = Vec::with_capacity(out_len + 1);
         let mut weights = Vec::new();
         for o in 0..out_len {
-            let centre = (o as f64 + 0.5) * scale - 0.5;
-            let lo = (centre - support).ceil() as i32;
-            let hi = (centre + support).floor() as i32;
+            let center = (o as f64 + 0.5) * scale - 0.5;
+            let lo = (center - support).ceil() as i32;
+            let hi = (center + support).floor() as i32;
             start.push(weights.len());
             first.push(lo);
             let from = weights.len();
             for i in lo..=hi {
-                weights.push(lanczos3(((f64::from(i) - centre) / stretch) as f32));
+                weights.push(lanczos3(((f64::from(i) - center) / stretch) as f32));
             }
             let sum: f32 = weights[from..].iter().sum();
             if sum.abs() > 1e-8 {
@@ -251,14 +251,14 @@ mod tests {
     }
 
     #[test]
-    fn flat_colour_stays_flat() {
+    fn flat_color_stays_flat() {
         let img = RgbaImage::from_pixel(9, 7, Rgba([10, 200, 90, 255]));
         let out = run(&img, 31, 3, 1 << 28).unwrap();
         assert!(out.pixels().all(|p| p.0 == [10, 200, 90, 255]));
     }
 
     #[test]
-    fn transparent_edges_do_not_bleed_colour() {
+    fn transparent_edges_do_not_bleed_color() {
         let img = RgbaImage::from_fn(8, 8, |x, _| {
             if x < 4 {
                 Rgba([255, 0, 0, 255])
@@ -314,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn cancel_is_honoured() {
+    fn cancel_is_honored() {
         let cancel = AtomicBool::new(true);
         let report = |_: f32, _: &str| {};
         let progress = Progress {

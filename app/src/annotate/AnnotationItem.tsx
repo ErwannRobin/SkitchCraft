@@ -40,7 +40,7 @@ function Finish({ id, a, bounds, shadow, pad, filters, alpha, children }: {
 }
 
 /**
- * The halo with the body on it. `hollow` (a transparent colour): the body is cut out of the halo instead, so only the
+ * The halo with the body on it. `hollow` (a transparent color): the body is cut out of the halo instead, so only the
  * border is left and the picture shows through (`Finish::hollow` in sc-annotate). `body` gets the paint to use.
  */
 function HaloBody({ id, a, pad, hollow, color, halo, body }: { id: string; a: Annotation; pad: number; hollow: boolean; color: Color; halo: ReactNode; body(paint: string): ReactNode }) {
@@ -60,7 +60,7 @@ function HaloBody({ id, a, pad, hollow, color, halo, body }: { id: string; a: An
 
 const DIRS16 = Array.from({ length: 16 }, (_, k) => [Math.cos((2 * Math.PI * k) / 16), Math.sin((2 * Math.PI * k) / 16)] as const);
 
-/** Emoji halo: the emoji's alpha mask and 16 copies offset by o, tinted with the outline colour, under the emoji. */
+/** Emoji halo: the emoji's alpha mask and 16 copies offset by o, tinted with the outline color, under the emoji. */
 function EmojiHaloFilter({ id, box, o, outline }: { id: string; box: Rect; o: number; outline: Color }) {
   const r = padRect(box, o + 1);
   return (
@@ -164,7 +164,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
           <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.color)} color={a.color}
             halo={halo && <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill="none" stroke={halo} strokeWidth={2 * o} />}
             body={(c) => <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill={c} />} />
-          {/* without a disc under it, the number takes the border's colour */}
+          {/* without a disc under it, the number takes the border's color */}
           <text x={a.position.x} y={m.baselineY} fontSize={m.fontSize} fontWeight="bold" textAnchor="middle" fill={hollow(a.color) && halo ? halo : WHITE} fontFamily={FONT_STACK}>{a.number}</text>
         </Finish>
       );

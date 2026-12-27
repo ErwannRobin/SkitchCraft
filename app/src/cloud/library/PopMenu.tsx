@@ -9,7 +9,7 @@ import { BackIcon, CheckIcon, ChevronIcon } from './icons';
 export type MenuEntry = '-' | { head: string } | {
   label: string;
   icon?: ReactNode;
-  /** A colour dot (a tag). */
+  /** A color dot (a tag). */
   dot?: string | null;
   /** A choice: ticked, not, or on some of the pictures only. */
   check?: boolean | 'mixed';

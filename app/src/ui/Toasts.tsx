@@ -12,7 +12,7 @@ export const STACK_DEPTH = 2;
 
 /**
  * True when `t` takes the place of `x` on screen: it says the same thing, or both are results of the same type
- * ("Copied 800×600" then "Copied 640×480"), where only the last one matters. The notification centre keeps both.
+ * ("Copied 800×600" then "Copied 640×480"), where only the last one matters. The notification center keeps both.
  */
 export const replaces = (t: Toast, x: Toast): boolean =>
   x.type === t.type && (!!typeInfo(t.type).latestOnly || (x.text === t.text && x.detail === t.detail));
@@ -27,7 +27,7 @@ export function useToasts() {
   const clear = useCallback(() => setToasts([]), []);
   const push = useCallback((type: NotifyType, text: string, detail?: string, action?: ToastAction, more?: ToastAction[]) => {
     const id = next.current++;
-    // every notification goes to the centre; only the types set to "show" pop up
+    // every notification goes to the center; only the types set to "show" pop up
     if (record(type, text, detail) !== 'show') return id;
     setToasts((t) => addToast(t, { id, type, kind: type === 'error' ? 'error' : 'info', text, detail, action, more }));
     return id;
@@ -43,7 +43,7 @@ const MS_PER_CHAR = 60;
 /**
  * How long `t` stays once nobody points at it. An error and a notification with a button keep their full time: there
  * is something to understand or to do. A plain message only needs the time to read it: short ones ("Copied…") leave
- * sooner, long ones stay as long as before. All of them stay in the notification centre.
+ * sooner, long ones stay as long as before. All of them stay in the notification center.
  */
 export const lifetime = (t: Toast): number => {
   if (t.kind === 'error') return LIFETIME.error;
@@ -84,7 +84,7 @@ function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number)
  * Notifications, bottom right. One shows in full; when several are waiting they form a compact stack (the newest in
  * front, the older ones as edges behind it, with a count). Pointing at the stack opens it into a list with "Clear all".
  * While the pointer or the focus is on them, notifications stay, so they can be read and their settings changed, and
- * "All notifications" opens the notification centre, which also keeps the ones that were replaced or have gone.
+ * "All notifications" opens the notification center, which also keeps the ones that were replaced or have gone.
  */
 export function Toasts({ toasts, dismiss, clear, onShowAll }: { toasts: Toast[]; dismiss(id: number): void; clear?(): void; onShowAll?(): void }) {
   const [open, setOpen] = useState(false);

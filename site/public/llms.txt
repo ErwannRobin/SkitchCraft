@@ -21,7 +21,7 @@ The home page is in 20 languages. It also answers in Markdown (in English) when 
 - [Changelog](https://skitchcraft.com/changelog): what each release brought, and the open ideas to vote for (English).
   The releases as JSON: `https://skitchcraft.com/download/releases.json`
 - [Questions and answers](https://skitchcraft.com/faq): systems, privacy, files, updates (English)
-- [Terms of SkitchCraft Cloud](https://skitchcraft.com/terms): using the service, the paid plans, cancelling, refunds
+- [Terms of SkitchCraft Cloud](https://skitchcraft.com/terms): using the service, the paid plans, canceling, refunds
   and the contact point for reports
 - [Assets](https://skitchcraft.com/assets): screenshots (light and dark) and app icons to download
 - [Linux downloads](https://skitchcraft.com/linux): the package for each processor and distribution, and the install

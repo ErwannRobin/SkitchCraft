@@ -1,8 +1,8 @@
 //! PatchMatch over the margins of an extended canvas.
 //!
 //! The canvas is the original image (the "source", never modified) surrounded by margins (the
-//! "targets"). Every target pixel owns one match: the centre of a patch inside the source. Searching
-//! minimises the squared colour distance between the patch around the target pixel (current canvas
+//! "targets"). Every target pixel owns one match: the center of a patch inside the source. Searching
+//! minimizes the squared color distance between the patch around the target pixel (current canvas
 //! content, known or estimated) and the matched source patch; voting then rewrites the target
 //! pixels from the matched source patches.
 
@@ -15,7 +15,7 @@ use crate::raster::{Px, Work};
 pub(crate) const MAX_RADIUS: i32 = 3;
 const MAX_PATCH: usize = ((2 * MAX_RADIUS + 1) * (2 * MAX_RADIUS + 1)) as usize;
 
-/// Centre of a source patch, in source pixel coordinates.
+/// Center of a source patch, in source pixel coordinates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Match {
     pub x: i32,
@@ -55,7 +55,7 @@ impl Geom {
         }
     }
 
-    /// Range of source-pixel centres whose patch of `radius` lies inside the source.
+    /// Range of source-pixel centers whose patch of `radius` lies inside the source.
     fn valid(&self, radius: i32) -> (i32, i32, i32, i32) {
         (
             radius,
@@ -296,7 +296,7 @@ impl Field<'_> {
     }
 }
 
-/// Rows of neighbouring bands as they were before the pass (read-only snapshot).
+/// Rows of neighboring bands as they were before the pass (read-only snapshot).
 struct Band<'a> {
     y0: u32,
     y1: u32,
@@ -329,7 +329,7 @@ pub(crate) struct Pass<'a> {
 /// One PatchMatch pass (propagation plus random search) over every target pixel.
 ///
 /// Bands of rows run in parallel; inside a band pixels are visited in scan order (reversed on
-/// odd passes) and read their already-updated neighbours, while rows owned by another band are
+/// odd passes) and read their already-updated neighbors, while rows owned by another band are
 /// read from a snapshot, so the result does not depend on thread scheduling.
 pub(crate) fn search_pass(
     field: &Field,
@@ -398,7 +398,7 @@ fn process_band(
 ) {
     let valid = field.geom().valid(field.radius);
     let in_valid = |m: Match| m.x >= valid.0 && m.x <= valid.2 && m.y >= valid.1 && m.y <= valid.3;
-    let neighbours: [(i32, i32); 2] = if forward {
+    let neighbors: [(i32, i32); 2] = if forward {
         [(-1, 0), (0, -1)]
     } else {
         [(1, 0), (0, 1)]
@@ -423,7 +423,7 @@ fn process_band(
                 field.load_target(canvas, xi, yi, &mut target);
                 let mut best = chunk[idx - base0];
                 let mut best_d = field.dist(&target, best, u32::MAX);
-                for (dx, dy) in neighbours {
+                for (dx, dy) in neighbors {
                     if let Some(n) = band.get(field, chunk, xi + dx, yi + dy) {
                         let cand = Match {
                             x: n.x - dx,

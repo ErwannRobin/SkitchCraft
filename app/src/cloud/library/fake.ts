@@ -33,7 +33,7 @@ function rng(seed: number) {
   return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
 }
 const thumbs = new Map<string, string>();
-/** A small window-like drawing in the picture's colour and shape, as an SVG address. */
+/** A small window-like drawing in the picture's color and shape, as an SVG address. */
 function thumb(w: number, h: number, hue: string): string {
   const k = `${w}x${h}${hue}`;
   let u = thumbs.get(k);

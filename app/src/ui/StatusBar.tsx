@@ -69,7 +69,7 @@ function DragTab({ p }: { p: Props }) {
           <path d="M50 22.5H91M61 31.5H91M129 22.5H170M129 31.5H159" stroke="#ffffff" transform="translate(0 1)" />
           <path d="M50 22.5H91M61 31.5H91M129 22.5H170M129 31.5H159" stroke="var(--tab-line)" />
         </g>
-        {/* the file: a page with a folded corner and the format on a coloured band */}
+        {/* the file: a page with a folded corner and the format on a colored band */}
         <path d="M98.5 7.5H115.5L123.5 15.5V45.5H98.5Z" fill="url(#tab-page)" stroke="#bdbdc2" strokeWidth="1" />
         <path d="M115.5 7.5V15.5H123.5" fill="#e2e2e6" stroke="#bdbdc2" strokeWidth="1" strokeLinejoin="round" />
         <rect x="95" y="21.5" width="32" height="12" rx="1.5" fill="#e8336f" />

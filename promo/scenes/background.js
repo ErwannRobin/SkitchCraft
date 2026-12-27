@@ -1,4 +1,4 @@
-// The backdrop under every scene: the page colour, a dot grid that drifts, and soft colour fields that wander.
+// The backdrop under every scene: the page color, a dot grid that drifts, and soft color fields that wander.
 import { css, h } from '../lib/kit.js';
 
 export function background(frame, { W, H }) {

@@ -92,7 +92,7 @@ describe('command enabling', () => {
   });
   it('with image layers selected, keeps the commands that apply to them and waits on the others', () => {
     const s = { doc, busy: false, capabilities: caps, layers: 1 };
-    for (const c of ['adjust', 'rotateAngle', 'rotateLeft', 'flipVertical', 'transparentArea', 'transparentColour', 'removeBackground', 'upscale4'] as const) {
+    for (const c of ['adjust', 'rotateAngle', 'rotateLeft', 'flipVertical', 'transparentArea', 'transparentColor', 'removeBackground', 'upscale4'] as const) {
       expect(commandDisabledReason(c, s)).toBeNull();
     }
     for (const c of ['crop', 'extend', 'straighten', 'redEye', 'resize', 'replace'] as const) {

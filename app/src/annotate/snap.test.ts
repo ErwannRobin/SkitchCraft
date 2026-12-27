@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Rect } from '../lib/types';
-import { movingBox, pictureCentre, pointTargets, scaleBox, snapGuides, snapMove, snapPoint, snapResize, snapScale, snapTargets } from './snap';
+import { movingBox, pictureCenter, pointTargets, scaleBox, snapGuides, snapMove, snapPoint, snapResize, snapScale, snapTargets } from './snap';
 
 const BLACK = { r: 0, g: 0, b: 0, a: 255 };
 const rect = (id: string, x: number, y: number, width = 100, height = 50, rotation?: number): Annotation =>
@@ -33,10 +33,10 @@ describe('snapTargets', () => {
     expect(snapTargets([rect('a', 0, 0), arrow('b'), rect('c', 200, 0)], new Set(['a', 'b']), measure, null)).toEqual([]);
     expect(snapTargets([rect('a', 0, 0, 100, 50, 15), rect('c', 200, 0)], new Set(['a']), measure, null)).toEqual([]);
   });
-  it('anything moving snaps to the centre of the picture; texts and shapes snap to the others as well', () => {
+  it('anything moving snaps to the center of the picture; texts and shapes snap to the others as well', () => {
     const pic = { x: 0, y: 0, width: 1000, height: 600 };
-    expect(snapTargets([arrow('x'), rect('a', 0, 0)], new Set(['x']), measure, pic)).toEqual(pictureCentre(pic));
-    expect(snapTargets([rect('a', 0, 0, 100, 50, 15), rect('c', 200, 0)], new Set(['a']), measure, pic)).toEqual(pictureCentre(pic));
+    expect(snapTargets([arrow('x'), rect('a', 0, 0)], new Set(['x']), measure, pic)).toEqual(pictureCenter(pic));
+    expect(snapTargets([rect('a', 0, 0, 100, 50, 15), rect('c', 200, 0)], new Set(['a']), measure, pic)).toEqual(pictureCenter(pic));
     expect(snapTargets([rect('a', 0, 0), rect('c', 200, 0)], new Set(['a']), measure, pic)).toHaveLength(3);
   });
   it('the moving box spans the moving elements', () => {
@@ -54,9 +54,9 @@ describe('snapMove', () => {
     expect(r.dy).toBe(100);
     expect(r.guides).toEqual([{ axis: 'x', at: 204, from: 100, to: 340 }]);
   });
-  it('lines up centres and tops at once', () => {
-    const t = { x: 300, y: 10, width: 60, height: 30 }; // centre x 330, top 10
-    const r = snapMove(box, 283, 12, T(t), 6); // own centre at 333
+  it('lines up centers and tops at once', () => {
+    const t = { x: 300, y: 10, width: 60, height: 30 }; // center x 330, top 10
+    const r = snapMove(box, 283, 12, T(t), 6); // own center at 333
     expect(r.dx).toBe(280);
     expect(r.dy).toBe(10);
     expect(r.guides.map((g) => [g.axis, g.at])).toEqual([['x', 330], ['y', 10]]);
@@ -67,16 +67,16 @@ describe('snapMove', () => {
   });
 });
 
-describe('snapping to the centre of the picture', () => {
-  const pic = { x: 100, y: 50, width: 1000, height: 600 }; // centre (600, 350): a crop starts at (100, 50)
+describe('snapping to the center of the picture', () => {
+  const pic = { x: 100, y: 50, width: 1000, height: 600 }; // center (600, 350): a crop starts at (100, 50)
   const box = { x: 0, y: 0, width: 100, height: 50 };
-  it('centres a box on the picture, with guides across it', () => {
-    const r = snapMove(box, 553, 322, pictureCentre(pic), 6); // own centre at (603, 347)
+  it('centers a box on the picture, with guides across it', () => {
+    const r = snapMove(box, 553, 322, pictureCenter(pic), 6); // own center at (603, 347)
     expect([r.dx, r.dy]).toEqual([550, 325]);
     expect(r.guides).toEqual([{ axis: 'x', at: 600, from: 50, to: 650 }, { axis: 'y', at: 350, from: 100, to: 1100 }]);
   });
-  it('lines an edge up with a centre line, on that axis only', () => {
-    const r = snapMove(box, 497, 52, pictureCentre(pic), 6); // right edge at 597 snaps to 600; top 52 is near the crop's top, which does not count
+  it('lines an edge up with a center line, on that axis only', () => {
+    const r = snapMove(box, 497, 52, pictureCenter(pic), 6); // right edge at 597 snaps to 600; top 52 is near the crop's top, which does not count
     expect([r.dx, r.dy]).toEqual([500, 52]);
     expect(r.guides.map((g) => g.axis)).toEqual(['x']);
   });
@@ -122,16 +122,16 @@ describe('snapGuides', () => {
 });
 
 describe('the points of the Measure tool', () => {
-  it('snap to unrotated elements of every kind, and to the centre lines of the picture', () => {
+  it('snap to unrotated elements of every kind, and to the center lines of the picture', () => {
     const redaction = { kind: 'redaction', id: 'r', bounds: { x: 5, y: 6, width: 7, height: 8 } } as unknown as Annotation;
     const picture = { x: 0, y: 0, width: 800, height: 600 };
     expect(pointTargets([rect('a', 200, 0), arrow('x'), redaction, rect('d', 400, 0, 10, 10, 30)], measure, picture)).toEqual([
       ...T({ x: 200, y: 0, width: 100, height: 50 }, { x: 0, y: 0, width: 50, height: 50 }, { x: 5, y: 6, width: 7, height: 8 }),
-      ...pictureCentre(picture),
+      ...pictureCenter(picture),
     ]);
   });
   const targets = T({ x: 100, y: 100, width: 100, height: 50 });
-  it('go to the nearest edge or centre within the tolerance, one guide per axis', () => {
+  it('go to the nearest edge or center within the tolerance, one guide per axis', () => {
     expect(snapPoint({ x: 204, y: 121 }, targets, 6)).toEqual({ p: { x: 200, y: 125 }, guides: [{ axis: 'x', at: 200, from: 100, to: 150 }, { axis: 'y', at: 125, from: 100, to: 200 }] });
     expect(snapPoint({ x: 207, y: 300 }, targets, 6)).toEqual({ p: { x: 207, y: 300 }, guides: [] });
   });

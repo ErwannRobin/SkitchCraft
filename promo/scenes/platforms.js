@@ -5,12 +5,12 @@ import { appear, css, esc, h, heading, num } from '../lib/kit.js';
 const svg = (body) => `<svg viewBox="0 0 10 10" aria-hidden="true">${body}</svg>`;
 const ICON = '<img class="osw-icon" src="/site/img/icon.png" alt="">';
 const OS = [
-  // macOS: close, minimise and zoom on the left, the title centred
+  // macOS: close, minimize and zoom on the left, the title centered
   { name: 'macOS', id: 'mac', bar: '<span class="osw-lights"><i></i><i></i><i></i></span><span class="osw-title">SkitchCraft</span>' },
-  // Windows 11: the app's icon and title on the left, minimise, maximise and close on the right
+  // Windows 11: the app's icon and title on the left, minimize, maximize and close on the right
   { name: 'Windows', id: 'win', bar: `${ICON}<span class="osw-title">SkitchCraft</span><span class="osw-caption">`
     + `<i>${svg('<path d="M0 5h10"/>')}</i><i>${svg('<rect x=".5" y=".5" width="9" height="9" rx="1"/>')}</i><i>${svg('<path d="M.5.5l9 9M9.5.5l-9 9"/>')}</i></span>` },
-  // GNOME (Ubuntu, Fedora): a header bar with the title centred and a round close button on the right
+  // GNOME (Ubuntu, Fedora): a header bar with the title centered and a round close button on the right
   { name: 'Linux', id: 'gnome', bar: `<span class="osw-title">SkitchCraft</span><span class="osw-close">${svg('<path d="M2 2l6 6M8 2l-6 6"/>')}</span>` },
 ];
 

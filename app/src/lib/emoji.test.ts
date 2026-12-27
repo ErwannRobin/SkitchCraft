@@ -31,7 +31,7 @@ describe('emoji list', () => {
     expect(emojiId('🇫🇷')).toBe('1f1eb-1f1f7');
   });
 
-  it('without a colour emoji font, offers only the emoji with bundled artwork', () => {
+  it('without a color emoji font, offers only the emoji with bundled artwork', () => {
     expect(emojiAvailable('1f600')).toBe(true);
     expect(emojiAvailable('1f1eb-1f1f7')).toBe(false);
   });

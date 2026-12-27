@@ -1,4 +1,4 @@
-//! Behavioural tests on small synthetic images.
+//! Behavioral tests on small synthetic images.
 
 use std::sync::atomic::AtomicBool;
 
@@ -205,7 +205,7 @@ fn perspective_unwarps_a_checkerboard() {
             (f64::from(y) + 0.5) / f64::from(h),
         )
     });
-    // Ignore a 3 px frame (photo rasterisation) and compare luminance.
+    // Ignore a 3 px frame (photo rasterization) and compare luminance.
     let mut sum = 0u64;
     let mut count = 0u64;
     for y in 3..h - 3 {
@@ -397,9 +397,9 @@ fn flat_removal_warns_about_odd_results() {
 }
 
 #[test]
-fn extend_of_a_solid_colour_keeps_the_colour() {
-    let colour = [10, 200, 90, 255];
-    let img = image_of(40, 30, |_, _| colour);
+fn extend_of_a_solid_color_keeps_the_color() {
+    let color = [10, 200, 90, 255];
+    let img = image_of(40, 30, |_, _| color);
     let out = run(
         &img,
         &EditOp::Extend {
@@ -411,7 +411,7 @@ fn extend_of_a_solid_colour_keeps_the_colour() {
     )
     .unwrap();
     assert_eq!(out.image.dimensions(), (90, 45));
-    assert!(out.image.pixels().all(|p| p.0 == colour));
+    assert!(out.image.pixels().all(|p| p.0 == color));
     assert!(out.notes[0].contains("content-aware") && out.notes[0].contains("not generative"));
 }
 
@@ -558,7 +558,7 @@ fn extend_validates_margins_and_limits() {
 }
 
 #[test]
-fn upscale_dimensions_and_mean_colour() {
+fn upscale_dimensions_and_mean_color() {
     let img = image_of(24, 16, |x, y| [(x * 10) as u8, (y * 15) as u8, 100, 255]);
     let mean = |i: &RgbaImage| {
         let n = f64::from(i.width() * i.height());
@@ -582,7 +582,7 @@ fn upscale_dimensions_and_mean_colour() {
 }
 
 #[test]
-fn upscale_does_not_bleed_colour_from_transparent_pixels() {
+fn upscale_does_not_bleed_color_from_transparent_pixels() {
     let img = image_of(8, 8, |x, _| {
         if x < 4 {
             [255, 0, 0, 255]
@@ -769,7 +769,7 @@ fn red_eye_caps_circle_count_and_survives_huge_values() {
 }
 
 #[test]
-fn crop_normalises_negative_extents() {
+fn crop_normalizes_negative_extents() {
     let img = unique(10, 8);
     let crop = |x, y, width, height| {
         run(

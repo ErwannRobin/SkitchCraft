@@ -480,7 +480,7 @@ test("Stripe helpers: nested form fields, signatures with a tolerance", async ()
   assert.equal(await verifyStripeSignature("s", null, "body", t), false);
 });
 
-test("strip helpers: size, words and a real PNG of one colour", async () => {
+test("strip helpers: size, words and a real PNG of one color", async () => {
   assert.equal(stripHeight(100), 22);
   assert.equal(stripHeight(1000), 35);
   assert.equal(stripHeight(4000), 56);
@@ -641,7 +641,7 @@ test("typed code: wrong codes count down, the fifth cancels the request", async 
   assert.equal((await after.json()).error, "expired");
   assert.equal((await (await api(env, `/api/account/sign-in/${request}`)).json()).status, "cancelled");
   const link = /https:\/\/\S+\/account\/confirm\?t=\S+/.exec(env.EMAIL.sent[0].text)[0];
-  assert.equal((await get(env, path(link) + new URL(link).search)).status, 410, "the link of the cancelled request too");
+  assert.equal((await get(env, path(link) + new URL(link).search)).status, 410, "the link of the canceled request too");
 });
 
 test("typed code: works for 10 minutes; too many wrong codes are limited across requests", async () => {

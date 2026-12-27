@@ -1,6 +1,6 @@
 // Checks of an uploaded picture, from its bytes only (never from what the client says): the type from the first
 // bytes, the structure, the size in pixels, and no animation. Only the blocks needed to show the picture are kept (an
-// allow-list per format: image data, colour profiles and colour facts); everything else (EXIF, XMP, text, times,
+// allow-list per format: image data, color profiles and color facts); everything else (EXIF, XMP, text, times,
 // comments, thumbnails, provenance manifests, extra images, unknown blocks, bytes after the end) is removed. A Worker cannot decode pictures, so a file whose structure is sound
 // but whose compressed data is damaged is not caught here: browsers then show it as broken, and nothing runs.
 
@@ -47,7 +47,7 @@ function concat(parts) {
   return out;
 }
 
-// PNG chunks kept: the critical ones and those about colour and pixel size. An unknown critical chunk is malformed.
+// PNG chunks kept: the critical ones and those about color and pixel size. An unknown critical chunk is malformed.
 const PNG_KEEP = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "bKGD", "pHYs", "cICP", "mDCv", "cLLi"]);
 
 function inspectPng(bytes) {
@@ -85,7 +85,7 @@ function inspectPng(bytes) {
 }
 
 // JPEG segments kept: frame and scan headers, tables, restart interval, JFIF (without a thumbnail), the ICC profile and
-// Adobe's colour transform. Everything else (EXIF, XMP, IPTC, comments, MPF, provenance, other APPn) is removed, wherever
+// Adobe's color transform. Everything else (EXIF, XMP, IPTC, comments, MPF, provenance, other APPn) is removed, wherever
 // it stands, between scans included. The image ends at the first EOI: extra images after it (MPF, gain maps) go too.
 const SOF = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 const JPEG_TABLES = new Set([0xc4, 0xcc, 0xdb, 0xdd, 0xdc]); // DHT, DAC, DQT, DRI, DNL

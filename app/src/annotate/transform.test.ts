@@ -110,7 +110,7 @@ describe('editPointMap and mapAnnotation', () => {
     expect(editPointMap({ op: 'redEye', eyes: [] }, SIZE, SIZE)).toBeNull();
     expect(editPointMap({ op: 'removeBackground', method: 'auto' }, SIZE, SIZE)).toBeNull();
   });
-  it('affine maps are recognised', () => {
+  it('affine maps are recognized', () => {
     const r = { x: 0, y: 0, width: 120, height: 100 };
     expect(isAffineOn(editPointMap({ op: 'upscale', factor: 4 }, SIZE, SIZE)!, r)).toBe(true);
     expect(isAffineOn(editPointMap({ op: 'rotate', quarterTurns: 3 }, SIZE, SIZE)!, r)).toBe(true);
@@ -131,14 +131,14 @@ describe('rotateAngle and resize maps', () => {
   };
   const only = <K extends Annotation['kind']>(kind: K) => sample().find((a) => a.kind === kind) as Extract<Annotation, { kind: K }>;
 
-  it('maps the centre to the new centre and rotates clockwise on screen', () => {
+  it('maps the center to the new center and rotates clockwise on screen', () => {
     const { map, after } = rot(30);
     const c = map({ x: SIZE.width / 2, y: SIZE.height / 2 });
     expect(c.x).toBeCloseTo(after.width / 2); expect(c.y).toBeCloseTo(after.height / 2);
-    const right = map({ x: SIZE.width, y: SIZE.height / 2 }); // a point right of the centre moves down for a clockwise turn
+    const right = map({ x: SIZE.width, y: SIZE.height / 2 }); // a point right of the center moves down for a clockwise turn
     expect(right.y).toBeGreaterThan(c.y);
   });
-  it('re-centres rotation-capable kinds and adds the angle', () => {
+  it('re-centers rotation-capable kinds and adds the angle', () => {
     const { map } = rot(20);
     const rect = mapAnnotation(only('rect'), map) as Extract<Annotation, { kind: 'rect' }>;
     expect(rect.rotation).toBeCloseTo(20);
@@ -240,7 +240,7 @@ describe('image annotations', () => {
     expect(r.bounds.width).toBeCloseTo(40); expect(r.bounds.height).toBeCloseTo(20);
     expect(r.rotation).toBeCloseTo(90);
     expect(r.src).toBe(img().src);
-    // the centre follows the pixels: (30, 60) -> (100 - 60, 30)
+    // the center follows the pixels: (30, 60) -> (100 - 60, 30)
     expect(r.bounds.x + r.bounds.width / 2).toBeCloseTo(40); expect(r.bounds.y + r.bounds.height / 2).toBeCloseTo(30);
   });
   it('keeps opacity and scales with the map', () => {

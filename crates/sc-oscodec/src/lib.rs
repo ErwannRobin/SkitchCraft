@@ -25,7 +25,7 @@ pub struct OsImage {
     pub orientation: u8,
     /// ICC profile of `pixels`, when they are not sRGB yet. `None`: the pixels are sRGB.
     pub icc: Option<Vec<u8>>,
-    /// True when the system converted the colours to sRGB.
+    /// True when the system converted the colors to sRGB.
     pub color_converted: bool,
     /// Whether the source has an alpha channel.
     pub has_alpha: bool,
@@ -100,7 +100,7 @@ fn unpremultiply(px: &mut [u8]) {
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     #[test]
-    fn unpremultiply_restores_colour() {
+    fn unpremultiply_restores_color() {
         let mut px = [64, 32, 0, 128, 10, 20, 30, 255, 5, 5, 5, 0];
         super::unpremultiply(&mut px);
         assert_eq!(px, [128, 64, 0, 128, 10, 20, 30, 255, 5, 5, 5, 0]);

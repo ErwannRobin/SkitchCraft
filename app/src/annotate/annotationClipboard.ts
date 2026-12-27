@@ -40,16 +40,16 @@ function unionBounds(list: Annotation[]): Rect | null {
 
 /**
  * Fresh copies of `list` to paste: new ids, moved by `offset` (each paste of the same copy steps a little further). When
- * they would land off the picture (`doc`), they are centred on `centre` instead (or the picture's centre).
+ * they would land off the picture (`doc`), they are centered on `center` instead (or the picture's center).
  */
-export function pasteCopies(list: Annotation[], offset: number, doc: { width: number; height: number }, centre: Point | null): Annotation[] {
+export function pasteCopies(list: Annotation[], offset: number, doc: { width: number; height: number }, center: Point | null): Annotation[] {
   let dx = offset, dy = offset;
   const b = unionBounds(list);
   if (b) {
     const nx = b.x + dx, ny = b.y + dy;
     const off = nx + b.width <= 0 || ny + b.height <= 0 || nx >= doc.width || ny >= doc.height;
     if (off) {
-      const c = centre ?? { x: doc.width / 2, y: doc.height / 2 };
+      const c = center ?? { x: doc.width / 2, y: doc.height / 2 };
       dx = c.x - (b.x + b.width / 2); dy = c.y - (b.y + b.height / 2);
     }
   }

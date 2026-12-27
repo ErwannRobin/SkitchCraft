@@ -36,7 +36,7 @@ const HELP = `Renders SkitchCraft promo videos (for one at a time with a preview
   --voice-id <id>           ElevenLabs voice (default ELEVENLABS_VOICE_ID, else ${DEFAULT_VOICE})
   --model <id>              ElevenLabs model (default eleven_multilingual_v2; eleven_v3 for bn th vi)
   --sfx / --no-sfx          ElevenLabs sound effects (default: on when the key is set)
-  --music <synth|none|eleven|file> music bed: synthesised in the page (default, free), none, made by ElevenLabs (paid plans), or an audio file
+  --music <synth|none|eleven|file> music bed: synthesized in the page (default, free), none, made by ElevenLabs (paid plans), or an audio file
   --jobs <n>                Chrome instances drawing frames in parallel (default ${defaultJobs()})
   --software                draw with Chrome's software renderer instead of the GPU (slower)
   --out <dir>               output folder (default promo/out)

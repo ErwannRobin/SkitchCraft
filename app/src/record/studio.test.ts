@@ -7,7 +7,7 @@ import {
 } from './studio';
 import { saveJson } from '../ui/storage';
 
-const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+const center = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
 describe('camera bubble geometry', () => {
   it('clamps the diameter to 96 .. 640', () => {
@@ -18,20 +18,20 @@ describe('camera bubble geometry', () => {
   it('gives the window 16 points of slack on each side', () => {
     const w = bubbleWindow(500, 400, 180);
     expect(w.w).toBe(180 + 2 * BUBBLE_SLACK);
-    expect(centre(w)).toEqual({ x: 500, y: 400 });
+    expect(center(w)).toEqual({ x: 500, y: 400 });
     expect(diameterOf(w)).toBe(180);
   });
-  it('scales around the centre', () => {
+  it('scales around the center', () => {
     const w = bubbleWindow(300, 300, 180);
     const big = scaleBubble(w, 2);
     expect(diameterOf(big)).toBe(360);
-    expect(centre(big)).toEqual(centre(w));
+    expect(center(big)).toEqual(center(w));
   });
   it('never scales past the limits', () => {
     const w = bubbleWindow(300, 300, 180);
     expect(diameterOf(scaleBubble(w, 0.01))).toBe(BUBBLE_MIN);
     expect(diameterOf(scaleBubble(w, 100))).toBe(BUBBLE_MAX);
-    expect(centre(scaleBubble(w, 100))).toEqual(centre(w));
+    expect(center(scaleBubble(w, 100))).toEqual(center(w));
   });
   it('starts at the bottom left with a 24 point margin', () => {
     const area = { x: 100, y: 50, w: 1000, h: 700 };
@@ -184,7 +184,7 @@ describe('snapBubble', () => {
     expect(snapBubble(win(24 - 16 + 9, 300), area).x).toBe(8);
     expect(snapBubble(win(1000 - 24 - 180 - 16 - 5, 300), area).x).toBe(1000 - 24 - 180 - 16);
   });
-  it('sticks the centre to the centre lines', () => {
+  it('sticks the center to the center lines', () => {
     const b = snapBubble(win(500 - 106 + 10, 400 - 106 - 6), area);
     expect(b.x + b.w / 2).toBe(500);
     expect(b.y + b.h / 2).toBe(400);
@@ -196,7 +196,7 @@ describe('snapBubble', () => {
 
 describe('onRing / ringCursor', () => {
   it('finds the disc edge, not its inside', () => {
-    // 212 window: disc radius 90, centre 106
+    // 212 window: disc radius 90, center 106
     expect(onRing(106 + 90, 106, 212, 212)).toBe(true);
     expect(onRing(106 + 95, 106, 212, 212)).toBe(true);
     expect(onRing(106, 106, 212, 212)).toBe(false);
@@ -268,7 +268,7 @@ describe('record options', () => {
 describe('bar placement', () => {
   const screen = { x: 0, y: 0, w: 1440, h: 900 };
   const bar = { w: 600, h: 88 };
-  it('sits centred just above the area when there is room', () => {
+  it('sits centered just above the area when there is room', () => {
     expect(placeBar(bar, { x: 400, y: 300, w: 400, h: 300 }, screen, 40)).toEqual({ x: 300, y: 200 });
   });
   it('goes below the area when there is no room above, inside at the top when neither fits', () => {

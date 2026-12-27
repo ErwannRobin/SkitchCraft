@@ -1,5 +1,5 @@
 {
-  "about": "GET /api/share/tags from a later service: new fields, a colour of another form, an entry without a name. Readers: tags_from (cloud_library.rs).",
+  "about": "GET /api/share/tags from a later service: new fields, a color of another form, an entry without a name. Readers: tags_from (cloud_library.rs).",
   "answer": {
     "tags": [
       {

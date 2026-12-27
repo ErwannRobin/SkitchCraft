@@ -1,4 +1,4 @@
-// Live preview of an obscured area (pixelated squares, or "removed": a blend of the colours around it), computed from
+// Live preview of an obscured area (pixelated squares, or "removed": a blend of the colors around it), computed from
 // the image's own tiles so it matches the export. Tiles are cached and shared, so once they are loaded the preview
 // follows the pointer frame by frame; while the first tiles load, the last preview stays (stretched) instead of a
 // placeholder.
@@ -167,7 +167,7 @@ const DONE_MAX = 512;
 
 export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, fetchRef, round = false, mode = 'pixelate', player, layers }: {
   id: string; bounds: Rect; doc: ImageSummary | null; fetchRef: FetchRef; scale: number; live?: boolean;
-  /** Only the inscribed ellipse (matches the exporter's pixel-centre test). */
+  /** Only the inscribed ellipse (matches the exporter's pixel-center test). */
   round?: boolean;
   mode?: RedactMode;
   /** When the picture is an animation the app plays: the preview follows the frame on screen. */

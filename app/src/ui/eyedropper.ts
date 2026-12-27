@@ -1,14 +1,14 @@
-// The pipette: a tiny module store. Whoever asks for a colour (a colour well, the options bar) calls `startEyedropper`;
+// The pipette: a tiny module store. Whoever asks for a color (a color well, the options bar) calls `startEyedropper`;
 // ImageCanvas shows the overlay while `useEyedropper()` is true and reports the pick through `finishEyedropper`.
 import { useSyncExternalStore } from 'react';
 import type { Color } from '../lib/types';
-import { addCustomColour } from './color';
+import { addCustomColor } from './color';
 
 let pending: ((c: Color) => void) | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-/** Starts picking a colour from the image. Only one pipette at a time: an earlier one is dropped without a pick. */
+/** Starts picking a color from the image. Only one pipette at a time: an earlier one is dropped without a pick. */
 export function startEyedropper(onPick: (c: Color) => void): void {
   pending = onPick;
   emit();
@@ -21,12 +21,12 @@ export function cancelEyedropper(): void {
   emit();
 }
 
-/** The overlay's pick: ends the mode, remembers the colour among the custom ones and hands it to the asker. */
+/** The overlay's pick: ends the mode, remembers the color among the custom ones and hands it to the asker. */
 export function finishEyedropper(c: Color): void {
   const done = pending;
   if (!done) return;
   pending = null;
-  addCustomColour(c);
+  addCustomColor(c);
   emit();
   done(c);
 }

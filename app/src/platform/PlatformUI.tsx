@@ -13,7 +13,7 @@ import type { TimedChoice } from './timedCapture';
 
 export interface PlatformUIProps {
   backend: Backend; capabilities: CaptureCapabilities | null; mac: boolean;
-  /** `onCancelCapture` absent: the running capture cannot be cancelled. */
+  /** `onCancelCapture` absent: the running capture cannot be canceled. */
   capturing: CaptureMode | null; onCancelCapture?(): void;
   /** The running capture is picked with the system's own tool. */
   systemTool: boolean;

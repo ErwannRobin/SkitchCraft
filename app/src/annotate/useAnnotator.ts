@@ -34,7 +34,7 @@ import {
 import { probeItem } from './rulerPixels';
 import type { Fetch } from './PixelatePreview';
 import {
-  applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
+  applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCenter, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
 import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, borderFor, highlightInk, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
@@ -50,7 +50,7 @@ export const TOOLS: { id: ToolId; label: string; key: string }[] = [
 
 export { historyDocIds, historyUndoImageEdit, historyPush, historyCommit, historySetCrop, historyUndo, historyRedo, EMPTY_HISTORY };
 export type { History };
-export { recolourAnnotation, resizeAnnotation, restyleAnnotation } from './restyle';
+export { recolorAnnotation, resizeAnnotation, restyleAnnotation } from './restyle';
 
 export interface TextEditorState {
   key: number; id: string | null; at: Point; content: string; size: number; color: Color; outline: Color; rotation: number;
@@ -82,7 +82,7 @@ export interface HistoryState { list: Annotation[]; crop: Rect | null; image: Im
  * elsewhere and this history is left as it was). */
 export type FutureGuard = (q: { dropped: number; proceed(): void; cancel(): void; fork(): HistoryState }) => void;
 
-/** Text found in the picture (PDF text or recognised text), handled in control mode (no tool): presses on it select
+/** Text found in the picture (PDF text or recognized text), handled in control mode (no tool): presses on it select
  * or edit text instead of drawing a selection marquee. */
 export interface TextLayerHooks {
   /** True when `p` (document px) is on text (or on a link). */
@@ -116,10 +116,10 @@ type Drag =
   /** Measure tool: a drag measures a distance from `start`, a press released in place searches the item under it. */
   /** `from`: the start of the distance, `start` snapped to the elements (`targets`). */
   | { t: 'measure'; start: Point; from: Point; targets: SnapTarget[]; moved: boolean };
-/** What a drag snaps to (advanced mode), worked out once when it starts moving: the elements that stay and the centre
+/** What a drag snaps to (advanced mode), worked out once when it starts moving: the elements that stay and the center
  * lines of the picture, and the box around the moving elements. */
 interface SnapBasis { targets: SnapTarget[]; box: Rect | null }
-interface Gesture { base: Annotation[]; ids: ReadonlySet<string>; centre: Point; moved: boolean }
+interface Gesture { base: Annotation[]; ids: ReadonlySet<string>; center: Point; moved: boolean }
 
 const NUDGE_MERGE_MS = 600;
 /** Arrow keys on a measurement: the values are announced once the keys rest this long. */
@@ -157,7 +157,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   /** Shape of the marquee being dragged: an ellipse while ⌘ (Ctrl) is held (an elliptical pixel selection). */
   const [marqueeShape, setMarqueeShape] = useState<RegionShape>('rect');
   const [transforming, setTransforming] = useState(false);
-  /** Guide lines of the edges and centres a drag snapped to (advanced mode); empty when nothing lined up. */
+  /** Guide lines of the edges and centers a drag snapped to (advanced mode); empty when nothing lined up. */
   const [snapGuides, setSnapGuidesState] = useState<SnapGuide[]>([]);
   const setSnapGuides = (g: SnapGuide[]) => setSnapGuidesState((cur) => (cur.length === 0 && g.length === 0 ? cur : g));
   /** Pixel selection of the picture (document px, whole px), or null (docs/layers-selection.md §5). */
@@ -365,7 +365,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const pixelOf = (p: Point): Point => ({ x: Math.floor(p.x), y: Math.floor(p.y) });
   /**
    * The distance of a drag to `p` (⇧: kept horizontal or vertical), on the pixel grid. Its end snaps to the elements and
-   * the picture's centre lines, with guides, as a dragged element does; with ⇧ only along the line.
+   * the picture's center lines, with guides, as a dragged element does; with ⇧ only along the line.
    */
   const dragRuler = (dg: Extract<Drag, { t: 'measure' }>, p: Point, ctx?: ToolPointerCtx): SnapGuide[] => {
     const area = exportArea(); if (!area) { setRuler(null); return []; }
@@ -382,7 +382,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const sel = selected();
     const d: HandleDrag = {
       base: hR.current.list, ids: new Set(selR.current), frame: selectionFrame(sel, measureText),
-      centre: selectionCentre(sel, measureText), start: hd.at, shift: ctx.shift, alt: ctx.alt,
+      center: selectionCenter(sel, measureText), start: hd.at, shift: ctx.shift, alt: ctx.alt,
     };
     drag.current = { t: 'handle', kind: hd.kind, d, ids: [...selR.current], base: d.base, moved: false };
   };
@@ -774,14 +774,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   // pinch / rotate on a selection: one undo step per gesture
   const gestureStart = useCallback(() => {
     const sel = selected();
-    gesture.current = { base: hR.current.list, ids: new Set(selR.current), centre: selectionCentre(sel, measureText), moved: false };
+    gesture.current = { base: hR.current.list, ids: new Set(selR.current), center: selectionCenter(sel, measureText), moved: false };
     setTransforming(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const gestureUpdate = useCallback((k: number, deg: number) => {
     const g = gesture.current; if (!g) return;
     g.moved = true;
-    setLive(g.base.map((a) => (g.ids.has(a.id) ? rotateAnnotation(scaleAnnotation(a, Math.min(Math.max(k, 0.02), 50), g.centre), deg, g.centre) : a)));
+    setLive(g.base.map((a) => (g.ids.has(a.id) ? rotateAnnotation(scaleAnnotation(a, Math.min(Math.max(k, 0.02), 50), g.center), deg, g.center) : a)));
   }, [setLive]);
   const gestureEnd = useCallback(() => {
     const g = gesture.current; gesture.current = null;
@@ -932,7 +932,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const transformSelected = useCallback((fn: (a: Annotation, c: Point) => Annotation) => {
     const sel = selected(), ids = new Set(selR.current);
     if (!sel.length) return;
-    const c = selectionCentre(sel, measureText);
+    const c = selectionCenter(sel, measureText);
     push((l) => l.map((a) => (ids.has(a.id) ? fn(a, c) : a)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [push]);
@@ -946,7 +946,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const emojiPlacedSize = useCallback((size?: SizeId): number | null => (docR.current ? emojiBoxSize(baseWidth(), size ?? styleR.current.size) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   []);
-  /** A new emoji or stamp centred at `at` (document px). */
+  /** A new emoji or stamp centered at `at` (document px). */
   const placed = (item: PlaceItem, at: Point, size?: SizeId): Annotation => {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
     return item.type === 'emoji'
@@ -991,9 +991,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const nudgeRuler = useCallback((dx: number, dy: number, start = false) => {
     const d = docR.current, area = exportArea();
     if (!d || !area || drag.current) return;
-    const centre = gridPoint({ x: area.x + area.width / 2, y: area.y + area.height / 2 }, area);
-    // nothing measured yet: a distance starts at the centre of the picture, and the key moves its end
-    const m = rulerR.current ?? { kind: 'distance' as const, a: centre, b: centre };
+    const center = gridPoint({ x: area.x + area.width / 2, y: area.y + area.height / 2 }, area);
+    // nothing measured yet: a distance starts at the center of the picture, and the key moves its end
+    const m = rulerR.current ?? { kind: 'distance' as const, a: center, b: center };
     const n = nudgeMeasurement(m, dx, dy, start, m.kind === 'item' ? searchBounds(d.width, d.height, hR.current.crop) : area);
     setRulerHover(null);
     const announce = () => { window.clearTimeout(rulerNoteTimer.current); rulerNoteTimer.current = window.setTimeout(() => noteRuler('measured'), RULER_ANNOUNCE_MS); };
@@ -1044,7 +1044,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // the text being typed takes the size at once
     const newW = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
     const w = newW !== undefined && resizeEditor((a) => resizeAnnotation(a, newW)) ? undefined : newW;
-    // With a selection, colour / border / size also restyle it: one undo step, and only when something changes.
+    // With a selection, color / border / size also restyle it: one undo step, and only when something changes.
     const ids = new Set(selR.current);
     // a box shape (not the line) also switches the selected boxes to it
     const shape = patch.shape && patch.shape !== 'line' ? patch.shape : undefined;

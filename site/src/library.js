@@ -191,7 +191,7 @@ ${data ? `<script type="application/json" id="lib-data">${scriptJson(data)}</scr
   return htmlResponse(status, html, request, { ...NO_STORE, ...extra });
 }
 
-/** A centred card: the sign-in, the links' pages, the account deletion. */
+/** A centered card: the sign-in, the links' pages, the account deletion. */
 const card = (inner) => `<main class="wrap lib-card-page" id="lib-main" tabindex="-1"><section class="cardw lib-card">${inner}</section></main>`;
 const h1 = (text) => `<h1 class="lib-h1">${escapeHtml(text)}</h1>`;
 const flash = (text, role = "status", tone = "") => (text ? `<p class="sc-banner${tone ? ` ${tone}` : ""}" role="${role}">${escapeHtml(text)}</p>` : "");
@@ -364,7 +364,7 @@ ${tags.length ? `<ul class="tags">${tags.map((x) => row(libraryHref(query, { tag
 </nav>`;
 }
 
-/** A tag's colour as an SVG attribute (the page's policy allows no style attribute). */
+/** A tag's color as an SVG attribute (the page's policy allows no style attribute). */
 const dot = (color) => `<svg class="gdot" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><circle cx="5" cy="5" r="4.5" fill="${/^#[0-9a-f]{6}$/i.test(color) ? color : "#868e96"}"/></svg>`;
 
 function staticPath(t, query, folders, tags) {

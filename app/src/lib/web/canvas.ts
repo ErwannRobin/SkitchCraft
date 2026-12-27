@@ -206,7 +206,7 @@ function cutCorners(g: CanvasRenderingContext2D, geo: BackdropGeometry, box: Rec
 }
 
 /**
- * `flat` on its backdrop, as crates/sc-annotate/src/backdrop.rs draws it in the desktop app: the background (a colour,
+ * `flat` on its backdrop, as crates/sc-annotate/src/backdrop.rs draws it in the desktop app: the background (a color,
  * or a gradient along the line CSS uses), the shadow of the picture's rounded box (drawn only outside it, like a CSS
  * box-shadow; the canvas blurs with sigma = blur / 2 too), then `flat` cut to the picture's rounded corners. `picture`
  * is the picture's rectangle in `flat` (all of it by default): the lengths, the corners and the shadow are its own.
@@ -309,7 +309,7 @@ export async function encode(flat: HTMLCanvasElement, options: ExportOptions, la
   const warnings: string[] = [];
   switch (options.format) {
     case 'png':
-      if (options.compress) warnings.push('The browser writes a full-colour PNG (no colour reduction).');
+      if (options.compress) warnings.push('The browser writes a full-color PNG (no color reduction).');
       return { blob: await toBlob(flat), warnings };
     case 'jpeg': return { blob: await toBlob(onWhite(flat), 'image/jpeg', (options.quality ?? 90) / 100), warnings };
     case 'webp': {

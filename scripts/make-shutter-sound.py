@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes app/src-tauri/sounds/shutter.wav, the sound of a screenshot: two short clicks of filtered noise.
 
-Made from scratch (no recording), so it has no licence of its own. Run: python3 scripts/make-shutter-sound.py
+Made from scratch (no recording), so it has no license of its own. Run: python3 scripts/make-shutter-sound.py
 """
 import math
 import random

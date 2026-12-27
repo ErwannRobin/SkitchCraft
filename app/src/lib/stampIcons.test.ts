@@ -123,7 +123,7 @@ describe('a stamp with an icon', () => {
     expect(draw(stamp({ icon: 'no_such_icon' })).replace(' data-stamp-icon="loaded"', '')).toBe(plain);
     expect(draw({ ...stamp(), icon: 7 } as unknown as Stamp)).toBe(plain);
   });
-  it('maps the 24 px grid to a square of 1.2 radius centred on the disc', () => {
+  it('maps the 24 px grid to a square of 1.2 radius centered on the disc', () => {
     expect(STAMP_ICON_BOX).toBe(1.2);
     expect(stampIconTransform({ x: 100, y: 100 }, 50)).toBe('translate(70 70) scale(2.5)');
   });

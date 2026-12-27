@@ -303,7 +303,7 @@ impl RecoveryStore {
 
     /// Takes the exclusive owner lock of a session (`owner.lock`) and returns the handle. The owning process
     /// keeps it for the lifetime of the session: the OS releases it when the process dies, which is how
-    /// other instances recognise an orphan (immune to pid reuse). Drop the handle before deleting the
+    /// other instances recognize an orphan (immune to pid reuse). Drop the handle before deleting the
     /// session (Windows cannot delete an open file).
     pub fn acquire_owner_lock(&self, id: &str) -> Result<std::fs::File, DbError> {
         let dir = self.ensure_session_dir(id)?;

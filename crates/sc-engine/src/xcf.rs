@@ -1,6 +1,6 @@
 //! GIMP's XCF: the layers are read and stacked into one flat picture, since the file keeps no flattened copy.
 //!
-//! Layout from GIMP's `devel-docs/xcf.txt`. Supported: every XCF version (32- and 64-bit offsets), RGB, grey and
+//! Layout from GIMP's `devel-docs/xcf.txt`. Supported: every XCF version (32- and 64-bit offsets), RGB, gray and
 //! indexed images, all precisions (8/16/32-bit integer, half, float, double; linear or perceptual), no / RLE / zlib
 //! tiles, layer masks, groups (pass-through included), opacity, visibility and most layer modes. Approximations: the
 //! layers are stacked in linear light for GIMP 2.10's modes and in sRGB for the legacy ones (GIMP's own blend and
@@ -56,7 +56,7 @@ enum Sample {
     Float,
 }
 
-/// How a colour component is stored.
+/// How a color component is stored.
 #[derive(Clone, Copy)]
 struct Precision {
     /// Bytes per component: 1, 2, 4 or 8.
@@ -118,7 +118,7 @@ impl Precision {
         if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) }
     }
 
-    /// A colour component as 8-bit sRGB.
+    /// A color component as 8-bit sRGB.
     fn color(&self, p: &[u8]) -> u8 {
         if self.bytes == 1 && !self.linear {
             return p[0];
@@ -237,12 +237,12 @@ impl<'a> Cursor<'a> {
             if kind == PROP_END {
                 return Ok(out);
             }
-            // Old files wrote a wrong length for the colour map: its size follows from its count.
+            // Old files wrote a wrong length for the color map: its size follows from its count.
             let len = if kind == PROP_COLORMAP {
                 let n = self.at(self.pos).u32()? as usize;
                 n.checked_mul(3)
                     .and_then(|v| v.checked_add(4))
-                    .ok_or_else(|| bad("bad colour map"))?
+                    .ok_or_else(|| bad("bad color map"))?
             } else {
                 len
             };
@@ -381,11 +381,11 @@ struct Node {
     children: Vec<Node>,
 }
 
-/// Colour model of a layer's pixels.
+/// Color model of a layer's pixels.
 #[derive(Clone, Copy, PartialEq)]
 enum Channels {
     Rgb,
-    Grey,
+    Gray,
     Indexed,
 }
 
@@ -587,8 +587,8 @@ fn read_layer(ctx: &mut Ctx, at: usize) -> Result<Option<Entry>, EngineError> {
             let (channels, alpha) = match kind {
                 0 => (Channels::Rgb, false),
                 1 => (Channels::Rgb, true),
-                2 => (Channels::Grey, false),
-                3 => (Channels::Grey, true),
+                2 => (Channels::Gray, false),
+                3 => (Channels::Gray, true),
                 4 => (Channels::Indexed, false),
                 5 => (Channels::Indexed, true),
                 n => return Err(EngineError::Unsupported(format!("XCF layer type {n}"))),
@@ -657,7 +657,7 @@ fn read_pixels(
                 };
                 let rgb = match channels {
                     Channels::Rgb => [p.color(s), p.color(&s[comp..]), p.color(&s[2 * comp..])],
-                    Channels::Grey => [p.color(s); 3],
+                    Channels::Gray => [p.color(s); 3],
                     Channels::Indexed => colormap.get(usize::from(s[0])).copied().unwrap_or([0; 3]),
                 };
                 d.copy_from_slice(&[rgb[0], rgb[1], rgb[2], a]);
@@ -907,7 +907,7 @@ fn draw(n: &Node, y: i64, acc: &mut [[f32; 4]]) {
     }
 }
 
-/// Composites a straight colour `cs` with alpha `a_s` onto the premultiplied linear backdrop `b` (W3C compositing),
+/// Composites a straight color `cs` with alpha `a_s` onto the premultiplied linear backdrop `b` (W3C compositing),
 /// in linear light or in sRGB as the node says (`cs` is in that space).
 fn blend(b: &mut [f32; 4], cs: [f32; 3], a_s: f32, n: &Node, x: i64, y: i64) {
     let mut a_s = a_s;

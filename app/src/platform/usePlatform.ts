@@ -19,7 +19,7 @@ export type Notify = (type: NotifyType, title: string, detail?: string, action?:
 /** What App provides to the platform layer. */
 export interface PlatformHost {
   /** Show a document that has no file (capture, paste) in this window, without a folder listing. */
-  /** Resolves true once the document is shown; false when it was not (an edit is running, the user cancelled a prompt). */
+  /** Resolves true once the document is shown; false when it was not (an edit is running, the user canceled a prompt). */
   showDocument(summary: ImageSummary, origin: 'capture' | 'clipboard'): Promise<boolean>;
   /** Open files or folders in this window (file association, second launch, dock drop, multi-select). */
   openPaths(paths: string[]): void;
@@ -124,7 +124,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   /** `sized`: the permission was asked for "Capture sized window" or "Record sized window" (Try Again reopens its sheet). */
   const [permission, setPermission] = useState<{ mode: CaptureMode; video: boolean; sized?: boolean; scroll?: boolean } | null>(null);
   /** The "Capture sized window" or "Record sized window" sheet is open; `sizedRunning`: such a capture runs (it cannot
-   *  be cancelled). */
+   *  be canceled). */
   const [sizedOpen, setSizedOpen] = useState<'capture' | 'record' | null>(null);
   const [sizedRunning, setSizedRunning] = useState(false);
   /** The "Timed capture" sheet is open; `system`: the system's tool picks, after the countdown. */

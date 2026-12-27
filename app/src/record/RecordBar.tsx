@@ -1,10 +1,10 @@
-// The small always-on-top window shown while a screen recording runs (label `rec-bar`), centred just above the recorded area
+// The small always-on-top window shown while a screen recording runs (label `rec-bar`), centered just above the recorded area
 // (else below it, else inside it at the top): Cancel (a round ✕ at the top left); Microphone, Sounds, Camera, Fullscreen; elapsed time,
 // Record / Pause (a recording starts paused, the user starts it when ready) and Stop. The choices are kept for the next recording. A second row
 // (the mode: Annotate or Use apps, then the drawing tools, then how the video shows the pointer; rectangle / ellipse,
 // pen / highlighter and the emoji share a button whose small arrow opens a popup with the choices, the emoji's a picker)
 // of drawing tools, always there (picking a tool draws with it, picking it again stops drawing; with the camera selected,
-// colours and size go to its border; with drawings selected, the size button shows and changes theirs). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
+// colors and size go to its border; with drawings selected, the size button shows and changes theirs). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { TOOL_KEYS, type ToolStyle } from '../annotate/toolState';
@@ -89,10 +89,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const [canSysAudio, setCanSysAudio] = useState(false);
   const [pointer, setPointerState] = useState<PointerMode>('normal');
   const [canPointer, setCanPointer] = useState(false);
-  /** The recorded area (logical points, global): the bar sits centred above it. */
+  /** The recorded area (logical points, global): the bar sits centered above it. */
   const area = useRef<Box | null>(null);
   const [cameraFs, setCameraFs] = useState(false);
-  /** The camera bubble is selected (a click on it): the colours and the size apply to its border until a tool is picked. */
+  /** The camera bubble is selected (a click on it): the colors and the size apply to its border until a tool is picked. */
   const [camSel, setCamSel] = useState(false);
   /** The drawings selected in the overlay: the size button shows and changes theirs. */
   const [selItem, setSelItem] = useState<StudioSelection | null>(null);
@@ -362,8 +362,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
         {canSysAudio && toggle(sysAudio, t('Sounds'), <SpeakerIcon />, () => setSys(!sysAudio), undefined, '',
           t('Sounds: what this computer plays'))}
         {split(toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, '',
-          camSel ? t('Camera selected: the colours and the size change its border') : t('Camera')), t('Choose the camera'), cameraMenu)}
-        {/* always there and never greyed out: with the camera off it turns the camera on, full */}
+          camSel ? t('Camera selected: the colors and the size change its border') : t('Camera')), t('Choose the camera'), cameraMenu)}
+        {/* always there and never grayed out: with the camera off it turns the camera on, full */}
         <button type="button" className="rec-icon" aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
           onClick={fullscreen}><FullscreenIcon /></button>
         {/* the time, Record and Stop sit at the right end of the bar */}

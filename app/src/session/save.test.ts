@@ -4,7 +4,7 @@ import {
 } from './save';
 
 describe('export options', () => {
-  it('normalises preferences', () => {
+  it('normalizes preferences', () => {
     expect(normalizeExportPrefs(null, null, null)).toEqual({ format: 'png', quality: 90, lossless: false, compress: false });
     expect(normalizeExportPrefs('webp', 250, true, true)).toEqual({ format: 'webp', quality: 100, lossless: true, compress: true });
     expect(normalizeExportPrefs('gif', 0, 'yes', 'yes')).toEqual({ format: 'png', quality: 1, lossless: false, compress: false });

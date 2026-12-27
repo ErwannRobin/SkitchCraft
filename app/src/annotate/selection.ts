@@ -1,7 +1,7 @@
 // Selection frames, transform handles and the geometry of dragging them (pure; no React).
 import type { Annotation, Point, Rect } from '../lib/types';
 import {
-  annotationBounds, arrowPoint, roundedCornerRadius, bodyBox, boundsOfPoints, handlePoint, hasRectBounds, isRotatable, pivotOf, rectCentre, rectsIntersect, resizeRect, rotatePoint,
+  annotationBounds, arrowPoint, roundedCornerRadius, bodyBox, boundsOfPoints, handlePoint, hasRectBounds, isRotatable, pivotOf, rectCenter, rectsIntersect, resizeRect, rotatePoint,
   rotationOf, type HandleId, type Measure,
 } from './geometry';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -27,7 +27,7 @@ export const ROUND_HANDLE = 10;
 
 
 export const framePoint = (f: Frame, local: Point): Point => rotatePoint(local, f.pivot, f.rotation);
-export const frameCentre = (f: Frame): Point => framePoint(f, rectCentre(f.box));
+export const frameCenter = (f: Frame): Point => framePoint(f, rectCenter(f.box));
 
 /** The frame handles attach to; null for no selection and for a single arrow (which has point handles instead). */
 export function selectionFrame(sel: Annotation[], measure: Measure): Frame | null {
@@ -35,19 +35,19 @@ export function selectionFrame(sel: Annotation[], measure: Measure): Frame | nul
   if (sel.length === 1) {
     const a = sel[0];
     if (a.kind === 'arrow') return null;
-    if (hasRectBounds(a)) return { box: a.bounds, pivot: rectCentre(a.bounds), rotation: rotationOf(a) };
+    if (hasRectBounds(a)) return { box: a.bounds, pivot: rectCenter(a.bounds), rotation: rotationOf(a) };
     const box = bodyBox(a, measure);
-    return { box, pivot: isRotatable(a) ? pivotOf(a) ?? rectCentre(box) : rectCentre(box), rotation: rotationOf(a) };
+    return { box, pivot: isRotatable(a) ? pivotOf(a) ?? rectCenter(box) : rectCenter(box), rotation: rotationOf(a) };
   }
   const box = boundsOfPoints(sel.flatMap((a) => { const b = annotationBounds(a, measure); return [{ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y + b.height }]; }));
-  return { box, pivot: rectCentre(box), rotation: 0 };
+  return { box, pivot: rectCenter(box), rotation: 0 };
 }
 
-/** Centre the selection rotates and scales around. */
-export function selectionCentre(sel: Annotation[], measure: Measure): Point {
+/** Center the selection rotates and scales around. */
+export function selectionCenter(sel: Annotation[], measure: Measure): Point {
   const f = selectionFrame(sel, measure);
-  if (f) return frameCentre(f);
-  return sel.length ? rectCentre(annotationBounds(sel[0], measure)) : { x: 0, y: 0 };
+  if (f) return frameCenter(f);
+  return sel.length ? rectCenter(annotationBounds(sel[0], measure)) : { x: 0, y: 0 };
 }
 
 const DIRS: Record<HandleId, [number, number]> = { nw: [-1, -1], n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0] };
@@ -149,14 +149,14 @@ const OPPOSITE: Record<HandleId, HandleId> = { nw: 'se', n: 's', ne: 'sw', e: 'w
 
 /** What a handle drag needs besides the pointer: the state when the drag began. */
 export interface HandleDrag {
-  base: Annotation[]; ids: ReadonlySet<string>; frame: Frame | null; centre: Point; start: Point; shift: boolean;
-  /** ⌥ held: a corner scales about the centre instead of the opposite corner. */
+  base: Annotation[]; ids: ReadonlySet<string>; frame: Frame | null; center: Point; start: Point; shift: boolean;
+  /** ⌥ held: a corner scales about the center instead of the opposite corner. */
   alt?: boolean;
 }
 
-/** The point a corner scale keeps fixed: the opposite corner of the frame, or the centre with ⌥ (or without a frame). */
+/** The point a corner scale keeps fixed: the opposite corner of the frame, or the center with ⌥ (or without a frame). */
 export function scaleAnchor(h: 'nw' | 'ne' | 'se' | 'sw', d: HandleDrag): Point {
-  return d.alt || !d.frame ? d.centre : framePoint(d.frame, handlePoint(d.frame.box, OPPOSITE[h]));
+  return d.alt || !d.frame ? d.center : framePoint(d.frame, handlePoint(d.frame.box, OPPOSITE[h]));
 }
 
 /** Scale factor of a corner dragged from `start` to `p` about `anchor`: the pointer projected on the anchor-to-corner
@@ -181,7 +181,7 @@ function resizeBox(a: Annotation, d: HandleDrag, h: HandleId, p: Point): Annotat
     local = { x: o.x + dx, y: o.y + dy };
   }
   const nb = resizeRect(f.box, h, local);
-  const c = rotatePoint(rectCentre(nb), f.pivot, f.rotation);
+  const c = rotatePoint(rectCenter(nb), f.pivot, f.rotation);
   const bounds = { x: c.x - nb.width / 2, y: c.y - nb.height / 2, width: nb.width, height: nb.height };
   // a rounded rectangle keeps corners in proportion with its new size
   if (a.kind === 'rect' && a.cornerRadius > 0) return { ...a, bounds, cornerRadius: roundedCornerRadius(nb.width, nb.height, a.stroke?.width ?? 0) };
@@ -200,13 +200,13 @@ export function applyHandleDrag(kind: HandleKind, d: HandleDrag, p: Point): Anno
       return sel((a) => scaleAnnotation(a, k, anchor));
     }
     case 'rotate': {
-      let delta = angleOf(d.centre, p) - angleOf(d.centre, d.start);
+      let delta = angleOf(d.center, p) - angleOf(d.center, d.start);
       if (d.shift) {
         const only = d.base.filter((a) => d.ids.has(a.id));
         const r0 = only.length === 1 ? rotationOf(only[0]) : 0;
         delta = snap15(r0 + delta) - r0;
       }
-      return sel((a) => rotateAnnotation(a, delta, d.centre));
+      return sel((a) => rotateAnnotation(a, delta, d.center));
     }
     case 'end': return sel((a) => (a.kind === 'arrow' ? moveArrowEnd(a, kind.which, d.shift ? snapLineAngle(kind.which === 'start' ? a.end : a.start, p) : p) : a));
     case 'bend': return sel((a) => (a.kind === 'arrow' ? { ...a, via: p } : a));

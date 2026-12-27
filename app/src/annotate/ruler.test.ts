@@ -83,7 +83,7 @@ describe('itemEdges: the item under the pointer', () => {
     const p = picture(100, 50, (x, y) => (inBox(x, y, corner) || inBox(x, y, end) ? BLUE : WHITE));
     expect(found(itemEdges(p.read, { x: 3, y: 3 }, TOLERANCE.default, p.bounds))).toEqual(corner);
     expect(found(itemEdges(p.read, { x: 99, y: 49 }, TOLERANCE.default, p.bounds))).toEqual(end);
-    // a picture of one colour: the whole picture
+    // a picture of one color: the whole picture
     const flat = picture(8, 6, () => WHITE);
     expect(found(itemEdges(flat.read, { x: 4, y: 3 }, TOLERANCE.default, flat.bounds))).toEqual(flat.bounds);
   });
@@ -97,8 +97,8 @@ describe('itemEdges: the item under the pointer', () => {
     expect(itemEdges(p.read, { x: 100, y: 10 }, TOLERANCE.default, p.bounds)).toBeNull();
   });
 
-  it('treats transparent pixels as one colour, whatever they hide', () => {
-    // an opaque icon on a transparent background whose hidden colour varies from pixel to pixel
+  it('treats transparent pixels as one color, whatever they hide', () => {
+    // an opaque icon on a transparent background whose hidden color varies from pixel to pixel
     const icon = { x: 6, y: 4, width: 10, height: 8 };
     const p = picture(30, 20, (x, y) => (inBox(x, y, icon) ? BLUE : [(x * 37) % 256, (y * 91) % 256, 200, 0]));
     expect(found(itemEdges(p.read, { x: 10, y: 8 }, TOLERANCE.default, p.bounds))).toEqual(icon);

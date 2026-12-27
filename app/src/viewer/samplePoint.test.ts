@@ -5,10 +5,10 @@ const vp = { width: 800, height: 600 };
 const img = { width: 400, height: 300 };
 
 describe('imagePixelAt', () => {
-  it('maps the viewport centre to the view centre', () => {
+  it('maps the viewport center to the view center', () => {
     expect(imagePixelAt({ scale: 1, cx: 200, cy: 150 }, vp, img, { x: 400, y: 300 })).toEqual({ x: 200, y: 150 });
   });
-  it('honours scale and pan, flooring to a pixel', () => {
+  it('honors scale and pan, flooring to a pixel', () => {
     expect(imagePixelAt({ scale: 2, cx: 100, cy: 100 }, vp, img, { x: 400 + 21, y: 300 + 9 })).toEqual({ x: 110, y: 104 });
   });
   it('is null outside the picture, on every side', () => {

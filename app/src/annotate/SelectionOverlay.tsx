@@ -37,7 +37,7 @@ export function SelectionOverlay({ sel, s }: { sel: Annotation[]; s: number }) {
 }
 
 const GUIDE = '#ff2d78';
-/** Guide lines of the edges and centres a dragged element snapped to, with a constant on-screen width. */
+/** Guide lines of the edges and centers a dragged element snapped to, with a constant on-screen width. */
 export function SnapGuidesOverlay({ guides, s }: { guides: SnapGuide[]; s: number }) {
   if (!guides.length) return null;
   return (

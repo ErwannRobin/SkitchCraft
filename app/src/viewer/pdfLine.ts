@@ -47,7 +47,7 @@ export function joinRunTexts(runs: { text: string; box: RunBox }[]): { text: str
 /**
  * The pieces a line is cut into by the links on it: character ranges [from, to) of the line's text. `edges` are the
  * character positions where a link starts or ends (any order, may repeat or lie outside 0..length); pieces that are
- * empty are left out. A line is edited one piece at a time, so a link keeps its own colour and stays under its box.
+ * empty are left out. A line is edited one piece at a time, so a link keeps its own color and stays under its box.
  */
 export function linePieces(length: number, edges: number[]): [number, number][] {
   const n = Math.max(0, Math.floor(length));
@@ -124,7 +124,7 @@ export interface PdfLineHit {
   line: PdfLine;
   /** Font size in picture pixels. */
   size: number;
-  /** The ink colour of the line. */
+  /** The ink color of the line. */
   color: Color;
   /** Where the new text starts (left of the first run, `y` the top of the line box the annotation convention uses). */
   at: { x: number; y: number };
@@ -232,7 +232,7 @@ async function fontOf(span: HTMLElement, layer: HTMLElement): Promise<{ family: 
 
 /**
  * The line of PDF text holding `span` (and the caret at `offset` characters into that run): its geometry from the
- * text layer, its font from pdf.js, its colours read off the drawn page. `'turned'` for text that is not upright
+ * text layer, its font from pdf.js, its colors read off the drawn page. `'turned'` for text that is not upright
  * and left to right (it can be selected and copied, not edited), null when the run has nothing to edit.
  */
 export async function pdfLineAt(span: HTMLElement, offset: number): Promise<PdfLineHit | LineRefusal | null> {
@@ -259,7 +259,7 @@ export async function pdfLineAt(span: HTMLElement, offset: number): Promise<PdfL
   const mi = members.indexOf(0);
   const lineCaret = Math.min(text.length, (starts[mi] ?? 0) + Math.max(0, offset));
 
-  // a line holding links is edited one piece at a time (before a link, the link's text, after it), so each keeps its colour
+  // a line holding links is edited one piece at a time (before a link, the link's text, after it), so each keeps its color
   let from = 0, to = text.length, x0 = first.x, x1 = last.x + last.w, atX = first.x;
   const kx = layer.offsetWidth / L.width;
   const onLine = linksOnLine(currentPdfLinks(), top, bottom, first.x, last.x + last.w);

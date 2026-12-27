@@ -2,7 +2,7 @@
 //
 // A PDF opened from a folder entry swaps the shown listing for a virtual one of its pages. The folder listing it came from
 // is kept as the PDF's "parent": a one-page PDF shows the folder strip as if it were a picture; a multi-page PDF keeps the
-// folder strip (←/→ move to the neighbouring files) and ↑ opens its pages as a sub-menu above it (↓ closes them). A PDF opened directly has no parent.
+// folder strip (←/→ move to the neighboring files) and ↑ opens its pages as a sub-menu above it (↓ closes them). A PDF opened directly has no parent.
 import type { FolderListing } from '../lib/types';
 
 export const isPdfPath = (p: string): boolean => /\.pdf$/i.test(p);

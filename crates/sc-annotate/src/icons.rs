@@ -10,7 +10,7 @@ include!(concat!(env!("OUT_DIR"), "/icons_len.rs"));
 
 /// Side of the grid the icons are drawn on.
 const GRID: f32 = 24.0;
-/// Side of the square the grid is mapped to, in stamp radii, centred on the disc. Fluent icons keep about 2 px of
+/// Side of the square the grid is mapped to, in stamp radii, centered on the disc. Fluent icons keep about 2 px of
 /// margin in their 24 px grid, so the drawing is about one radius wide, like the built-in symbols.
 /// Keep in step with `STAMP_ICON_BOX` in `app/src/annotate/geometry.ts`.
 const BOX: f32 = 1.2;
@@ -44,7 +44,7 @@ fn data(name: &str) -> Option<&'static str> {
         .map(|i| t[i].1)
 }
 
-/// The parts of icon `name` for a stamp of radius `r` centred at `(cx, cy)`; each part is filled on its own with the
+/// The parts of icon `name` for a stamp of radius `r` centered at `(cx, cy)`; each part is filled on its own with the
 /// non-zero rule. `None` for an unknown name (or data that does not parse: nothing is drawn by halves).
 pub(crate) fn paths(name: &str, cx: f32, cy: f32, r: f32) -> Option<Vec<sk::Path>> {
     let k = BOX * r / GRID;

@@ -57,7 +57,7 @@ export const featherOf = (w: number, h: number) => Math.max(1.5, 0.15 * Math.min
 const mix = (a: Px, b: Px, t: number) => a.map((v, k) => v + (b[k] - v) * t) as Px;
 
 /**
- * "Remove": fills a w x h area with a Coons patch of the colours just outside it (mirrors `erase_fill` in sc-annotate).
+ * "Remove": fills a w x h area with a Coons patch of the colors just outside it (mirrors `erase_fill` in sc-annotate).
  * The sides are smoothed for the inside, but near each side the fill uses the exact pixels next to it, so the area has no
  * visible edge. `at(x, y)` reads a pixel around the area (x in -1..w, y in -1..h); a side is passed as false when it lies
  * outside the image, and is then interpolated from its corners so the hidden pixels are never used. Returns RGBA w x h.
@@ -107,8 +107,8 @@ function coonsPatch(w: number, h: number, sides: { top: Px[] | null; bottom: Px[
 }
 
 /**
- * "Remove", round: fills the ellipse (centre cx, cy, radii rx, ry, in the pixels of the w x h box; a pixel belongs to it
- * when its centre does) with a gradient from the pixels just outside its edge to their mean at the centre (mirrors
+ * "Remove", round: fills the ellipse (center cx, cy, radii rx, ry, in the pixels of the w x h box; a pixel belongs to it
+ * when its center does) with a gradient from the pixels just outside its edge to their mean at the center (mirrors
  * `erase_fill_round` in sc-annotate). As for the rectangle, the edge itself takes the exact pixels around it.
  * `at(x, y)` reads a pixel (any x, y of the box grown by one), or null where it lies outside the image. Pixels outside the
  * ellipse stay transparent. Returns RGBA w x h.
@@ -128,7 +128,7 @@ export function eraseFillRound(w: number, h: number, cx: number, cy: number, rx:
     for (let d = -r; d <= r; d++) { const p = raw[(i + d + n) % n]; for (let k = 0; k < 4; k++) acc[k] += p[k]; }
     return acc.map((v) => v / (2 * r + 1)) as Px;
   });
-  const centre = raw.reduce((a, p) => a.map((v, k) => v + p[k] / n) as Px, [0, 0, 0, 0] as Px);
+  const center = raw.reduce((a, p) => a.map((v, k) => v + p[k] / n) as Px, [0, 0, 0, 0] as Px);
   const feather = featherOf(2 * rx, 2 * ry), rmin = Math.min(rx, ry);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const dx = (i + 0.5 - cx) / rx, dy = (j + 0.5 - cy) / ry, rho = Math.hypot(dx, dy);
@@ -137,13 +137,13 @@ export function eraseFillRound(w: number, h: number, cx: number, cy: number, rx:
     const k0 = Math.floor(t) % n, k1 = (k0 + 1) % n, fr = t - Math.floor(t);
     const f = Math.max(0, 1 - ((1 - rho) * rmin) / feather);
     const edge = mix(mix(smooth[k0], smooth[k1], fr), mix(raw[k0], raw[k1], fr), f);
-    const v = mix(centre, edge, rho), o = (j * w + i) * 4;
+    const v = mix(center, edge, rho), o = (j * w + i) * 4;
     for (let k = 0; k < 4; k++) out[o + k] = v[k];
   }
   return out;
 }
 
-/** Samples around a ring: those outside the image (null) take the colours of the nearest ones each side. */
+/** Samples around a ring: those outside the image (null) take the colors of the nearest ones each side. */
 function ringFill(got: (Px | null)[]): Px[] {
   const n = got.length, known = got.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
   if (!known.length) return got.map(() => [128, 128, 128, 255] as Px);

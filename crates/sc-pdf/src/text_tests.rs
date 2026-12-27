@@ -340,7 +340,7 @@ fn text_that_cannot_be_found_is_covered_and_nothing_else_is_removed() {
     ] {
         assert!(t.contains(keep), "{keep:?}: {t}");
     }
-    // the paper colour is painted over the line's box
+    // the paper color is painted over the line's box
     assert!(content.contains("1.0 1.0 1.0 rg"), "{content}");
 }
 

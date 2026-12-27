@@ -690,7 +690,7 @@ fn hide_overlays(app: &AppHandle, prefix: &str) {
     }
 }
 
-/// Shows the overlays and waits for their answer (`None` when dismissed or cancelled).
+/// Shows the overlays and waits for their answer (`None` when dismissed or canceled).
 async fn pick<T: Send + 'static>(
     app: &AppHandle,
     slot: &Answer<T>,
@@ -857,7 +857,7 @@ fn pointer_scale(app: &AppHandle) -> f64 {
 }
 
 /// Where the control bar goes (as `placeBar` in `app/src/record/studio.ts`, which places it again once its size is
-/// known): centred on the recorded `area`, just above it when there is room on the `monitor`, else just below it,
+/// known): centered on the recorded `area`, just above it when there is room on the `monitor`, else just below it,
 /// else inside it at the top (a whole screen, a full-screen app).
 fn bar_rect(monitor: &PhysRect, area: PhysRect, size: (f64, f64)) -> PhysRect {
     let s = monitor.scale;
@@ -1047,8 +1047,8 @@ fn outline_rect(area: Rect, monitor: &tauri::Monitor) -> PhysRect {
     from_units(cut_to(framed(area), screen), monitor.scale_factor())
 }
 
-/// Where the countdown's window goes (desktop units): centred on `area`, kept on `screen`; without an area, at the
-/// top centre of the screen.
+/// Where the countdown's window goes (desktop units): centered on `area`, kept on `screen`; without an area, at the
+/// top center of the screen.
 fn countdown_square(area: Option<Rect>, screen: Rect) -> Rect {
     let side = COUNTDOWN_SIDE;
     let (x, y) = match area.map(|a| cut_to(a, screen)) {
@@ -1106,7 +1106,7 @@ fn open_outline(app: &AppHandle, area: Rect, monitor: &tauri::Monitor) -> Result
 }
 
 /// Shows the countdown of `delay` in the middle of `area` (desktop units) and outlines it; without an area, at the top
-/// centre of the screen under the mouse.
+/// center of the screen under the mouse.
 /// Content-protected, so macOS and Windows leave it out of the shot; the windows are closed before the capture anyway
 /// (Linux has no content protection). Without a window the wait still happens, Escape still cancels.
 pub(crate) fn open_countdown(
@@ -2666,7 +2666,7 @@ mod tests {
     }
 
     #[test]
-    fn countdown_is_centred_on_the_area_and_stays_on_screen() {
+    fn countdown_is_centered_on_the_area_and_stays_on_screen() {
         let r = |x, y, w, h| super::Rect { x, y, w, h };
         let screen = r(1000.0, 0.0, 800.0, 600.0);
         let at = |a| super::countdown_square(a, screen);

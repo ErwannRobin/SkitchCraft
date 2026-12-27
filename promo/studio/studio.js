@@ -67,7 +67,7 @@ $('#lang').innerHTML = cfg.languages.map((l) => `<option value="${l.code}"${l.co
 $('#lang').addEventListener('change', (e) => set('lang', e.target.value));
 for (const k of BOOL) { $(`#${k}`).checked = o[k]; $(`#${k}`).addEventListener('change', (e) => set(k, e.target.checked)); }
 if (!cfg.key) {
-  // without a key, ElevenLabs makes nothing: no effects, and the music is the synthesised one
+  // without a key, ElevenLabs makes nothing: no effects, and the music is the synthesized one
   for (const el of [$('#sfx'), $('#music input[value="eleven"]')]) { el.disabled = true; el.closest('label').title = 'Needs ELEVENLABS_API_KEY'; }
   if (o.music === 'eleven') o.music = 'synth';
   o.sfx = false;
@@ -381,7 +381,7 @@ function jobProgress(j) {
 function jobState(j) {
   if (j.state === 'done') return `Done in ${Math.round((j.finished - j.started) / 1000)} s`;
   if (j.state === 'failed') return `Failed: ${j.error}`;
-  if (j.state === 'cancelled') return 'Cancelled';
+  if (j.state === 'cancelled') return 'Canceled';
   if (j.phase === 'frames' && j.total) return `Frames ${j.done} / ${j.total}`;
   if (j.phase === 'voice' && j.total) return `Voice-over ${j.done + 1} / ${j.total}`;
   return PHASES[j.phase] ?? j.phase;

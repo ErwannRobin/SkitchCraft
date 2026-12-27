@@ -74,11 +74,11 @@ export function RedEyeBar({ count, canRemove, onRemove, ...common }: Common & { 
   );
 }
 
-/** Make an area / a colour transparent: the only setting, shown where a tool's options go (the band above the image). */
+/** Make an area / a color transparent: the only setting, shown where a tool's options go (the band above the image). */
 export function ToleranceBar({ tolerance, onTolerance }: { tolerance: number; onTolerance(v: number): void }) {
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
-      <label className="ctx-group" title={t('How far a colour may be from the clicked one and still go')}>
+      <label className="ctx-group" title={t('How far a color may be from the clicked one and still go')}>
         <span className="ctx-cap">{t('Tolerance')}</span>
         <input type="range" className="ctx-range" min={0} max={100} step={1} value={tolerance} aria-label={t('Tolerance')}
           onChange={(e) => onTolerance(e.currentTarget.valueAsNumber)} />
@@ -133,8 +133,8 @@ export function AdjustBar({ values, onChange, onResetAll, ...common }: Common & 
   values: Adjustments; onChange(key: keyof Adjustments, v: number): void; onResetAll(): void;
 }) {
   return (
-    <div className="edit-bar" role="toolbar" aria-label={t('Adjust colours')}>
-      <strong>{t('Adjust colours')}</strong>
+    <div className="edit-bar" role="toolbar" aria-label={t('Adjust colors')}>
+      <strong>{t('Adjust colors')}</strong>
       {ADJUSTMENT_KEYS.map((k) => (
         <label key={k} className="edit-adjust-row">
           <span>{ADJUST_LABELS[k]}<output>{values[k]}</output></span>

@@ -275,9 +275,9 @@ fn stamp_symbols_and_label() {
     // check: middle of the second segment (-0.12,0.32)->(0.44,-0.30) at t=0.5 is (0.16, 0.01)*r
     assert_eq!(px(&b, 200, 40 + 5, 50), [255; 4]);
     assert_eq!(px(&b, 200, 40 + 5 - 20, 50 - 20), [255, 0, 0, 255]);
-    // heart: filled centre
+    // heart: filled center
     assert_eq!(px(&b, 200, 100, 50 - 3), [255; 4]);
-    // cross: centre is white
+    // cross: center is white
     assert_eq!(px(&b, 200, 160, 50), [255; 4]);
 
     if fonts.is_empty() {
@@ -968,7 +968,7 @@ fn stamp_disc_shadow_does_not_darken_pill() {
     };
     let mut b = canvas(300, 100);
     render(300, 100, &mut b, &[mk(Some("Approved"))], &fonts).unwrap();
-    // Pill body just left of the disc's halo must be exactly its flat colour.
+    // Pill body just left of the disc's halo must be exactly its flat color.
     let q = px(&b, 300, 250 - 30 - 8, 50 + 14);
     assert_eq!(&q[..3], &[24, 24, 24]);
 }
@@ -1000,7 +1000,7 @@ fn headless_arrow_is_a_plain_line() {
 }
 
 #[test]
-fn transparent_colour_leaves_only_the_border() {
+fn transparent_color_leaves_only_the_border() {
     let clear = Color { a: 0, ..WHITE };
     let green = Color {
         r: 0,

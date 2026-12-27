@@ -716,7 +716,7 @@ struct Plan {
     native: Option<(Rect, bool, Option<String>, bool)>,
 }
 
-/// macOS: a picked region is recorded as the whole screen under it (the region's centre), and cut down afterwards
+/// macOS: a picked region is recorded as the whole screen under it (the region's center), and cut down afterwards
 /// (see [`Crop`]). A region that is the whole screen, or one on no known screen, is recorded as is. Elsewhere: as is.
 fn whole_screen(area: Area) -> (Area, Option<Crop>) {
     #[cfg(target_os = "macos")]
@@ -726,7 +726,7 @@ fn whole_screen(area: Area) -> (Area, Option<Crop>) {
     (area, None)
 }
 
-/// The screen of `displays` under the centre of `r` and the part of it `r` covers (`None` when that is all of it).
+/// The screen of `displays` under the center of `r` and the part of it `r` covers (`None` when that is all of it).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn screen_and_crop(displays: &[crate::util::DisplayRect], r: Rect) -> (Area, Option<Crop>) {
     let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
@@ -1618,7 +1618,7 @@ mod tests {
         let (area, crop) = screen_and_crop(&screens, rect(0.4, 0.0, 1440.0, 899.6));
         assert_eq!(area, Area::Rect(rect(0.0, 0.0, 1440.0, 900.0)));
         assert_eq!(crop, None);
-        // a region over two screens: the one under its centre, the region clipped to it
+        // a region over two screens: the one under its center, the region clipped to it
         let (area, crop) = screen_and_crop(&screens, rect(1340.0, 0.0, 400.0, 450.0));
         assert_eq!(area, Area::Rect(rect(1440.0, -100.0, 1920.0, 1080.0)));
         let c = crop.unwrap();

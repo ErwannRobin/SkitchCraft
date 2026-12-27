@@ -1,4 +1,4 @@
-//! SVG / SVGZ rasterisation through usvg + resvg.
+//! SVG / SVGZ rasterization through usvg + resvg.
 
 use std::io::Read;
 use std::path::Path;
@@ -134,7 +134,7 @@ pub(crate) fn render_scale(width: f32, height: f32) -> f32 {
     (TARGET_SIDE / long).max(1.0).min(MAX_SIDE / long)
 }
 
-/// Rasterises SVG (or gzip-compressed SVG) bytes to straight-alpha RGBA8.
+/// Rasterizes SVG (or gzip-compressed SVG) bytes to straight-alpha RGBA8.
 pub(crate) fn render(bytes: &[u8], opts: &DecodeOptions) -> Result<Raster, EngineError> {
     let bytes = plain_svg(bytes)?;
     // No filesystem access from `<image href>`; embedded data URLs only (and never gzip inside them).

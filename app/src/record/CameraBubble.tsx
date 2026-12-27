@@ -1,7 +1,7 @@
-// The camera bubble (window `rec-camera`): the user's camera, mirrored, in a circle with a coloured border. It is a real window
+// The camera bubble (window `rec-camera`): the user's camera, mirrored, in a circle with a colored border. It is a real window
 // on screen, so the recorder captures it. No visible controls (they would be in the video): drag to move (it snaps to the sides
-// and the centre lines of the recorded area), drag its edge, wheel or pinch to resize around the centre, click to select it (the
-// bar's colours and size then change its border, which otherwise keeps the look it appeared with; its selection, with an anchor
+// and the center lines of the recorded area), drag its edge, wheel or pinch to resize around the center, click to select it (the
+// bar's colors and size then change its border, which otherwise keeps the look it appeared with; its selection, with an anchor
 // at each corner of the disc's square that resizes it, shows in `rec-ui`, out of the video), double-click for fullscreen
 // (a second double-click or the bar's Fullscreen button comes back). It starts round and can become an oval (its anchors);
 // with Shift held, a resize keeps it round.
@@ -169,7 +169,7 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     };
   }, [move, run, toggleFullscreen]);
 
-  // press inside the disc: a click selects it, a drag moves it (snapping); press on its edge: a drag resizes it around its centre.
+  // press inside the disc: a click selects it, a drag moves it (snapping); press on its edge: a drag resizes it around its center.
   // Selected: press an anchor (a corner of its box) to drag that corner only, the opposite one staying put. The bubble can be
   // an oval; with Shift held, a resize keeps it a circle. Screen coordinates: the window moves under the pointer.
   const press = useRef<{ sx: number; sy: number; cx: number; cy: number; ring: boolean; anchor: Corner | null; moved: boolean; start: Box | null } | null>(null);
@@ -204,7 +204,7 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     const b = p.start; if (!b || fsR.current) return;
     if (p.anchor !== null) { follow(dragAnchor(b, p.anchor, dx, dy, e.shiftKey)); return; }
     if (p.ring) {
-      // the pointer's distance to the centre scales the bubble around it, keeping its shape (Shift: a circle)
+      // the pointer's distance to the center scales the bubble around it, keeping its shape (Shift: a circle)
       const r0 = Math.max(1, Math.hypot(p.sx - p.cx, p.sy - p.cy)), r = Math.hypot(e.screenX - p.cx, e.screenY - p.cy);
       follow(scaleBubble(b, r / r0, e.shiftKey));
       return;

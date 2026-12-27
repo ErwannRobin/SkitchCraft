@@ -6,7 +6,7 @@ import { isTauri } from '../lib/backend';
 export interface SourceChoice { id: string | null; label: string }
 
 /** Shows `choices` under `anchor`, `current` checked (the default one when `current` is not listed), the default source
- *  set apart from the others. `note`: a greyed line at the end. Resolves once the menu is up (it closes on its own). */
+ *  set apart from the others. `note`: a grayed line at the end. Resolves once the menu is up (it closes on its own). */
 export async function popupSourceMenu(anchor: HTMLElement, choices: SourceChoice[], current: string | null, pick: (id: string | null) => void, note?: string) {
   if (!isTauri()) return;
   const [{ Menu, CheckMenuItem, MenuItem, PredefinedMenuItem }, { LogicalPosition }] = await Promise.all([import('@tauri-apps/api/menu'), import('@tauri-apps/api/dpi')]);

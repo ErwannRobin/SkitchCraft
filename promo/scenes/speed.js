@@ -28,7 +28,7 @@ export default function speed(root, ctx) {
       head.update(time, 0.1);
       appear(wrap, time, 0, { rise: 40, scale: 0.96 });
       camera(cam, base, { x: PW / 2, y: PH / 2, z: keys(time, [[0, 0.96], [1.4, 1], [d, 1.18]], ease.out) });
-      // tiles land from the centre out within half a second
+      // tiles land from the center out within half a second
       tiles.forEach((tile) => {
         const p = prog(time, 0.35 + (+tile.dataset.d / maxD) * 0.5, 0.22, ease.out);
         css(tile, { opacity: p.toFixed(3), transform: `scale(${lerp(0.6, 1, p).toFixed(3)})` });

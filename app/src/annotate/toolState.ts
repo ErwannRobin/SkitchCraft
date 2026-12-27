@@ -10,13 +10,13 @@ import { TOLERANCE, type Measurement } from './ruler';
 export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'measure' | 'marker' | 'stamp';
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox' | 'line';
 export type PenVariant = 'pen' | 'highlighter';
-/** Obscure tool: pixelate or remove (blend of the surrounding colours), each as a rectangle or an ellipse. */
+/** Obscure tool: pixelate or remove (blend of the surrounding colors), each as a rectangle or an ellipse. */
 export type RedactVariant = 'pixelate' | 'round' | 'erase' | 'eraseRound';
 export type SizeId = 's' | 'm' | 'l' | 'xl' | 'xxl';
 
 export interface ToolStyle {
   color: Color;
-  /** Halo ("border") colour for new annotations; alpha 0 = none. */
+  /** Halo ("border") color for new annotations; alpha 0 = none. */
   outline: Color;
   size: SizeId;
   shape: ShapeVariant;
@@ -28,7 +28,7 @@ export interface ToolStyle {
   spotlightDim: number;
   pen: PenVariant;
   redact: RedactVariant;
-  /** Measure tool: how much a colour channel (0–255) may change before the edge search stops. */
+  /** Measure tool: how much a color channel (0–255) may change before the edge search stops. */
   measureTolerance: number;
   /** Measure tool: physical px per logical px; 0 = what the picture says (annotate/ruler.ts `pictureScale`). */
   measureScale: number;
@@ -64,12 +64,12 @@ export const PALETTE: { name: string; color: Color }[] = [
 
 /** No ink: only the border of the element is drawn, the picture shows through the rest. */
 export const TRANSPARENT: Color = { r: 255, g: 255, b: 255, a: 0 };
-/** What the strip's colour well offers: the palette, then transparent. */
-export const COLOUR_CHOICES: { name: string; color: Color }[] = [...PALETTE, { name: 'Transparent', color: TRANSPARENT }];
+/** What the strip's color well offers: the palette, then transparent. */
+export const COLOR_CHOICES: { name: string; color: Color }[] = [...PALETTE, { name: 'Transparent', color: TRANSPARENT }];
 
 export const OUTLINE_WHITE: Color = { r: 255, g: 255, b: 255, a: 255 };
 export const OUTLINE_NONE: Color = { r: 255, g: 255, b: 255, a: 0 };
-/** Border choices: white (default), black, none, then the palette colours. */
+/** Border choices: white (default), black, none, then the palette colors. */
 export const OUTLINE_CHOICES: { name: string; color: Color }[] = [
   { name: 'White', color: OUTLINE_WHITE },
   { name: 'Black', color: { r: 0, g: 0, b: 0, a: 255 } },
@@ -77,9 +77,9 @@ export const OUTLINE_CHOICES: { name: string; color: Color }[] = [
   ...PALETTE.filter((p) => p.name !== 'White' && p.name !== 'Black'),
 ];
 
-/** The border a new element gets: with a transparent colour the border is all there is to see, so it is never "none". */
+/** The border a new element gets: with a transparent color the border is all there is to see, so it is never "none". */
 export const borderFor = (color: Color, outline: Color): Color => (color.a === 0 && outline.a === 0 ? OUTLINE_WHITE : outline);
-/** The colour of a highlight (translucent): it has no border, so a transparent colour gives the classic yellow. */
+/** The color of a highlight (translucent): it has no border, so a transparent color gives the classic yellow. */
 export const highlightInk = (c: Color): Color => ({ ...(c.a === 0 ? PALETTE.find((p) => p.name === 'Yellow')!.color : c), a: 115 });
 
 /** The old S is gone: each step is the next bigger one (S was M, M was L, L was XL), with two new big steps. */
@@ -132,7 +132,7 @@ export type PlaceItem =
       /** Advanced mode: a bundled icon (lib/stampIcons.ts) instead of the symbol. */
       icon?: string };
 
-/** Ready-made stamps (the right panel): symbol, colour and starting text; the text can be edited once placed. */
+/** Ready-made stamps (the right panel): symbol, color and starting text; the text can be edited once placed. */
 export type StampId = 'approved' | 'rejected' | 'warning' | 'info' | 'notice' | 'love' | 'confidential' | 'onhold';
 export const STAMPS: Record<StampId, { label: string; symbol: StampSymbol; color: Color }> = {
   approved: { label: 'Approved', symbol: 'check', color: { r: 52, g: 199, b: 89, a: 255 } },
@@ -161,7 +161,7 @@ export interface AnnotatorApi {
   tool: ToolId;
   setTool(tool: ToolId): void;
   style: ToolStyle;
-  /** With a selection, colour / outline / size also restyle it (one undo step). While a text is typed, the size goes to it alone. */
+  /** With a selection, color / outline / size also restyle it (one undo step). While a text is typed, the size goes to it alone. */
   setStyle(patch: Partial<ToolStyle>): void;
   /** Shift + wheel: moves the size `delta` steps (positive = bigger); with a selection, each selected element steps from its
    * own size, live. Steps within 600 ms merge into one undo step. */
@@ -199,9 +199,9 @@ export interface AnnotatorApi {
   arrange(where: ArrangeWhere): void;
   /** Moves the selection by (dx, dy) document px. Consecutive nudges within 600 ms merge into one undo step. */
   nudge(dx: number, dy: number): void;
-  /** Rotates the selection by `deg` (clockwise) around the selection centre. One undo step. */
+  /** Rotates the selection by `deg` (clockwise) around the selection center. One undo step. */
   rotateSelected(deg: number): void;
-  /** Scales the selection by k around the selection centre (sizes, not stroke widths). One undo step. */
+  /** Scales the selection by k around the selection center (sizes, not stroke widths). One undo step. */
   scaleSelected(k: number): void;
   /** Sets `rotation` of the selected elements back to 0. One undo step. */
   resetRotation(): void;
@@ -209,7 +209,7 @@ export interface AnnotatorApi {
   editSelectedText(): void;
   /** Removes the bend (`via`) of every selected arrow. One undo step. */
   straightenSelected(): void;
-  /** Places an emoji or stamp centred at `at` (document px), selects it and switches to the select tool. One undo step. */
+  /** Places an emoji or stamp centered at `at` (document px), selects it and switches to the select tool. One undo step. */
   place(item: PlaceItem, at: Point, size?: SizeId): void;
   /** The emoji or stamp the stamp tool places, or null. */
   stampItem: PlaceItem | null;
@@ -235,7 +235,7 @@ export interface AnnotatorApi {
   updateSelected(fn: (a: Annotation) => Annotation): void;
   /** Replaces each annotation of `ids` (selected or not) by fn(element), one undo step; ids no longer there are skipped. */
   updateAnnotations(ids: readonly string[], fn: (a: Annotation) => Annotation): void;
-  /** Colour / border / size / fill of the first selected element (while a text is typed, `size` is its size); null without either. */
+  /** Color / border / size / fill of the first selected element (while a text is typed, `size` is its size); null without either. */
   selectionStyle: Partial<ToolStyle> | null;
   clearCrop(): void;
   /** Removes the applied crop (one undo step); an open crop box then covers the whole picture. */
@@ -277,7 +277,7 @@ export interface AnnotatorApi {
   /** Physical px per logical px the picture's file tells (1 when it tells nothing): what the automatic scale uses. */
   pictureScale: number;
   /** Arrow keys: moves the end point of a distance (`start`: its start point) or the point an item is searched from,
-   * by (dx, dy) document px; with nothing measured yet, starts a distance at the centre of the picture. */
+   * by (dx, dy) document px; with nothing measured yet, starts a distance at the center of the picture. */
   nudgeRuler(dx: number, dy: number, start?: boolean): void;
   /** Copies the measured size as text ("W × H", or the length alone); false when nothing is measured. */
   copyRuler(): boolean;

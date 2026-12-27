@@ -13,7 +13,7 @@ const MAX_OUTPUT_SIDE: u64 = 65_536;
 const TAPS: usize = 6;
 /// Output rows computed per parallel block.
 const BLOCK: usize = 16;
-/// Unsharp amount applied to the colour channels.
+/// Unsharp amount applied to the color channels.
 const SHARPEN: f32 = 0.45;
 
 pub(crate) fn lanczos3(x: f32) -> f32 {
@@ -28,7 +28,7 @@ pub(crate) fn lanczos3(x: f32) -> f32 {
     }
 }
 
-/// Resampling taps for one axis: the first source index and normalised weights per output index.
+/// Resampling taps for one axis: the first source index and normalized weights per output index.
 struct Taps {
     first: Vec<i32>,
     weights: Vec<[f32; TAPS]>,
@@ -40,11 +40,11 @@ impl Taps {
         let mut first = Vec::with_capacity(out_len);
         let mut weights = Vec::with_capacity(out_len);
         for o in 0..out_len {
-            let centre = (o as f32 + 0.5) / factor as f32 - 0.5;
-            let base = centre.floor() as i32 - 2;
+            let center = (o as f32 + 0.5) / factor as f32 - 0.5;
+            let base = center.floor() as i32 - 2;
             let mut w = [0f32; TAPS];
             for (k, wk) in w.iter_mut().enumerate() {
-                *wk = lanczos3(centre - (base + k as i32) as f32);
+                *wk = lanczos3(center - (base + k as i32) as f32);
             }
             let sum: f32 = w.iter().sum();
             w.iter_mut().for_each(|v| *v /= sum);
@@ -185,8 +185,8 @@ fn render_block(
                     + 2.0 * at(below, x)
                     + at(below, xr))
                     / 16.0;
-                let centre = at(cur, x);
-                let sharpened = (centre + SHARPEN * (centre - blur)).clamp(0.0, a);
+                let center = at(cur, x);
+                let sharpened = (center + SHARPEN * (center - blur)).clamp(0.0, a);
                 *v = (sharpened * 255.0 / a).round().clamp(0.0, 255.0);
             }
             *p = [rgb[0] as u8, rgb[1] as u8, rgb[2] as u8, a.round() as u8];

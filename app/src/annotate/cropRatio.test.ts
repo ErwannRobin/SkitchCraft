@@ -19,7 +19,7 @@ describe('ratioValue', () => {
 });
 
 describe('drawWithRatio', () => {
-  it('is a plain normalised rect when free', () => {
+  it('is a plain normalized rect when free', () => {
     expect(drawWithRatio({ x: 50, y: 40 }, { x: 10, y: 90 }, null, doc)).toEqual({ x: 10, y: 40, width: 40, height: 50 });
   });
   it('keeps the ratio, anchored at the start, in every quadrant', () => {
@@ -71,7 +71,7 @@ describe('resizeWithRatio', () => {
     expect(r.x).toBe(100); expect(r.y).toBe(50);
     expect(r.height).toBe(150); // limited by the width available (300) and height (150): 300/2 = 150
   });
-  it('east and west edges resize symmetrically about the vertical centre', () => {
+  it('east and west edges resize symmetrically about the vertical center', () => {
     const r = resizeWithRatio(base, 'e', { x: 260, y: 0 }, 2, doc);
     expect(r).toEqual({ x: 100, y: 35, width: 160, height: 80 });
     const w = resizeWithRatio(base, 'w', { x: 160, y: 0 }, 2, doc);
@@ -79,7 +79,7 @@ describe('resizeWithRatio', () => {
     expect(aspect(w)).toBeCloseTo(2);
     expect(w.y + w.height / 2).toBeCloseTo(75);
   });
-  it('north and south edges resize symmetrically about the horizontal centre', () => {
+  it('north and south edges resize symmetrically about the horizontal center', () => {
     const r = resizeWithRatio(base, 's', { x: 0, y: 110 }, 2, doc);
     expect(r.y).toBe(50); expect(r.height).toBe(60); expect(r.width).toBe(120);
     expect(r.x + r.width / 2).toBeCloseTo(150);
@@ -108,7 +108,7 @@ describe('refitToRatio', () => {
     const z = { x: 1, y: 1, width: 0, height: 0 };
     expect(refitToRatio(z, 2)).toBe(z);
   });
-  it('fits the largest rect of that ratio, centred in the draft', () => {
+  it('fits the largest rect of that ratio, centered in the draft', () => {
     expect(refitToRatio({ x: 10, y: 10, width: 100, height: 100 }, 2)).toEqual({ x: 10, y: 35, width: 100, height: 50 });
     expect(refitToRatio({ x: 10, y: 10, width: 100, height: 40 }, 1)).toEqual({ x: 40, y: 10, width: 40, height: 40 });
     const r = refitToRatio({ x: 0, y: 0, width: 90, height: 30 }, 16 / 9);

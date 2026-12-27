@@ -57,7 +57,7 @@ export class Pipeline {
 
   /**
    * Where the music and the soundtracks are kept between runs: promo/.cache/sound/ (next to the ElevenLabs files),
-   * else the run's work folder. The synthesised music takes a while to render (over a minute for 90 s here).
+   * else the run's work folder. The synthesized music takes a while to render (over a minute for 90 s here).
    */
   get soundDir() {
     const dir = this.eleven?.cache ? join(this.eleven.cache, 'sound') : this.work;
@@ -65,7 +65,7 @@ export class Pipeline {
     return dir;
   }
 
-  /** The files the synthesised music is made by (a change of one makes it again). */
+  /** The files the synthesized music is made by (a change of one makes it again). */
   musicSources() { return ['./lib/music.js', './main.js']; }
 
   /** The code that makes the music and mixes the soundtrack, as a key. */
@@ -150,7 +150,7 @@ export class Pipeline {
   }
 
   /**
-   * The synthesised music of a timeline (lib/music.js) as a WAV, made in the page: free, and the same every time, so
+   * The synthesized music of a timeline (lib/music.js) as a WAV, made in the page: free, and the same every time, so
    * it is kept by its timeline for the session.
    */
   async synth(o, plan) {

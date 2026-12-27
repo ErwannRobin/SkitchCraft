@@ -71,7 +71,7 @@ function wrap(text, size, width, lang) {
 }
 
 /**
- * The typing demo's text as a text mark of the app, laid out once for the whole video: up to 3 lines, each centred, at
+ * The typing demo's text as a text mark of the app, laid out once for the whole video: up to 3 lines, each centered, at
  * the bottom of the picture (under the chart and the customers, clear of the other marks). `mode`: the frame's shape (narrower lines in the tall frames, so they stay readable).
  * Returns its lines (graphemes), box, `lineX(s)`: where a line (or the part of it typed so far) starts, and `marks(n)`:
  * the text marks once `n` letters are typed (a space between two lines counts as one).
@@ -91,7 +91,7 @@ export function typedText(text, lang, mode = 'land') {
   return {
     rtl, size, lineH, top, left, right, rows, shown, lineX: x,
     count: rows.reduce((n, r) => n + r.length, 0) + rows.length - 1,
-    centre: [PIC.w / 2, top + (lines.length * lineH) / 2],
+    center: [PIC.w / 2, top + (lines.length * lineH) / 2],
     marks: (n) => shown(n).flatMap((s, i) => (s ? [{ kind: 'text', x: x(s), y: top + i * lineH, size, text: s, color: PINK, outline: WHITE }] : [])),
   };
 }

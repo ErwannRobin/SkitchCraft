@@ -1,4 +1,4 @@
-// The targets of the app's share sheet (app/src/session/sendTargets.ts): label, colour, icon path or monogram.
+// The targets of the app's share sheet (app/src/session/sendTargets.ts): label, color, icon path or monogram.
 export const SYSTEM = [
   ["AirDrop", "#6b7280", "", "A"],
   ["Mail", "#6b7280", "", "M"],

@@ -53,7 +53,7 @@ export function ImageCommandIcon({ id }: { id: ImageCommand }) {
     // a blob clicked with a crosshair: the area around the click
     case 'transparentArea': return <Svg size={18}><path d="M6 8.5c0-3 3-4.5 6-4 3.5.5 6.5 2.5 6 6-.4 2.6 1.5 4.5-.5 6.8S12 20 9 19s-3.5-3-3-5.5S6 10.5 6 8.5z" strokeDasharray="2.4 2.4" /><path d="M12 9v6M9 12h6" /></Svg>;
     // frame whose lower-right half is a transparency checkerboard
-    case 'transparentColour': return <Svg size={18}><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M20.5 3.5L3.5 20.5" /><rect x="16.25" y="12" width="4.25" height="4.25" fill="currentColor" fillOpacity=".45" stroke="none" /><rect x="12" y="16.25" width="4.25" height="4.25" fill="currentColor" fillOpacity=".45" stroke="none" /></Svg>;
+    case 'transparentColor': return <Svg size={18}><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M20.5 3.5L3.5 20.5" /><rect x="16.25" y="12" width="4.25" height="4.25" fill="currentColor" fillOpacity=".45" stroke="none" /><rect x="12" y="16.25" width="4.25" height="4.25" fill="currentColor" fillOpacity=".45" stroke="none" /></Svg>;
     case 'upscale2': case 'upscale4': return <Svg size={18}><rect x="4" y="9" width="11" height="11" rx="1.5" /><path d="M12 12l8-8" /><path d="M14 4h6v6" /></Svg>;
     case 'replace': return <Svg size={18}><path d="M5 9h12" /><path d="M14 5.5L17.5 9 14 12.5" /><path d="M19 15H7" /><path d="M10 11.5L6.5 15 10 18.5" /></Svg>;
     case 'crop': return <Svg size={18}><path d="M7 3v14h14" /><path d="M3 7h14v14" /></Svg>;
@@ -70,12 +70,12 @@ export function ImageCommandIcon({ id }: { id: ImageCommand }) {
     case 'rotateAngle': return <Svg size={18}><path d="M3 17h18" strokeDasharray="2.4 2.4" /><path d="M6.2 13.4l9.6-5.6 2.2 3.8-9.6 5.6z" /><path d="M16 4.5a6 6 0 0 1 3.5 4" /></Svg>;
     // small frame growing into a larger one
     case 'resize': return <Svg size={18}><rect x="3.5" y="11" width="9.5" height="9.5" rx="1.2" /><path d="M10 4h10v10" strokeDasharray="2.4 2.4" /><path d="M13 11l7-7" /><path d="M15.5 4H20v4.5" /></Svg>;
-    // half-filled sun: tone and colour
+    // half-filled sun: tone and color
     case 'adjust': return <Svg size={18}><circle cx="12" cy="12" r="4.5" /><path d="M12 7.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></Svg>;
   }
 }
 
-// Notification centre (15px): bell = show, crossed bell = mute, crossed eye = hide, plus a clear-all broom and a clock.
+// Notification center (15px): bell = show, crossed bell = mute, crossed eye = hide, plus a clear-all broom and a clock.
 export const BellIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></Svg>;
 export const BellOffIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M8.2 6.3A6 6 0 0 1 18 11v5l1.5 2H7" /><path d="M6 11v5l-1.5 2H5" /><path d="M10 20.5a2 2 0 0 0 4 0" /><path d="M4 4l16 16" /></Svg>;
 export const EyeOffIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M2.5 12S6 6 12 6c1.4 0 2.7.3 3.8.9M21.5 12S18 18 12 18c-1.4 0-2.7-.3-3.8-.9" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /><path d="M4 4l16 16" /></Svg>;

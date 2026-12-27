@@ -1,5 +1,5 @@
-/* Design tokens. Light grey "classic Mac annotator" look: light window bars, a dark charcoal tool strip,
-   a mid-grey canvas and a hot-pink accent. Old names (--pop, --pop-border, ...) stay: edit.css uses them. */
+/* Design tokens. Light gray "classic Mac annotator" look: light window bars, a dark charcoal tool strip,
+   a mid-gray canvas and a hot-pink accent. Old names (--pop, --pop-border, ...) stay: edit.css uses them. */
 :root {
   color-scheme: light;
   --window: #dedede; --bar: #e4e4e4; --palette: #ececec; --canvas: #939396; --sep: #a5a5a8;
@@ -19,7 +19,7 @@
   --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
   --ease: cubic-bezier(.2,.7,.2,1); --dur: 150ms;
 }
-/* --canvas-ink: text drawn straight on the grey canvas; --brand-ink: the brand word; --accent-fill: accent behind
+/* --canvas-ink: text drawn straight on the gray canvas; --brand-ink: the brand word; --accent-fill: accent behind
    --accent-text (in dark, --accent is the light pink of text and focus rings, too light for white text). All keep 4.5:1
    (WCAG AA). The brand pink is the accent in both themes (docs/ui/cloud.md §7). */
 :root {
@@ -88,7 +88,7 @@ html[data-labels="off"] .lbl { display: none; }
 .top-sep { width: 1px; height: 24px; background: var(--border); box-shadow: 1px 0 0 var(--hi-line); margin: 0 5px; flex: none; }
 .doc-name { height: 30px; padding: 0 8px; max-width: 240px; font-weight: 600; color: var(--chrome-text); text-shadow: 0 1px 0 var(--emboss); }
 .doc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* classic Mac "bezel" buttons: white-to-grey gradient, grey border, soft highlight under */
+/* classic Mac "bezel" buttons: white-to-gray gradient, gray border, soft highlight under */
 .split { display: inline-flex; border-radius: var(--radius-s); background: var(--bezel); border: 1px solid var(--bezel-border); box-shadow: var(--bezel-shadow); }
 .split button { height: 28px; border-radius: 0; color: var(--chrome-text); }
 .split button:hover:not(:disabled) { background: rgba(0,0,0,.04); }
@@ -135,7 +135,7 @@ html[data-labels="off"] .lbl { display: none; }
 .pop.side { left: calc(100% + 8px); top: 0; min-width: 0; right: auto; transform-origin: left center; }
 .pop-item { justify-content: flex-start; height: 30px; padding: 0 10px; text-align: left; white-space: nowrap; border-radius: 6px; }
 .pop-item[aria-checked="true"] { background: var(--pressed); }
-/* `button` on purpose: as specific as button:hover above, whose grey would else sit under the white text of a hovered item */
+/* `button` on purpose: as specific as button:hover above, whose gray would else sit under the white text of a hovered item */
 button.pop-item:focus-visible, button.pop-item.active { background: var(--menu-hi); color: #fff; outline: none; }
 .pop-item:focus-visible kbd, .pop-item.active kbd { color: inherit; opacity: .85; }
 .icon-item { width: auto; height: 40px; min-width: 40px; padding: 0 8px; }
@@ -151,7 +151,7 @@ button.pop-item:focus-visible, button.pop-item.active { background: var(--menu-h
 .palette { flex: none; width: 64px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--strip); border-right: 1px solid var(--strip-edge); box-shadow: inset -1px 0 0 rgba(255,255,255,.05); z-index: 4; }
 .tools { display: flex; flex-direction: column; gap: 3px; }
 .tool-wrap { position: relative; }
-/* centred while everything fits, scrolling from the top when the window is too low (auto margins never cut off) */
+/* centered while everything fits, scrolling from the top when the window is too low (auto margins never cut off) */
 .palette > * { flex-shrink: 0; }
 .palette > :first-child { margin-top: auto; }
 .palette > :last-child { margin-bottom: auto; }
@@ -218,7 +218,7 @@ button.pop-item:focus-visible, button.pop-item.active { background: var(--menu-h
 .stage-band.on { background: var(--bar); border-bottom-color: var(--sep); box-shadow: inset 0 1px 0 var(--hi-line); }
 .stage-band .advbar-cmds { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .stage-band .advbar-cmds::-webkit-scrollbar { display: none; }
-/* centred, but the start stays reachable when the commands scroll */
+/* centered, but the start stays reachable when the commands scroll */
 .stage-band .advbar-cmds > :first-child { margin-left: auto; } .stage-band .advbar-cmds > :last-child { margin-right: auto; }
 .stage-band .band-end { flex: none; margin-left: auto; display: flex; }
 /* simple mode, pointer tool: its options on the line of the Advanced switch, drawn on the background like it (one line, scrolls when narrow) */
@@ -240,7 +240,7 @@ button.pop-item:focus-visible, button.pop-item.active { background: var(--menu-h
 .stage-band .ctx-band .ctx-num, .stage-band .ctx-band .corr-btn { background: transparent; }
 .stage-band .ctx-band .ctx-chip:not([aria-checked="true"]) { border-color: transparent; box-shadow: none; }
 .stage-band .ctx-band .ctx-num { border-color: color-mix(in srgb, var(--muted) 35%, transparent); }
-/* a caption in the band lies on the canvas colour, where the muted grey is too faint to read */
+/* a caption in the band lies on the canvas color, where the muted gray is too faint to read */
 .stage-band:not(.on) .ctx-band .ctx-cap { color: inherit; }
 .stage-band .cmd-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }
 .canvas-wrap { position: absolute; inset: var(--dock-h, 0px) 0 0 0; overflow: hidden; touch-action: none; }
@@ -336,7 +336,7 @@ button.pop-item:focus-visible, button.pop-item.active { background: var(--menu-h
 .sticker-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
 .muted-note { color: var(--muted); text-align: center; margin: 24px 0; }
 .stamp-row { display: flex; flex-wrap: wrap; gap: 6px; }
-/* stamps: a coloured disc with its symbol and the stamp's text in a dark pill, as placed on the image */
+/* stamps: a colored disc with its symbol and the stamp's text in a dark pill, as placed on the image */
 .stamp-btn { height: 28px; padding: 0 10px 0 3px; gap: 6px; border-radius: 99px; font-weight: 700; font-size: 11.5px; color: #f4f4f6; background: #1f1f21; touch-action: none; cursor: grab;
   box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0,0,0,.35); }
 .stamp-btn:hover:not(:disabled) { background: #2c2c2f; }
@@ -403,7 +403,7 @@ button.stamp-btn[aria-pressed="true"] { background: #1f1f21; box-shadow: 0 0 0 2
 .toasts.open .toasts-list > .toast { align-self: stretch; transform: none; opacity: 1; animation: none; }
 /* above the open list, whose padding (room for the shadows) reaches over the head and would take its clicks */
 .toasts-head { position: relative; z-index: 1; pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 6px; font-size: 12px; }
-/* the head sits over the canvas, whose colour is unknown: the count gets the same opaque pill as "Clear all" */
+/* the head sits over the canvas, whose color is unknown: the count gets the same opaque pill as "Clear all" */
 .toasts-head > span { height: 24px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 99px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow-1); color: var(--text); }
 .toasts-head-actions { display: flex; gap: 6px; margin-inline-start: auto; }
 .toasts-clear { height: 24px; padding: 0 10px; border-radius: 99px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow-1); font-weight: 600; font-size: 11.5px; color: var(--text); }
@@ -483,7 +483,7 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .stage-keys label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .stage-keys label.bg-hover { color: var(--canvas-ink-hot); }
 .stage-keys input { -webkit-appearance: none; appearance: none; flex: none; width: 13px; height: 13px; margin: 0; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 3px; background: none; color: inherit; cursor: pointer; }
-/* black and white like the system's inactive look, never the accent colour */
+/* black and white like the system's inactive look, never the accent color */
 .stage-keys input:checked::after { content: ""; width: 7px; height: 3.5px; border-left: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: translateY(-1px) rotate(-45deg); }
 .stage.over-bg-control, .stage.over-bg-control .canvas-wrap, .stage.over-bg-control .canvas-wrap * { cursor: pointer !important; }
 .tool-keys p { margin: 0 0 5px; }
@@ -575,7 +575,7 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .win-edge.ne { top: 0; right: 0; cursor: nesw-resize; } .win-edge.sw { bottom: 0; left: 0; cursor: nesw-resize; }
 
 /* Windows and Linux: no system frame; the app's title bar (TitleBar.tsx) has the menus and the window buttons, in the window's
-   colours. Its colour is the top of the toolbar's gradient, so the two read as one band. */
+   colors. Its color is the top of the toolbar's gradient, so the two read as one band. */
 :root { --bar-top: #f3f3f3; }
 :root[data-theme="dark"] { --bar-top: #323236; }
 html.win-chrome { --win-radius: 8px; }
@@ -584,7 +584,7 @@ html.win-chrome .win-edge { z-index: 7; }
 html.overhang .titlebar { border-radius: var(--win-radius) var(--win-radius) 0 0; }
 html.win-chrome .topbar { box-shadow: none; }
 html.overhang.win-chrome .topbar { border-radius: 0; }
-/* Linux when the window cannot be see-through (no compositor) or is maximized: the drag tab hangs into a grey strip
+/* Linux when the window cannot be see-through (no compositor) or is maximized: the drag tab hangs into a gray strip
    along the bottom of the window instead of out of it */
 :root { --tab-strip: #c4c4c9; }
 :root[data-theme="dark"] { --tab-strip: #1c1c1f; }
@@ -623,7 +623,7 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
 .pdf-sel-bar .text-copy:hover { background: linear-gradient(var(--pressed), var(--pressed)), var(--raised); }
 .pdf-sel-bar .text-copy.primary { font-weight: 600; }
 
-/* right panel: notification centre (grouped by type), action history */
+/* right panel: notification center (grouped by type), action history */
 .side-note, .side-empty { margin: 8px 12px; color: var(--muted); }
 .side-list { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; display: grid; align-content: start; gap: 2px; }
 .notif-row { display: grid; gap: 4px; padding: 8px; border-radius: 8px; }
@@ -651,7 +651,7 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
 .hist-fork { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0; }
 .hist-row:hover .hist-fork, .hist-fork:focus-visible { opacity: 1; }
 .hist-fork:hover { color: var(--text); background: var(--hover); }
-/* About: a small card centred on the window */
+/* About: a small card centered on the window */
 .about-overlay { align-items: center; padding-top: 0; }
 .about-card { width: min(380px, calc(100vw - 40px)); padding: 22px 24px 18px; border-radius: 14px; background: var(--pop); border: 1px solid var(--pop-border);
   box-shadow: 0 24px 60px rgba(0,0,0,.35); color: var(--text); text-align: center; display: grid; gap: 8px; justify-items: center; outline: none; animation: pop-in var(--dur) var(--ease); }
@@ -791,9 +791,9 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
   .notif-group { border: 1px solid var(--border); }
 }
 
-/* Windows high contrast and other forced colours: the system picks the colours and drops backgrounds and shadows.
-   Show states with system colours, give back the marks drawn with a background or a shadow, and keep the real colours
-   of swatches, stamps and the colour picker (they are content). !important: these must win over every theme rule. */
+/* Windows high contrast and other forced colors: the system picks the colors and drops backgrounds and shadows.
+   Show states with system colors, give back the marks drawn with a background or a shadow, and keep the real colors
+   of swatches, stamps and the color picker (they are content). !important: these must win over every theme rule. */
 @media (forced-colors: active) {
   .swatch, .stamp-disc, .cp-sv, .cp-hue, .cp-recent { forced-color-adjust: none; }
   button[aria-pressed="true"]:not(.cp-recent), [role="radio"][aria-checked="true"], [role="tab"][aria-selected="true"],
@@ -821,7 +821,7 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
 .strip-chip-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .strip-chip-name { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---- colour picker & pipette */
+/* ---- color picker & pipette */
 .swatch-custom { background: conic-gradient(from 0deg, #ff3b30, #ffcc00, #34c759, #00c7be, #0a84ff, #bf5af2, #ff3b30); }
 .swatch-item .swatch-custom { border-color: rgba(255,255,255,.9); }
 .ctx-pop { position: relative; display: inline-flex; }
@@ -864,7 +864,7 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
 @keyframes px-march { to { stroke-dashoffset: -10; } }
 @media (prefers-reduced-motion: reduce) { .px-ants-dash { animation: none; } }
 .px-bar { position: absolute; z-index: 3; animation: pop-in var(--dur) var(--ease); }
-/* Measure tool: the readout next to the measured point. Fixed colours, the same in both themes: white on near-black
+/* Measure tool: the readout next to the measured point. Fixed colors, the same in both themes: white on near-black
    (17:1; the second lines 12:1) with a light ring, so it reads on any picture. */
 .ruler-readout { position: absolute; z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 5px 9px; border-radius: 7px;
   background: #16181d; color: #fff; border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);

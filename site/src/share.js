@@ -201,7 +201,7 @@ async function admit(env, kind, owner, ip, bytes, detail = "") {
   return Boolean(done?.meta?.changes);
 }
 
-// The sidecar (issue #243, "Annotation sidecar"): what each annotation is, where, its colour and text, in order. Only
+// The sidecar (issue #243, "Annotation sidecar"): what each annotation is, where, its color and text, in order. Only
 // known fields are kept, and a redaction keeps nothing but its place: the server never stores what it hides.
 const SIDECAR_NUMBERS = ["x", "y", "width", "height", "rotation", "stroke_width", "font_size", "opacity"];
 const SIDECAR_STRINGS = { kind: 32, color: 32, fill: 32, style: 32, method: 32, shape: 32, text: 2000, label: 200 };
@@ -287,7 +287,7 @@ export function cleanSidecar(value, image, current = SIDECAR_SCHEMA_VERSION) {
 /**
  * A stored sidecar (its JSON text or the parsed value) as the current schema, for every reader: upgraded step by step
  * from its own version, with each annotation of an unknown kind kept as `{ kind: "generic", original_kind, …its place,
- * colour and text }`. Tolerant (C1): a file it cannot read, or one from a newer schema (after a rollback), gives what
+ * color and text }`. Tolerant (C1): a file it cannot read, or one from a newer schema (after a rollback), gives what
  * can be read of it, or null; it never throws.
  */
 export function readSidecar(stored, { current = SIDECAR_SCHEMA_VERSION, upgrades = SIDECAR_UPGRADES, kinds = SIDECAR_KINDS } = {}) {
@@ -460,7 +460,7 @@ export function checkDocument(bytes) {
   checkDocumentEnds(bytes, bytes.subarray(Math.max(0, bytes.length - DOCUMENT_TAIL_BYTES)));
 }
 
-// What is read back from storage to recognise a stored copy (5.3 N): the local header of the first entry (30 bytes,
+// What is read back from storage to recognize a stored copy (5.3 N): the local header of the first entry (30 bytes,
 // its name, an extra field of at most 64 KiB, then the `mimetype` text) and the end of the file, where the central
 // directory names the entries.
 const DOCUMENT_HEAD_BYTES = 30 + 8 + 65_535 + 16;
@@ -1153,7 +1153,7 @@ export function documentVersionOf(header) {
  * PUT /api/share/exports/<id>/document: the owner's editable copy of a picture, the `.skitchcraft` file as the raw
  * body. Every limit is checked on the declared length before a byte is read; the body then goes straight to storage
  * (never whole in memory), under a new key each time, so that a copy that fails its check leaves the previous one in
- * place. Once stored, the copy's first and last bytes are read back to recognise the file; anything else is erased.
+ * place. Once stored, the copy's first and last bytes are read back to recognize the file; anything else is erased.
  * Sending the same file again gives the same result: the method is idempotent by nature.
  */
 async function handleDocumentPut(request, env, ctx, key, publicId) {

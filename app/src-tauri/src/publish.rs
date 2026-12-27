@@ -80,7 +80,7 @@ pub fn encode_for_upload(raster: &Raster) -> Result<Encoded, CmdError> {
 }
 
 /// Decodes the encoded file and checks that it holds exactly the verified pixels (the redactions included). Fully
-/// transparent pixels may differ in colour (the WebP encoder drops what cannot be seen); everything else must match.
+/// transparent pixels may differ in color (the WebP encoder drops what cannot be seen); everything else must match.
 pub fn verify_upload(encoded: &Encoded, raster: &Raster) -> Result<(), CmdError> {
     let format = if encoded.mime == "image/webp" {
         image::ImageFormat::WebP

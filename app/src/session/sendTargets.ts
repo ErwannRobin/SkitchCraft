@@ -9,7 +9,7 @@ export interface SendTarget {
   id: string; group: SendGroup; label: string;
   /** data: URL of the service's own icon, or null. */
   icon: string | null;
-  /** Brand colour of the monogram badge shown when there is no icon. */
+  /** Brand color of the monogram badge shown when there is no icon. */
   tint?: string; monogram?: string;
   /** SVG path (24x24) of the brand mark, drawn white on the tint instead of the monogram. */
   mark?: string;

@@ -155,7 +155,7 @@ function stubGitHub(t, statuses = []) {
   return calls;
 }
 
-test("a bug report without an e-mail becomes a GitHub issue labelled with its system and version, not a KV record", async (t) => {
+test("a bug report without an e-mail becomes a GitHub issue labeled with its system and version, not a KV record", async (t) => {
   const env = githubEnv();
   const calls = stubGitHub(t);
   const body = { kind: "bug", message: "Arrow tool is slow\nwhen zoomed", version: "0.9.3", platform: "macos", locale: "fr", diagnostics: "SkitchCraft 0.9.3" };

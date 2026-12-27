@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
-  COLOUR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, paletteTools, shapeFillOf, shapeFillPatch,
+  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, paletteTools, shapeFillOf, shapeFillPatch,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeFill, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
 import { canBeTransparent } from '../annotate/restyle';
@@ -24,7 +24,7 @@ const FILLS: { id: ShapeFill; label: string }[] = [{ id: 'outline', label: 'Outl
 const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }];
 const REDACTS: { id: RedactVariant; label: string }[] = [
   { id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' },
-  { id: 'erase', label: 'Remove: rectangle (blend of the colours around)' }, { id: 'eraseRound', label: 'Remove: round (blend of the colours around)' },
+  { id: 'erase', label: 'Remove: rectangle (blend of the colors around)' }, { id: 'eraseRound', label: 'Remove: round (blend of the colors around)' },
 ];
 
 const DISABLED_STYLE = { opacity: 0.38, cursor: 'default' } as const;
@@ -133,7 +133,7 @@ function Swatch({ color }: { color: Color }) {
   return color.a === 0 ? <span className="swatch swatch-none" /> : <span className="swatch" style={{ background: rgb(color) }} />;
 }
 
-/** The border well: a plain white disc ringed with the border colour (none: the struck-through swatch). */
+/** The border well: a plain white disc ringed with the border color (none: the struck-through swatch). */
 function RingSwatch({ color }: { color: Color }) {
   return color.a === 0 ? <span className="swatch swatch-none" /> : <span className="swatch ring-swatch" style={{ borderColor: rgb(color) }} />;
 }
@@ -141,7 +141,7 @@ function RingSwatch({ color }: { color: Color }) {
 function ColorWell({ label, choices, value, onPick, ring, disabled }: {
   disabled?: boolean; label: string; choices: { name: string; color: Color }[]; value: Color; onPick(c: Color): void; ring?: boolean;
 }) {
-  // the flyout shows the preset swatches, or (after "Custom colour…") the colour picker, where Tab moves between its controls
+  // the flyout shows the preset swatches, or (after "Custom color…") the color picker, where Tab moves between its controls
   const [custom, setCustom] = useState(false);
   const pop = usePopover(custom);
   useEffect(() => { if (disabled) pop.setOpen(false); }, [disabled, pop.setOpen]);
@@ -164,11 +164,11 @@ function ColorWell({ label, choices, value, onPick, ring, disabled }: {
               <Swatch color={p.color} />
             </button>
           ))}
-          <button type="button" data-item role="menuitemradio" aria-checked={isCustom} aria-label={t('Custom colour…')} title={isCustom ? `${t('Custom colour…')} (${formatHex(value).toUpperCase()})` : t('Custom colour…')} className="pop-item swatch-item"
+          <button type="button" data-item role="menuitemradio" aria-checked={isCustom} aria-label={t('Custom color…')} title={isCustom ? `${t('Custom color…')} (${formatHex(value).toUpperCase()})` : t('Custom color…')} className="pop-item swatch-item"
             onClick={() => setCustom(true)}>
             {isCustom ? <Swatch color={value} /> : <span className="swatch swatch-custom" />}
           </button>
-          <button type="button" data-item role="menuitem" aria-label={t('Pick a colour from the image')} title={t('Pick a colour from the image')} className="pop-item swatch-item pipette-item" onClick={pipette}>
+          <button type="button" data-item role="menuitem" aria-label={t('Pick a color from the image')} title={t('Pick a color from the image')} className="pop-item swatch-item pipette-item" onClick={pipette}>
             <PipetteIcon />
           </button>
         </PopList>
@@ -176,7 +176,7 @@ function ColorWell({ label, choices, value, onPick, ring, disabled }: {
       )}
       {pop.open && !disabled && custom && (
         <Flyout>
-        <div className="pop side flyout cp-flyout" role="dialog" aria-label={t('Custom colour')}>
+        <div className="pop side flyout cp-flyout" role="dialog" aria-label={t('Custom color')}>
           <ColorPicker value={value} onPick={onPick} onDone={() => pop.close()} onPipette={pipette} />
         </div>
         </Flyout>
@@ -186,7 +186,7 @@ function ColorWell({ label, choices, value, onPick, ring, disabled }: {
 }
 
 /** The size of what the active tool (or the selection) draws, shown as that tool's own mark small and big, with the step's letter.
- *  Always rendered (so the strip never shifts); greyed out when the tool has no size or there is no image. */
+ *  Always rendered (so the strip never shifts); grayed out when the tool has no size or there is no image. */
 function SizeWell({ annot, size: current, ctx, glyph, disabled }: { annot: AnnotatorApi; size: SizeId; ctx: SizeContext | null; glyph: Glyph; disabled?: boolean }) {
   const size = usePopover();
   const off = disabled || !ctx;
@@ -214,7 +214,7 @@ function SizeWell({ annot, size: current, ctx, glyph, disabled }: { annot: Annot
   );
 }
 
-/** The active tool is drawn in the current ink colour; a very dark ink gets a light well (dark theme) and a very pale
+/** The active tool is drawn in the current ink color; a very dark ink gets a light well (dark theme) and a very pale
  *  one a dark well (light theme), so it stays visible. */
 function inkVars(c: Color): { style: CSSProperties; dark: boolean; light: boolean } {
   const lum = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
@@ -239,7 +239,7 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
     <nav className="palette" aria-label={t('Annotation tools')} style={ink.style} data-ink={ink.dark ? 'dark' : ink.light ? 'light' : undefined}>
       <div className="tools">{paletteTools(advanced).filter((t) => t !== 'select').map((t) => <ToolButton key={t} tool={t} annot={annot} disabled={disabled} />)}</div>
       <hr className="divider" />
-      <ColorWell label={t('Colour')} choices={clearable ? COLOUR_CHOICES : PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} disabled={disabled} />
+      <ColorWell label={t('Color')} choices={clearable ? COLOR_CHOICES : PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} disabled={disabled} />
       <ColorWell label={t('Border')} choices={borders} value={borderFor(shown.color, shown.outline)} onPick={(outline) => annot.setStyle({ outline })} ring disabled={disabled} />
       <SizeWell annot={annot} size={shown.size} ctx={sizeCtx} glyph={glyph} disabled={disabled} />
     </nav>

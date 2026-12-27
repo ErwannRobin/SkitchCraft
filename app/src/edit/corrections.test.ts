@@ -14,7 +14,7 @@ describe('corrections', () => {
     const q = keystoneQuad(100, 50, { tilt: 0, vertical: 0, horizontal: 45 })!;
     expect(q[1].y).toBeCloseTo(10); expect(q[2].y).toBeCloseTo(40);
   });
-  it('tilt turns about the centre, clockwise', () => {
+  it('tilt turns about the center, clockwise', () => {
     const m = correctionMatrix(100, 100, { tilt: 90, vertical: 0, horizontal: 0 });
     near(applyMatrix(m, { x: 50, y: 50 }), { x: 50, y: 50 });
     near(applyMatrix(m, { x: 100, y: 50 }), { x: 50, y: 100 });

@@ -9,7 +9,7 @@ import type { PdfParent } from './stripState';
 
 /**
  * The strips of a PDF that was opened from a folder (see stripState.ts). One page: the folder strip, as for a picture.
- * Several pages: the folder strip too (←/→ reach the neighbouring files), led by a chip with the page count; ↑ or the chip
+ * Several pages: the folder strip too (←/→ reach the neighboring files), led by a chip with the page count; ↑ or the chip
  * opens the pages (numbered) as a sub-menu above the folder strip, whose chip goes back to the folder (↓).
  */
 export function PdfStrips({ parent, pages, pageIndex, pageBackend, folderBackend, pagesOpen, onPagesOpen, onFolderSelect, onPageSelect, annotated, onPageMenu, onGrid, gridShortcut }: {

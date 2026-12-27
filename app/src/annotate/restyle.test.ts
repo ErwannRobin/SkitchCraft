@@ -15,7 +15,7 @@ const hl: Annotation = { kind: 'highlight', id: 'h', bounds, color: { ...PINK, a
 const arrow: Annotation = { kind: 'arrow', id: 'a', start: { x: 0, y: 0 }, end: { x: 5, y: 5 }, stroke: stroke(PINK) };
 
 describe('fillAnnotation', () => {
-  it('fills rect and ellipse with the opaque stroke colour', () => {
+  it('fills rect and ellipse with the opaque stroke color', () => {
     expect(fillAnnotation(rect, true)).toMatchObject({ fill: PINK, stroke: { color: PINK } });
     expect(fillAnnotation(ellipse, true)).toMatchObject({ fill: PINK });
   });
@@ -31,16 +31,16 @@ describe('fillAnnotation', () => {
 });
 
 describe('restyleAnnotation with fill', () => {
-  it('toggles fill without touching the stroke colour', () => {
+  it('toggles fill without touching the stroke color', () => {
     expect(restyleAnnotation(rect, undefined, undefined, undefined, true)).toMatchObject({ fill: PINK, stroke: { color: PINK } });
     expect(restyleAnnotation(filledRect, undefined, undefined, undefined, false)).toMatchObject({ fill: null });
     expect(restyleAnnotation(hl, undefined, undefined, undefined, true)).toBe(hl);
   });
-  it('recolouring a filled shape updates its fill; an outline shape stays unfilled', () => {
+  it('recoloring a filled shape updates its fill; an outline shape stays unfilled', () => {
     expect(restyleAnnotation(filledRect, BLUE, undefined)).toMatchObject({ fill: BLUE, stroke: { color: BLUE } });
     expect(restyleAnnotation(rect, BLUE, undefined)).toMatchObject({ fill: null });
   });
-  it('colour and fill together fill with the new colour', () => {
+  it('color and fill together fill with the new color', () => {
     expect(restyleAnnotation(rect, BLUE, undefined, undefined, true)).toMatchObject({ fill: BLUE });
   });
   it('a fill toggle over several shapes is one undo step', () => {
@@ -53,7 +53,7 @@ describe('restyleAnnotation with fill', () => {
   });
 });
 
-describe('a transparent colour', () => {
+describe('a transparent color', () => {
   const NONE: Color = { r: 255, g: 255, b: 255, a: 0 }, WHITE: Color = { ...NONE, a: 255 };
   it('goes to the stroke and the fill, and is read back', () => {
     const a = restyleAnnotation(filledRect, TRANSPARENT, undefined);
@@ -77,7 +77,7 @@ describe('a transparent colour', () => {
 });
 
 describe('toolStyleFromAnnotation', () => {
-  it('takes the variant along with the colour, so the next element matches', async () => {
+  it('takes the variant along with the color, so the next element matches', async () => {
     const { toolStyleFromAnnotation } = await import('./restyle');
     const red = { r: 232, g: 48, b: 48, a: 255 };
     const round = toolStyleFromAnnotation({ kind: 'rect', id: 'r', bounds: { x: 0, y: 0, width: 10, height: 10 }, stroke: { color: red, width: 4 }, fill: null, cornerRadius: 3 }, 4);
@@ -108,14 +108,14 @@ describe('line (arrow without a head)', () => {
     expect(toolStyleFromAnnotation(line, 2).shape).toBe('line');
     expect(toolStyleFromAnnotation(arrow, 2).shape).toBeUndefined();
   });
-  it('recolours like an arrow and keeps head: false', () => {
+  it('recolors like an arrow and keeps head: false', () => {
     expect(restyleAnnotation(line, BLUE, undefined, BLUE)).toMatchObject({ head: false, stroke: { color: BLUE }, outline: BLUE });
   });
 });
 
 describe('image annotation', () => {
   const img: Annotation = { kind: 'image', id: 'i', bounds, src: 'data:image/png;base64,AAAA', opacity: 0.5 };
-  it('takes no colour, border, fill or size', () => {
+  it('takes no color, border, fill or size', () => {
     expect(restyleAnnotation(img, BLUE, 8, PINK, true)).toEqual(img);
     expect(fillAnnotation(img, true)).toEqual(img);
   });
@@ -128,7 +128,7 @@ describe('image annotation', () => {
 describe('convertBoxShape', () => {
   const C = { r: 10, g: 20, b: 30, a: 255 }, box = { x: 0, y: 0, width: 100, height: 50 }, bounds = box;
   const rect: Annotation = { kind: 'rect', id: 'r', bounds, stroke: { color: C, width: 4 }, fill: null, cornerRadius: 0, rotation: 15 };
-  it('switches a box between its shapes, keeping place, colour and turn', () => {
+  it('switches a box between its shapes, keeping place, color and turn', () => {
     expect(boxShapeOf(rect)).toBe('rect');
     const round = convertBoxShape(rect, 'roundRect', 2);
     expect(round).toMatchObject({ kind: 'rect', bounds, rotation: 15 });
@@ -177,7 +177,7 @@ describe('a click on a stamp kind', () => {
   const approved: Stamp = { kind: 'stamp', id: 's', position: { x: 0, y: 0 }, symbol: 'check', color: STAMPS.approved.color, radius: 5, label: 'Approved' };
   const rocket: Stamp = { ...approved, icon: 'rocket' };
 
-  it('keeps the icon of a placed stamp in advanced mode, and sets the colour, the text and the symbol under it', () => {
+  it('keeps the icon of a placed stamp in advanced mode, and sets the color, the text and the symbol under it', () => {
     expect(stampOfKind(rocket, 'rejected', true)).toEqual({ ...rocket, symbol: 'cross', color: STAMPS.rejected.color, label: 'Rejected' });
     expect(stampOfKind(approved, 'rejected', true)).toEqual({ ...approved, symbol: 'cross', color: STAMPS.rejected.color, label: 'Rejected' });
   });

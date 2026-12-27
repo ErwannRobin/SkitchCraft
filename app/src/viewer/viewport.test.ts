@@ -51,7 +51,7 @@ describe('clamp', () => {
     expect(clampView({ scale: 0.0001, cx: 0, cy: 0 }, img, vp, 2).scale).toBeCloseTo(f / 2);
     expect(clampView({ scale: 999, cx: 0, cy: 0 }, img, vp, 2).scale).toBeCloseTo(maxScale(2));
   });
-  it('keeps view inside image, centres when smaller', () => {
+  it('keeps view inside image, centers when smaller', () => {
     const c = clampView({ scale: 1, cx: -500, cy: 99999 }, img, vp, 1);
     expect(c.cx).toBe(600); expect(c.cy).toBe(15000 - 400);
     const small = clampView({ scale: 1, cx: 0, cy: 0 }, { width: 100, height: 100 }, vp, 1);
@@ -139,7 +139,7 @@ describe('NormView conversions', () => {
       expect(back.fy).toBeCloseTo(n.fy, 6);
     }
   });
-  it('fit view is zoom 1, centred', () => {
+  it('fit view is zoom 1, centered', () => {
     for (const im of [img, { width: 400, height: 300 }]) {
       const n = viewToNorm(fitView(im, vp), im, vp);
       expect(n).toEqual({ zoom: 1, fx: 0.5, fy: 0.5 });
@@ -170,37 +170,37 @@ describe('NormView conversions', () => {
 
 describe('grown canvas bounds (negative origin)', () => {
   const ext = { x: -500, y: -100, width: 21000, height: 15100 };
-  it('fits and centres on the extent', () => {
+  it('fits and centers on the extent', () => {
     const v = fitView(ext, vp);
     expect(v.scale).toBeCloseTo(Math.min(1, vp.width / ext.width, vp.height / ext.height));
     expect(v.cx).toBeCloseTo(-500 + 10500); expect(v.cy).toBeCloseTo(-100 + 7550);
   });
-  it('clamps the centre inside the extent, not the picture', () => {
+  it('clamps the center inside the extent, not the picture', () => {
     const v = clampView({ scale: 1, cx: -1e6, cy: -1e6 }, ext, vp, 1);
     expect(v.cx).toBeCloseTo(-500 + vp.width / 2); expect(v.cy).toBeCloseTo(-100 + vp.height / 2);
     const w = clampView({ scale: 1, cx: 300, cy: 0 }, ext, vp, 1);
     expect(w.cx).toBeCloseTo(300);
   });
-  it('centres an axis the extent does not fill', () => {
+  it('centers an axis the extent does not fill', () => {
     const small = { x: -20, y: 0, width: 100, height: 50 };
     const v = clampView({ scale: 1, cx: 5, cy: 5 }, small, vp, 1);
     expect(v.cx).toBeCloseTo(30); expect(v.cy).toBeCloseTo(25);
   });
-  it('normalises relative to the extent and back', () => {
+  it('normalizes relative to the extent and back', () => {
     const v = { scale: 0.5, cx: 1000, cy: 2000 };
     const n = viewToNorm(v, ext, vp);
     expect(n.fx).toBeCloseTo(1500 / 21000);
     const back = normToView(n, ext, vp, 1);
     expect(back.cx).toBeCloseTo(1000); expect(back.cy).toBeCloseTo(2000);
   });
-  it('keeps the picture behaviour without an origin', () => {
+  it('keeps the picture behavior without an origin', () => {
     expect(fitView(img, vp).cx).toBe(img.width / 2);
   });
 });
 
 describe('clipInset', () => {
-  it('cuts the view to a rect at the current scale and centre', () => {
-    // 200 x 100 view centred on image (100, 50) at scale 0.5: image x 60..140, y 20..80 is screen x 80..120, y 35..65
+  it('cuts the view to a rect at the current scale and center', () => {
+    // 200 x 100 view centered on image (100, 50) at scale 0.5: image x 60..140, y 20..80 is screen x 80..120, y 35..65
     expect(clipInset({ x: 60, y: 20, width: 80, height: 60 }, { scale: 0.5, cx: 100, cy: 50 }, { width: 200, height: 100 }))
       .toBe('inset(35px 80px 35px 80px)');
   });

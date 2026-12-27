@@ -424,7 +424,7 @@ async function handleDevices(env, key, id) {
 
 /**
  * Deletes an account at once (issue #287, 5.3 K), in a bounded number of calls whatever its size: the Stripe
- * subscription is cancelled first (if Stripe cannot be reached, nothing is deleted and this throws); then one D1 batch
+ * subscription is canceled first (if Stripe cannot be reached, nothing is deleted and this throws); then one D1 batch
  * erases its pictures (rows, tags, former slugs, reports on them), folders, tags, namespaces, library sessions and
  * links, sign-ins, subscription and the account row; its device keys are revoked (only their hashes stay, so that they
  * answer key_revoked); the owner row stays, emptied (deleted_at). Then the files go in bulk R2 deletes
@@ -578,7 +578,7 @@ const expiredBody = `<section class="sc-card">
 
 const cancelledBody = `<section class="sc-card">
 <h1 class="sc-title" data-t>Nobody was signed in</h1>
-<p data-t>The request was cancelled and the device stays signed out. Your account is safe: there is nothing else to do.</p>
+<p data-t>The request was canceled and the device stays signed out. Your account is safe: there is nothing else to do.</p>
 </section>`;
 
 /** After a sign-in or a payment: back to the app, or on to the web library (src/library.js). */

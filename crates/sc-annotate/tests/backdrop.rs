@@ -27,7 +27,7 @@ fn solid(color: Color, padding: f64, radius: f64, shadow: f64) -> Backdrop {
     }
 }
 
-/// A picture of one colour.
+/// A picture of one color.
 fn picture(w: u32, h: u32, c: [u8; 4]) -> Vec<u8> {
     c.repeat((w * h) as usize)
 }
@@ -356,7 +356,7 @@ fn the_result_is_the_picture_plus_the_padding_on_every_side() {
     // 25 % of the shorter side (40) = 10 px
     assert_eq!((ow, oh), (w + 20, h + 20));
     assert_eq!(out.len(), (ow * oh * 4) as usize);
-    // the four corners are the backdrop colour
+    // the four corners are the backdrop color
     for (x, y) in [(0, 0), (ow - 1, 0), (0, oh - 1), (ow - 1, oh - 1)] {
         assert_eq!(px(&out, ow, x, y), [20, 40, 200, 255], "corner {x},{y}");
     }
@@ -408,7 +408,7 @@ fn rounded_corners_show_the_backdrop() {
     let g = b.geometry(w, h);
     assert_eq!((g.pad, g.radius), (10, 20.0));
     let (ow, oh, out) = apply_backdrop(&b, w, h, &picture(w, h, [250, 250, 0, 255])).unwrap();
-    // the very corner pixels of the picture's box are outside the rounded shape: backdrop colour
+    // the very corner pixels of the picture's box are outside the rounded shape: backdrop color
     for (x, y) in [
         (10, 10),
         (ow - 11, 10),
@@ -418,7 +418,7 @@ fn rounded_corners_show_the_backdrop() {
     ] {
         assert_eq!(px(&out, ow, x, y), [20, 40, 200, 255], "corner {x},{y}");
     }
-    // on the arc the two colours mix; past the radius the picture is whole
+    // on the arc the two colors mix; past the radius the picture is whole
     let edge = px(&out, ow, 10 + 5, 10 + 6);
     assert!(
         edge != [20, 40, 200, 255] && edge != [250, 250, 0, 255],
@@ -461,7 +461,7 @@ fn the_shadow_darkens_the_backdrop_below_the_picture_more_than_above() {
     assert_eq!(oh, h + 72);
     // the picture itself is never darkened
     assert_eq!(px(&out, ow, mid, g.pad + h - 1), [0, 160, 0, 255]);
-    // without a shadow the same pixel is the backdrop colour
+    // without a shadow the same pixel is the backdrop color
     let none = solid(WHITE, 30.0, 0.0, 0.0);
     let (_, _, flat) = apply_backdrop(&none, w, h, &picture(w, h, [0, 160, 0, 255])).unwrap();
     assert_eq!(px(&flat, ow, mid, g.pad + h + 1), [255, 255, 255, 255]);
@@ -481,9 +481,9 @@ fn the_shadow_is_a_gaussian_of_half_the_blur() {
         if y < f64::from(g.pad + h) {
             continue; // hidden by the picture
         }
-        let centre = y + 0.5 - edge;
-        // 1 - Φ(centre / sigma), with a short series for erf
-        let z = centre / (sigma * std::f64::consts::SQRT_2);
+        let center = y + 0.5 - edge;
+        // 1 - Φ(center / sigma), with a short series for erf
+        let z = center / (sigma * std::f64::consts::SQRT_2);
         let t = 1.0 / (1.0 + 0.3275911 * z.abs());
         let erf = 1.0
             - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t

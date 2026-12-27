@@ -25,7 +25,7 @@ struct Com(bool);
 
 impl Com {
     fn init() -> Self {
-        // SAFETY: plain COM initialisation; a thread already in apartment mode answers RPC_E_CHANGED_MODE.
+        // SAFETY: plain COM initialization; a thread already in apartment mode answers RPC_E_CHANGED_MODE.
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         Com(hr.is_ok() && hr != RPC_E_CHANGED_MODE)
     }
@@ -53,7 +53,7 @@ fn err(e: windows::core::Error) -> OsCodecError {
 
 fn open(path: &Path) -> Result<(IWICImagingFactory, IWICBitmapFrameDecode), OsCodecError> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-    // SAFETY: COM is initialised by the caller; `wide` is NUL-terminated and outlives the call.
+    // SAFETY: COM is initialized by the caller; `wide` is NUL-terminated and outlives the call.
     unsafe {
         let factory: IWICImagingFactory =
             CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).map_err(err)?;

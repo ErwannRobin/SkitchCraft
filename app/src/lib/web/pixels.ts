@@ -1,6 +1,6 @@
 // Pixel work for the browser (the online demo), on plain RGBA buffers so it runs (and is tested) without a canvas.
 // It follows the desktop engine (crates/sc-edit, sc-engine) where the browser has no equivalent.
-import type { ColourScope, Point, Quad, Rect, RedEye } from '../types';
+import type { ColorScope, Point, Quad, Rect, RedEye } from '../types';
 import { homographyMatrix } from '../../annotate/transform';
 
 /** Straight-alpha RGBA pixels, row by row (the layout of ImageData). */
@@ -11,7 +11,7 @@ export const raster = (width: number, height: number): Raster => ({ data: new Ui
 const distance = (d: Uint8ClampedArray, i: number, c: readonly number[]) =>
   Math.hypot(d[i] - c[0], d[i + 1] - c[1], d[i + 2] - c[2]);
 
-/** Pixels whose colour `matches`, connected (4 neighbours) to one of `seeds`: 1 in the mask. */
+/** Pixels whose color `matches`, connected (4 neighbors) to one of `seeds`: 1 in the mask. */
 function floodFill(r: Raster, seeds: [number, number][], matches: (i: number) => boolean): { mask: Uint8Array; filled: number } {
   const { width: w, height: h } = r;
   const mask = new Uint8Array(w * h);
@@ -33,29 +33,29 @@ function floodFill(r: Raster, seeds: [number, number][], matches: (i: number) =>
   return { mask, filled };
 }
 
-// ---------------------------------------------------------------- make a colour transparent (sc-edit transparent.rs)
+// ---------------------------------------------------------------- make a color transparent (sc-edit transparent.rs)
 
 const FULL_TOLERANCE = 255, SOFT_SHARE = 0.5, MAX_SOFT = 24;
 
-/** The colour under `point` becomes transparent (everywhere, or in the area it fills); pixels just past the tolerance fade. */
-export function makeTransparent(r: Raster, point: Point, tolerance: number, scope: ColourScope): string[] {
+/** The color under `point` becomes transparent (everywhere, or in the area it fills); pixels just past the tolerance fade. */
+export function makeTransparent(r: Raster, point: Point, tolerance: number, scope: ColorScope): string[] {
   const { width: w, height: h, data: d } = r;
   const x = Math.floor(point.x), y = Math.floor(point.y);
   if (!(x >= 0 && y >= 0 && x < w && y < h)) throw { code: 'invalid', message: 'the point is outside the picture' };
   const s = (y * w + x) * 4;
   if (d[s + 3] === 0) return ['That spot is already transparent.'];
-  const colour = [d[s], d[s + 1], d[s + 2]];
+  const color = [d[s], d[s + 1], d[s + 2]];
   const limit = Math.min(100, Math.max(0, tolerance)) / 100 * FULL_TOLERANCE;
   const soft = Math.min(limit * SOFT_SHARE, MAX_SOFT);
   const keep = (dist: number) => (dist <= limit ? 0 : soft <= 0 || dist >= limit + soft ? 1 : (dist - limit) / soft);
   if (scope === 'all') {
     for (let i = 0; i < d.length; i += 4) {
-      const k = keep(distance(d, i, colour));
+      const k = keep(distance(d, i, color));
       if (k < 1) d[i + 3] = Math.round(d[i + 3] * k);
     }
     return [];
   }
-  const { mask } = floodFill(r, [[x, y]], (i) => d[i * 4 + 3] > 0 && distance(d, i * 4, colour) <= limit);
+  const { mask } = floodFill(r, [[x, y]], (i) => d[i * 4 + 3] > 0 && distance(d, i * 4, color) <= limit);
   const touches = (px: number, py: number) => {
     for (let yy = Math.max(0, py - 1); yy <= Math.min(h - 1, py + 1); yy++) {
       for (let xx = Math.max(0, px - 1); xx <= Math.min(w - 1, px + 1); xx++) if (mask[yy * w + xx]) return true;
@@ -66,7 +66,7 @@ export function makeTransparent(r: Raster, point: Point, tolerance: number, scop
     for (let px = 0; px < w; px++) {
       const i = py * w + px;
       if (mask[i]) d[i * 4 + 3] = 0;
-      else if (soft > 0 && touches(px, py)) d[i * 4 + 3] = Math.round(d[i * 4 + 3] * keep(distance(d, i * 4, colour)));
+      else if (soft > 0 && touches(px, py)) d[i * 4 + 3] = Math.round(d[i * 4 + 3] * keep(distance(d, i * 4, color)));
     }
   }
   return [];
@@ -76,21 +76,21 @@ export function makeTransparent(r: Raster, point: Point, tolerance: number, scop
 
 const MIN_TOLERANCE = 16, MAX_TOLERANCE = 64, UNIFORM_SPREAD = 24;
 
-/** Clears the plain background reached from the border (its median colour), with a soft edge. */
+/** Clears the plain background reached from the border (its median color), with a soft edge. */
 export function removeFlatBackground(r: Raster): string[] {
   const { width: w, height: h, data: d } = r;
   const border: [number, number][] = [];
   for (let x = 0; x < w; x++) { border.push([x, 0]); if (h > 1) border.push([x, h - 1]); }
   for (let y = 1; y < h - 1; y++) { border.push([0, y]); if (w > 1) border.push([w - 1, y]); }
-  const colours = border.map(([x, y]) => (y * w + x) * 4);
-  const median = (c: number) => { const v = colours.map((i) => d[i + c]).sort((a, b) => a - b); return v[v.length >> 1]; };
+  const colors = border.map(([x, y]) => (y * w + x) * 4);
+  const median = (c: number) => { const v = colors.map((i) => d[i + c]).sort((a, b) => a - b); return v[v.length >> 1]; };
   const bgc = [median(0), median(1), median(2)];
-  const dev = colours.map((i) => distance(d, i, bgc)).sort((a, b) => a - b);
+  const dev = colors.map((i) => distance(d, i, bgc)).sort((a, b) => a - b);
   const spread = dev[Math.floor(dev.length * 9 / 10)] ?? 0;
   const tolerance = Math.min(MAX_TOLERANCE, Math.max(MIN_TOLERANCE, spread * 1.5 + 12));
   const { mask, filled } = floodFill(r, border, (i) => distance(d, i * 4, bgc) <= tolerance);
   if (filled > 0) feather(mask, r);
-  const notes = [`Background removed by border flood fill (flat), colour rgb(${bgc[0]}, ${bgc[1]}, ${bgc[2]}), tolerance ${Math.round(tolerance)}.`];
+  const notes = [`Background removed by border flood fill (flat), color rgb(${bgc[0]}, ${bgc[1]}, ${bgc[2]}), tolerance ${Math.round(tolerance)}.`];
   if (spread > UNIFORM_SPREAD) notes.push('Caveat: the border is not uniform; the result may be rough.');
   const removed = filled / (w * h);
   if (removed < 0.01) notes.push('Caveat: almost nothing was removed; the background may not be plain.');
@@ -166,7 +166,7 @@ export function warpPerspective(src: Raster, quad: Quad, width: number, height: 
 
 // ---------------------------------------------------------------- crop to content
 
-/** The box around what differs from the plain background (transparency, or the colour the corners share); null when
+/** The box around what differs from the plain background (transparency, or the color the corners share); null when
  *  there is no such background, or nothing else. */
 export function contentBounds(r: Raster): Rect | null {
   const { width: w, height: h, data: d } = r;

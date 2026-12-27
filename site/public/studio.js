@@ -18,7 +18,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 const seg = (t, a, b) => ink.clamp((t - a) / (b - a), 0, 1);
 
 // The screen being recorded: someone exporting a report. Everything is a function of the time, so playback shows the
-// same moments again. Colours are CSS variables: the screen follows the page's theme.
+// same moments again. Colors are CSS variables: the screen follows the page's theme.
 const SCENE = `
 <rect class="sn-wall" width="${W}" height="${H}"/><path class="sn-hill" d="M0 560C220 440 420 620 640 520S1020 380 1200 470V720H0Z"/><path class="sn-hill2" d="M0 640C260 560 520 690 780 610S1080 560 1200 600V720H0Z"/>
 <g transform="translate(150 64)"><rect class="sn-win" width="900" height="560" rx="12"/><path class="sn-bar" d="M12 0H888A12 12 0 0 1 900 12V44H0V12A12 12 0 0 1 12 0Z"/>
@@ -314,7 +314,7 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
     }
     paintCam(cam);
   });
-  camEl.addEventListener('pointerup', () => { if (grab && !grab.moved) { camSel = !camSel; refreshBar(); if (camSel) say(t('The bubble is selected: the colours and the size now change its border.')); } grab = null; });
+  camEl.addEventListener('pointerup', () => { if (grab && !grab.moved) { camSel = !camSel; refreshBar(); if (camSel) say(t('The bubble is selected: the colors and the size now change its border.')); } grab = null; });
   camEl.addEventListener('pointercancel', () => { grab = null; });
   camEl.addEventListener('dblclick', () => { if (view === 'record') { camSel = false; fullscreen(); } });
 

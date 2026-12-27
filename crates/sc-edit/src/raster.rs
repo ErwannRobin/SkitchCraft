@@ -94,7 +94,7 @@ impl<'a, 'b> Work<'a, 'b> {
         }
     }
 
-    /// Records `units` of finished work; fails when cancelled.
+    /// Records `units` of finished work; fails when canceled.
     pub(crate) fn advance(&self, units: u64, stage: &str) -> Result<(), EditError> {
         self.progress.check()?;
         let done = self.done.fetch_add(units, Ordering::Relaxed) + units;

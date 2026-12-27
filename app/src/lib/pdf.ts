@@ -22,7 +22,7 @@ export interface RenderedPage { index: number; count: number; png: Uint8Array; w
 export type PdfDoc = pdfjs.PDFDocumentProxy;
 
 /** The user closed the password prompt: the PDF is not opened, and that is not an error. */
-export class PdfPasswordCancelled extends Error { constructor() { super('password cancelled'); this.name = 'PdfPasswordCancelled'; } }
+export class PdfPasswordCancelled extends Error { constructor() { super('password canceled'); this.name = 'PdfPasswordCancelled'; } }
 
 /**
  * Opens a PDF (kept open while its pages are shown: they are drawn from it at every zoom). A protected PDF asks for its
@@ -129,7 +129,7 @@ export async function renderPdfPages(doc: PdfDoc, onPage: (p: RenderedPage) => P
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-      // (a failed read is said, not swallowed: the page would pass for a scan, with recognised text only)
+      // (a failed read is said, not swallowed: the page would pass for a scan, with recognized text only)
       const hasText = await page.getTextContent().then((c) => c.items.some((i) => 'str' in i && i.str.trim() !== ''), (e) => { console.error('PDF text could not be read', e); return false; });
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
       if (!blob) throw new Error('could not encode the page');
@@ -144,7 +144,7 @@ export async function renderPdfPages(doc: PdfDoc, onPage: (p: RenderedPage) => P
 
 const lum = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
-/** The paper (the colour most of the box's edge has) and the ink (the colour farthest from it) of drawn pixels. */
+/** The paper (the color most of the box's edge has) and the ink (the color farthest from it) of drawn pixels. */
 export function inkAndPaper(d: Uint8ClampedArray, w: number, h: number): { ink: Color; paper: Color } {
   const px = (i: number): Color => ({ r: d[i], g: d[i + 1], b: d[i + 2], a: 255 });
   const buckets = new Map<number, Color[]>();
@@ -168,7 +168,7 @@ export function inkAndPaper(d: Uint8ClampedArray, w: number, h: number): { ink: 
   return { ink, paper };
 }
 
-/** The ink and paper colours of the part of page `index` in `box` (the picture's pixels at `scale`), read off a fresh drawing of it. */
+/** The ink and paper colors of the part of page `index` in `box` (the picture's pixels at `scale`), read off a fresh drawing of it. */
 export async function samplePdfInk(doc: PdfDoc, index: number, scale: number, box: { x: number; y: number; width: number; height: number }): Promise<{ ink: Color; paper: Color }> {
   const canvas = document.createElement('canvas');
   const x = Math.max(0, Math.floor(box.x)), y = Math.max(0, Math.floor(box.y));

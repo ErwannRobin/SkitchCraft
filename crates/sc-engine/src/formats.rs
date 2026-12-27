@@ -176,7 +176,7 @@ pub(crate) fn decode_psd(bytes: &[u8], max_pixels: u64) -> Result<Pixels, Engine
     }
     let (h, w, depth, mode) = (be32(14), be32(18), be16(22), be16(24));
     too_large(w, h, max_pixels)?;
-    // The parser handles 8-bit RGB and greyscale; other modes would panic or give wrong colours.
+    // The parser handles 8-bit RGB and grayscale; other modes would panic or give wrong colors.
     if depth != 8 || !matches!(mode, 1 | 3) {
         let what = match mode {
             4 => "CMYK",
@@ -184,7 +184,7 @@ pub(crate) fn decode_psd(bytes: &[u8], max_pixels: u64) -> Result<Pixels, Engine
             2 => "indexed",
             7 => "multichannel",
             _ if depth != 8 => "16- and 32-bit",
-            _ => "this colour mode of",
+            _ => "this color mode of",
         };
         return Err(EngineError::Unsupported(format!(
             "{what} Photoshop documents (save as 8-bit RGB)"
@@ -223,7 +223,7 @@ fn psd_composite_complete(b: &[u8], w: u32, h: u32, channels: u16) -> bool {
     let check = || -> Option<bool> {
         let mut i = 26usize;
         for _ in 0..3 {
-            // colour mode data, image resources, layer and mask information
+            // color mode data, image resources, layer and mask information
             i = i.checked_add(4)?.checked_add(be32(i)?)?;
         }
         let compression = u16::from_be_bytes(b.get(i..i + 2)?.try_into().ok()?);

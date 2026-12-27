@@ -57,7 +57,7 @@ function FileSection({ s, modifiedMs }: { s: ImageSummary; modifiedMs: number | 
         <Row k="Pixel size" v={`${s.width} × ${s.height} px`} />
         {!derived && <Row k="File size" v={formatFileSize(s.fileSize)} />}
         {!derived && modifiedMs != null && formatModified(modifiedMs) && <Row k="Modified" v={formatModified(modifiedMs)} />}
-        <Row k="Colour profile" v={s.iccProfile ? `${s.iccProfile}${s.colorConverted ? ' (converted to sRGB)' : ''}` : 'None embedded (sRGB assumed)'} />
+        <Row k="Color profile" v={s.iccProfile ? `${s.iccProfile}${s.colorConverted ? ' (converted to sRGB)' : ''}` : 'None embedded (sRGB assumed)'} />
         <Row k="Bit depth" v={`${s.sourceBitDepth}-bit`} />
         <Row k="Alpha" v={s.hasAlpha ? 'Yes' : 'No'} />
       </dl>

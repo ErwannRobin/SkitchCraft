@@ -1,5 +1,5 @@
 // Image edits on selected image layers (pasted or lifted pictures): which commands apply to them, where a click lands in a
-// layer's own pixels, and the live colour preview of the Adjust colours mode (the edit itself runs in the backend).
+// layer's own pixels, and the live color preview of the Adjust colors mode (the edit itself runs in the backend).
 import type { Adjustments, Annotation, Point } from '../lib/types';
 import { isIdentityAdjust, linearToSrgb, srgbToLinear } from './adjust';
 import type { ImageCommand } from './commands';
@@ -8,7 +8,7 @@ export type ImageLayer = Extract<Annotation, { kind: 'image' }>;
 
 /** Commands that apply to the selected image layers instead of the picture. */
 export const LAYER_COMMANDS: ReadonlySet<ImageCommand> = new Set<ImageCommand>([
-  'removeBackground', 'transparentArea', 'transparentColour', 'upscale2', 'upscale4',
+  'removeBackground', 'transparentArea', 'transparentColor', 'upscale2', 'upscale4',
   'rotateLeft', 'rotateRight', 'flipHorizontal', 'flipVertical', 'rotateAngle', 'adjust',
 ]);
 
@@ -21,7 +21,7 @@ export function selectedLayers(annotations: readonly Annotation[], selectedIds: 
   return annotations.filter((a): a is ImageLayer => a.kind === 'image' && ids.has(a.id));
 }
 
-/** The pixel of `layer` (its picture is `natural` px, stretched to its bounds and turned about their centre) under the
+/** The pixel of `layer` (its picture is `natural` px, stretched to its bounds and turned about their center) under the
  * document point `p`, or null when `p` is outside the layer. */
 export function layerPixelAt(layer: ImageLayer, natural: { width: number; height: number }, p: Point): Point | null {
   const b = layer.bounds;

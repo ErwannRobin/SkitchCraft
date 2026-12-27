@@ -118,11 +118,11 @@ export interface Backend {
   pickPdfSavePath(defaultName: string): Promise<string | null>;
   /** Drag out of a PDF: the PDF with every page's annotations. */
   preparePdfDrag?(sourcePath: string, pages: PdfPageSpec[], fileName: string): Promise<DragFile>;
-  /** The text of a picture, recognised on the device (lines with their words, document px). */
+  /** The text of a picture, recognized on the device (lines with their words, document px). */
   recognizeText(docId: number): Promise<TextLine[]>;
   /** The QR codes and barcodes of a picture, read on the device (top to bottom; none found = empty). */
   readCodes(docId: number): Promise<CodeHit[]>;
-  /** Window: fill the screen (or back), real full screen (or back), centre. */
+  /** Window: fill the screen (or back), real full screen (or back), center. */
   toggleFillScreen(): Promise<boolean>;
   centerWindow(): Promise<void>;
   /** Whether this window is see-through where the page is transparent (Linux: only with a compositor). */
@@ -188,14 +188,14 @@ export interface Backend {
   setMenuLabels(labels: Record<string, string>): Promise<void>;
   pickDocumentSavePath(defaultName: string): Promise<string | null>;
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
-  /** Native open dialog with multiple selection; [] when cancelled. */
+  /** Native open dialog with multiple selection; [] when canceled. */
   pickFiles(): Promise<string[]>;
   /** Browser mock only: files dropped on the page, kept in memory; resolves to the paths that open them, one per file
    * (pictures, PDFs, videos and documents; an empty string for a file that cannot be opened here). */
   addBrowserFiles?(files: File[]): Promise<string[]>;
   /** Browser mock only: the pictures of a `paste` event, for the paste that follows (its clipboard image). */
   setBrowserClipboard?(files: File[]): void;
-  /** One native Open panel for pictures and folders together (macOS only); [] when cancelled. */
+  /** One native Open panel for pictures and folders together (macOS only); [] when canceled. */
   pickOpenPaths?(): Promise<string[]>;
   /** Asks the user to allow access to a folder the app may not list (Mac App Store sandbox, macOS only): a folder
    * panel opened on `folder`, `message` above it, `prompt` on its button. Resolves the folder chosen, null when
@@ -218,7 +218,7 @@ export interface Backend {
   /** Best guess of a document/paper quad for the straighten tool (null when nothing convincing is found). */
   detectDocument(docId: number): Promise<DocumentQuad>;
   /** Crop to content: the box (document px) around what differs from the picture's plain background (transparency,
-   * or the colour its corners share); null when there is no such background or nothing else. */
+   * or the color its corners share); null when there is no such background or nothing else. */
   contentBounds(docId: number): Promise<Rect | null>;
   editCapabilities(): Promise<EditCapabilities>;
   /** Cancels the running edit; its promise then rejects with code 'cancelled'. No-op when idle. */
@@ -258,7 +258,7 @@ export interface Backend {
   /** "Capture sized window": the window `id`, or without one the window the user clicks on the picker (resolves with null when dismissed). Resizes that window so its capture is `width` x `height` pixels, captures it (as a new document) and, with `restore`, gives it its size back. */
   captureWindowAtSize(id: number | null, width: number, height: number, restore: boolean, hideWindow: boolean): Promise<SizedCapture | null>;
   /** Scrolling capture (macOS): the user drags the area that scrolls, then the app scrolls it to its end (or
-   *  the user does by hand, until Done in the panel beside it); the tall picture opens as a new document. null when the picker was dismissed or the capture cancelled. */
+   *  the user does by hand, until Done in the panel beside it); the tall picture opens as a new document. null when the picker was dismissed or the capture canceled. */
   captureScrolling(hideWindow: boolean): Promise<ScrollCapture | null>;
   /** In the scrolling capture's panel: the picture so far (null before the first grab). */
   scrollCaptureInfo(): Promise<ScrollInfo | null>;
@@ -1555,7 +1555,7 @@ class MockBackend implements Backend {
   }
   async menuStrings() { return []; }
   async setMenuLabels() {}
-  /** A real picture: the browser's text detector where it has one (else no text); the mock's: three lines of "recognised" text, one with an address. */
+  /** A real picture: the browser's text detector where it has one (else no text); the mock's: three lines of "recognized" text, one with an address. */
   async recognizeText(docId: number): Promise<TextLine[]> {
     const picture = this.docs.get(docId)?.picture;
     if (picture) return detectText(picture);
@@ -1565,7 +1565,7 @@ class MockBackend implements Backend {
       const words = text.split(' ').map((w) => { const o = { text: w, x: at, y, w: w.length * h * 0.55, h }; at += o.w + h * 0.3; return o; });
       return { text, x, y, w: at - x, h, words };
     };
-    return [line('Recognised text on the mock picture', 1500, 1200, 700), line('Select words and copy them', 1500, 2200, 700), line('Links work too: example.com', 1500, 3200, 700)];
+    return [line('Recognized text on the mock picture', 1500, 1200, 700), line('Select words and copy them', 1500, 2200, 700), line('Links work too: example.com', 1500, 3200, 700)];
   }
   /** A real picture: the browser's barcode detector where it has one (else none); the mock's: a QR code with a link. */
   async readCodes(docId: number): Promise<CodeHit[]> {
@@ -1635,7 +1635,7 @@ class MockBackend implements Backend {
       this.running = { timer, reject };
     });
   }
-  /** A real picture's edit, done in the page; progress is reported at the start and the end (it cannot be cancelled). */
+  /** A real picture's edit, done in the page; progress is reported at the start and the end (it cannot be canceled). */
   private async editPicture(picture: Picture, fileName: string, op: EditOp, region: Rect | null, shape?: RegionShape): Promise<EditResult> {
     let cancelled = false;
     this.running = { timer: setTimeout(() => {}, 0), reject: () => { cancelled = true; } };
@@ -1643,7 +1643,7 @@ class MockBackend implements Backend {
       this.progressListeners.forEach((cb) => cb({ fraction: 0.1, stage: 'Processing' }));
       await sleep(30); // the progress shows before the page is busy
       const { picture: out, notes } = applyEdit(picture, op, MockBackend.MAX_PIXELS, region, shape);
-      if (cancelled) throw { code: 'cancelled', message: 'Edit cancelled' };
+      if (cancelled) throw { code: 'cancelled', message: 'Edit canceled' };
       this.progressListeners.forEach((cb) => cb({ fraction: 1, stage: 'Finishing' }));
       const hasAlpha = ['removeBackground', 'clear', 'makeTransparent', 'rotateAngle', 'extend'].includes(op.op);
       const summary = this.newDoc(fileName, out.width, out.height, out, hasAlpha);
@@ -1700,7 +1700,7 @@ class MockBackend implements Backend {
     const r = this.running;
     if (!r) return;
     clearInterval(r.timer); clearTimeout(r.timer); this.running = null;
-    r.reject({ code: 'cancelled', message: 'Edit cancelled' });
+    r.reject({ code: 'cancelled', message: 'Edit canceled' });
   }
   async onEditProgress(cb: (p: EditProgress) => void) {
     this.progressListeners.add(cb);
@@ -1842,7 +1842,7 @@ class MockBackend implements Backend {
   async requestResizeAccess() { this.store.set('resizeDenied', false); }
   async cancelCapture() {
     const c = this.capturing; if (!c) return;
-    clearTimeout(c.timer); this.capturing = null; c.reject({ code: 'cancelled', message: 'Capture cancelled' });
+    clearTimeout(c.timer); this.capturing = null; c.reject({ code: 'cancelled', message: 'Capture canceled' });
   }
   /** The running recording; `media`: a real one (the online demo), recorded by the browser. */
   private recording: { resolve(p: string | null): void; mode: CaptureMode; media?: { recorder: MediaRecorder; tracks: MediaStreamTrack[]; chunks: Blob[]; audio?: AudioContext } } | null = null;

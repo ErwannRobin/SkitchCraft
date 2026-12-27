@@ -1,7 +1,7 @@
 // Emoji drawn with the platform's own emoji font (Apple Color Emoji on macOS, Segoe UI Emoji on Windows).
 // Each glyph is rendered once into a square bitmap; the canvas shows that bitmap and the exporter
 // receives the same PNG, so what you see is what gets exported. Falls back to the bundled artwork
-// when the platform draws nothing (no colour emoji font).
+// when the platform draws nothing (no color emoji font).
 import { emojiInfo, emojiUrl } from './emoji';
 
 export const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
@@ -18,7 +18,7 @@ function canvas(w: number, h: number): CanvasRenderingContext2D | null {
 
 /** Small canvas used to test which emoji the system font draws. */
 const PROBE = 24;
-/** The probe's text colour: a colour emoji font ignores it, a plain font (or a missing-glyph box) draws in it. */
+/** The probe's text color: a color emoji font ignores it, a plain font (or a missing-glyph box) draws in it. */
 const INK: readonly [number, number, number] = [255, 0, 254];
 let probe: { g: CanvasRenderingContext2D; missing: Uint8ClampedArray; width: number } | null | undefined;
 function probeDraw(g: CanvasRenderingContext2D, char: string): Uint8ClampedArray {
@@ -49,8 +49,8 @@ export function systemDrawsEmoji(char: string): boolean {
   let ok = false;
   if (p && p.width > 0 && p.g.measureText(char).width <= p.width * 1.4) {
     const px = probeDraw(p.g, char);
-    // missing: the box U+1FFFE gets, or a glyph drawn in the text colour. Some systems draw a missing emoji as a box
-    // with its code inside ("01FAEB"), different for each code: only its colour gives it away.
+    // missing: the box U+1FFFE gets, or a glyph drawn in the text color. Some systems draw a missing emoji as a box
+    // with its code inside ("01FAEB"), different for each code: only its color gives it away.
     let ink = 0, plain = 0, missing = true;
     for (let i = 3; i < px.length; i += 4) {
       if (px[i] > 32) {
@@ -65,12 +65,12 @@ export function systemDrawsEmoji(char: string): boolean {
   return ok;
 }
 
-let colour: boolean | undefined;
-/** Whether the platform has a colour emoji font; without one the pickers offer only the emoji with bundled artwork. */
-export function hasColourEmoji(): boolean {
-  if (colour !== undefined) return colour;
+let color: boolean | undefined;
+/** Whether the platform has a color emoji font; without one the pickers offer only the emoji with bundled artwork. */
+export function hasColorEmoji(): boolean {
+  if (color !== undefined) return color;
   const g = canvas(PROBE * 2, PROBE * 2);
-  colour = false;
+  color = false;
   if (g) {
     g.font = `${PROBE}px ${EMOJI_FONT}`;
     g.textBaseline = 'middle';
@@ -80,14 +80,14 @@ export function hasColourEmoji(): boolean {
     for (let i = 0; i < px.length; i += 4) {
       if (px[i + 3] > 32) { ink++; if (Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]) > 24) tinted++; }
     }
-    colour = ink >= 20 && tinted >= ink * 0.05;
+    color = ink >= 20 && tinted >= ink * 0.05;
   }
-  return colour;
+  return color;
 }
 
-/** Whether emoji `id` can be shown: drawn by the system's colour emoji font, else by its bundled artwork. */
+/** Whether emoji `id` can be shown: drawn by the system's color emoji font, else by its bundled artwork. */
 export function emojiAvailable(id: string): boolean {
-  if (!hasColourEmoji()) return emojiUrl(id) != null;
+  if (!hasColorEmoji()) return emojiUrl(id) != null;
   const info = emojiInfo(id);
   return info != null && systemDrawsEmoji(info.char);
 }
@@ -97,7 +97,7 @@ const STRIKE = 160;
 /** Side of the bitmap rendered from a vector emoji font (Segoe UI Emoji): sharp when zoomed, still a small PNG. */
 const VECTOR_SIDE = 512;
 
-/** Sum of squared neighbour differences: higher when edges are sharp. */
+/** Sum of squared neighbor differences: higher when edges are sharp. */
 function sharpness(g: CanvasRenderingContext2D): number {
   const d = g.getImageData(0, 0, g.canvas.width, g.canvas.height).data;
   let s = 0;
@@ -126,7 +126,7 @@ export function emojiFontIsVector(): boolean {
   return vector;
 }
 
-/** The glyph drawn centred in a square bitmap, filling 96% of it. Bitmap fonts are drawn at their strike size so the
+/** The glyph drawn centered in a square bitmap, filling 96% of it. Bitmap fonts are drawn at their strike size so the
  *  bitmap is as sharp as the font allows (enlarging it further adds no detail); vector fonts at {@link VECTOR_SIDE}. */
 function render(char: string): Bitmap | null {
   const m0 = canvas(1, 1);
@@ -159,11 +159,11 @@ function render(char: string): Bitmap | null {
   return { url, png };
 }
 
-/** The platform rendering of emoji `id` (cached), or null when the platform has no colour emoji or cannot draw this one. */
+/** The platform rendering of emoji `id` (cached), or null when the platform has no color emoji or cannot draw this one. */
 export function nativeEmoji(id: string): Bitmap | null {
   if (cache.has(id)) return cache.get(id)!;
   const info = emojiInfo(id);
-  const b = info && hasColourEmoji() && systemDrawsEmoji(info.char) ? render(info.char) : null;
+  const b = info && hasColorEmoji() && systemDrawsEmoji(info.char) ? render(info.char) : null;
   cache.set(id, b);
   return b;
 }

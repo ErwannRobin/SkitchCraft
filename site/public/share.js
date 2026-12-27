@@ -23,7 +23,7 @@ export const TEXTS = [
   key('SkitchCraft on {device}'),
   key('Only confirm if you asked for this yourself, a moment ago. Nobody from SkitchCraft will ever ask you to.'),
   key('Yes, sign in'), key('No, this was not me'), key('Nobody was signed in'),
-  key('The request was cancelled and the device stays signed out. Your account is safe: there is nothing else to do.'),
+  key('The request was canceled and the device stays signed out. Your account is safe: there is nothing else to do.'),
   key('You are signed in'), key('You can go back to SkitchCraft.'), key('This link no longer works'),
   key('Open my library'), key('Your shared pictures, from any browser.'),
   // The return from a payment (/account/done, /account/cancelled), written by the Worker.

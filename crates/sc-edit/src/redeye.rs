@@ -131,8 +131,8 @@ fn fix_eye(img: &mut RgbaImage, eye: &RedEye) -> bool {
     true
 }
 
-/// The 4-connected component of `red` whose closest pixel is nearest to `centre` (box coordinates).
-fn nearest_component(red: &[bool], bw: usize, bh: usize, centre: (f64, f64)) -> Option<Vec<bool>> {
+/// The 4-connected component of `red` whose closest pixel is nearest to `center` (box coordinates).
+fn nearest_component(red: &[bool], bw: usize, bh: usize, center: (f64, f64)) -> Option<Vec<bool>> {
     let mut label = vec![0u32; bw * bh];
     let mut next = 0;
     let mut best: Option<(f64, u32)> = None;
@@ -147,7 +147,7 @@ fn nearest_component(red: &[bool], bw: usize, bh: usize, centre: (f64, f64)) -> 
         let mut nearest = f64::MAX;
         while let Some(i) = stack.pop() {
             let (x, y) = (i % bw, i / bw);
-            let d = (x as f64 + 0.5 - centre.0).hypot(y as f64 + 0.5 - centre.1);
+            let d = (x as f64 + 0.5 - center.0).hypot(y as f64 + 0.5 - center.1);
             nearest = nearest.min(d);
             let mut visit = |j: usize| {
                 if red[j] && label[j] == 0 {

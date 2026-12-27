@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  addCustomColour, CUSTOM_COLOURS_KEY, formatHex, getCustomColours, hsvToRgb, parseHex, resetCustomColours, rgbToHsv, sameColor, subscribeCustomColours,
+  addCustomColor, CUSTOM_COLORS_KEY, formatHex, getCustomColors, hsvToRgb, parseHex, resetCustomColors, rgbToHsv, sameColor, subscribeCustomColors,
 } from './color';
 
 const store = new Map<string, string>();
@@ -29,7 +29,7 @@ describe('hex', () => {
 });
 
 describe('hsv', () => {
-  it('converts the primaries and greys', () => {
+  it('converts the primaries and grays', () => {
     expect(rgbToHsv(c(255, 0, 0))).toEqual({ h: 0, s: 1, v: 1 });
     expect(rgbToHsv(c(0, 255, 0)).h).toBe(120);
     expect(rgbToHsv(c(0, 0, 255)).h).toBe(240);
@@ -40,7 +40,7 @@ describe('hsv', () => {
     expect(hsvToRgb({ h: -120, s: 1, v: 1 })).toEqual(c(0, 0, 255));
     expect(hsvToRgb({ h: 10, s: 0, v: 0.5 })).toEqual(c(128, 128, 128));
   });
-  it('round-trips every 17th colour', () => {
+  it('round-trips every 17th color', () => {
     for (let r = 0; r < 256; r += 17) for (let g = 0; g < 256; g += 17) for (let b = 0; b < 256; b += 17) {
       expect(hsvToRgb(rgbToHsv(c(r, g, b)))).toEqual(c(r, g, b));
     }
@@ -56,38 +56,38 @@ describe('sameColor', () => {
   });
 });
 
-describe('custom colours', () => {
-  beforeEach(() => { localStorage.clear(); resetCustomColours(); });
+describe('custom colors', () => {
+  beforeEach(() => { localStorage.clear(); resetCustomColors(); });
   it('starts empty and ignores a corrupt store', () => {
-    expect(getCustomColours()).toEqual([]);
-    localStorage.setItem(CUSTOM_COLOURS_KEY, '{"nope":1}'); resetCustomColours();
-    expect(getCustomColours()).toEqual([]);
+    expect(getCustomColors()).toEqual([]);
+    localStorage.setItem(CUSTOM_COLORS_KEY, '{"nope":1}'); resetCustomColors();
+    expect(getCustomColors()).toEqual([]);
   });
   it('keeps the most recent first, de-duplicated, at most 8', () => {
-    for (let i = 0; i < 10; i++) addCustomColour(c(i, 0, 0));
-    const list = getCustomColours();
+    for (let i = 0; i < 10; i++) addCustomColor(c(i, 0, 0));
+    const list = getCustomColors();
     expect(list).toHaveLength(8);
     expect(list[0]).toEqual(c(9, 0, 0));
-    addCustomColour(c(5, 0, 0));
-    expect(getCustomColours()[0]).toEqual(c(5, 0, 0));
-    expect(getCustomColours().filter((x) => sameColor(x, c(5, 0, 0)))).toHaveLength(1);
-    expect(getCustomColours()).toHaveLength(8);
+    addCustomColor(c(5, 0, 0));
+    expect(getCustomColors()[0]).toEqual(c(5, 0, 0));
+    expect(getCustomColors().filter((x) => sameColor(x, c(5, 0, 0)))).toHaveLength(1);
+    expect(getCustomColors()).toHaveLength(8);
   });
   it('persists as hex strings and reloads them', () => {
-    addCustomColour(c(255, 0, 0)); addCustomColour(c(0, 0, 255));
-    expect(JSON.parse(localStorage.getItem(CUSTOM_COLOURS_KEY)!)).toEqual(['#0000ff', '#ff0000']);
-    resetCustomColours();
-    expect(getCustomColours()).toEqual([c(0, 0, 255), c(255, 0, 0)]);
+    addCustomColor(c(255, 0, 0)); addCustomColor(c(0, 0, 255));
+    expect(JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY)!)).toEqual(['#0000ff', '#ff0000']);
+    resetCustomColors();
+    expect(getCustomColors()).toEqual([c(0, 0, 255), c(255, 0, 0)]);
   });
   it('notifies subscribers and changes identity only on change', () => {
     const fn = vi.fn();
-    const off = subscribeCustomColours(fn);
-    const before = getCustomColours();
-    expect(getCustomColours()).toBe(before);
-    addCustomColour(c(1, 1, 1));
+    const off = subscribeCustomColors(fn);
+    const before = getCustomColors();
+    expect(getCustomColors()).toBe(before);
+    addCustomColor(c(1, 1, 1));
     expect(fn).toHaveBeenCalledTimes(1);
-    expect(getCustomColours()).not.toBe(before);
-    off(); addCustomColour(c(2, 2, 2));
+    expect(getCustomColors()).not.toBe(before);
+    off(); addCustomColor(c(2, 2, 2));
     expect(fn).toHaveBeenCalledTimes(1);
   });
 });

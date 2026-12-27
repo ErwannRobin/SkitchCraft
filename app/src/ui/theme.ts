@@ -42,7 +42,7 @@ export function onThemeChange(fn: (t: Theme) => void): () => void {
   return () => window.removeEventListener(EVENT, h);
 }
 
-/** The canvas backdrop colour (--canvas) as 0..1 RGB, for the WebGL clear colour. */
+/** The canvas backdrop color (--canvas) as 0..1 RGB, for the WebGL clear color. */
 export function canvasRgb(): [number, number, number] {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim();
   const m = /^#?([0-9a-f]{6})$/i.exec(v);

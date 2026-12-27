@@ -96,7 +96,7 @@ mod mac {
 
     /// Asks StoreKit to show its rating prompt if it sees fit (main thread). False when the system has no such call.
     ///
-    /// `+[SKStoreReviewController requestReview]` (macOS 10.14+) is deprecated since macOS 15 in favour of
+    /// `+[SKStoreReviewController requestReview]` (macOS 10.14+) is deprecated since macOS 15 in favor of
     /// `AppStore.requestReview(in:)` (macOS 13+), which exists in Swift only: Rust cannot call it without a Swift
     /// shim. The Objective-C call still works; the class and the selector are looked up at run time, so a system
     /// without them (before 10.14, or a future one that removes them) only gets no prompt.

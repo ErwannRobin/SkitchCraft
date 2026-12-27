@@ -1,4 +1,4 @@
-//! The backdrop: the picture set on a larger background (a colour or a gradient), with rounded corners and a drop
+//! The backdrop: the picture set on a larger background (a color or a gradient), with rounded corners and a drop
 //! shadow. It is a property of the document, applied last: after the annotations are drawn and the crop is cut.
 //!
 //! Every length is a share of the picture's shorter side, so a Retina capture and the same picture at 1x look the
@@ -21,16 +21,16 @@ pub const MAX_BACKDROP_PERCENT: f64 = 50.0;
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum BackdropFill {
-    /// One colour (its alpha is kept: a transparent backdrop leaves only the shadow and the corners).
+    /// One color (its alpha is kept: a transparent backdrop leaves only the shadow and the corners).
     Color {
-        /// The colour.
+        /// The color.
         color: Color,
     },
     /// A linear gradient, as CSS `linear-gradient(<angle>deg, from, to)`: 0 runs to the top, 90 to the right.
     Gradient {
-        /// Colour where the gradient starts.
+        /// Color where the gradient starts.
         from: Color,
-        /// Colour where it ends.
+        /// Color where it ends.
         to: Color,
         /// Direction in degrees, clockwise from "to the top".
         #[serde(default)]
@@ -184,7 +184,7 @@ impl Backdrop {
     }
 }
 
-/// How much of the pixel whose centre is `(px, py)` lies in the rounded rectangle `(x0, y0)..(x1, y1)`, 0..=1.
+/// How much of the pixel whose center is `(px, py)` lies in the rounded rectangle `(x0, y0)..(x1, y1)`, 0..=1.
 fn coverage(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64, r: f64) -> f64 {
     let (hw, hh) = ((x1 - x0) / 2.0, (y1 - y0) / 2.0);
     let r = r.min(hw).min(hh).max(0.0);
@@ -321,7 +321,7 @@ impl Shadow {
         );
         let wide = (rect[2].ceil() as i64 + reach as i64 - x) as usize;
         let rows = (rect[3].ceil() as i64 + reach as i64 - y) as usize;
-        // `coverage` does not depend on the column where its centre is at least one cell inside the straight part of
+        // `coverage` does not depend on the column where its center is at least one cell inside the straight part of
         // the box's top and bottom edges. A blur moves that limit by its radius, so 2 x reach of those columns on
         // each side keep every column held exact, whatever lies across the gap.
         let corner = rect[4].min((rect[2] - rect[0]) / 2.0).max(0.0);
@@ -444,7 +444,7 @@ impl Shadow {
             self.hold(j, j);
             return self.cell(i, j);
         }
-        // between the centres of the four cells around the pixel's centre
+        // between the centers of the four cells around the pixel's center
         let f = self.k as f64;
         let u = (f64::from(x) + 0.5) / f - self.x as f64 - 0.5;
         let v = (f64::from(y) + 0.5) / f - self.y as f64 - 0.5;
@@ -460,7 +460,7 @@ impl Shadow {
     }
 }
 
-/// Straight-alpha colour with every channel in 0..=1.
+/// Straight-alpha color with every channel in 0..=1.
 type Rgba = [f64; 4];
 
 fn rgba(c: Color) -> Rgba {
@@ -486,7 +486,7 @@ fn bytes(c: Rgba) -> [u8; 4] {
     c.map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8)
 }
 
-/// The colour of the background at the pixel `(x, y)` of a result of `w` x `h`.
+/// The color of the background at the pixel `(x, y)` of a result of `w` x `h`.
 struct Fill {
     fill: BackdropFill,
     w: f64,
@@ -526,7 +526,7 @@ impl Fill {
                 } else {
                     0.0
                 };
-                // as CSS: the colours are mixed with their alpha applied
+                // as CSS: the colors are mixed with their alpha applied
                 let (a, b) = (rgba(from), rgba(to));
                 let alpha = a[3] + (b[3] - a[3]) * t;
                 if alpha <= 0.0 {

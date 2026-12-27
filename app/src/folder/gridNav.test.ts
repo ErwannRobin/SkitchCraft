@@ -54,7 +54,7 @@ describe('navigate', () => {
   it('clamps a stale out-of-range index', () => {
     expect(go(50, 'ArrowLeft')).toBe(8);
   });
-  it('recognises navigation keys', () => {
+  it('recognizes navigation keys', () => {
     expect(isNavKey('PageUp')).toBe(true);
     expect(isNavKey('Enter')).toBe(false);
   });

@@ -15,7 +15,7 @@ export type Measurement =
   | { kind: 'distance'; a: Point; b: Point }
   | { kind: 'item'; rect: Rect; at: Point };
 
-/** Tolerance of the edge search: the largest difference of a colour channel (0–255) that still counts as the same colour. */
+/** Tolerance of the edge search: the largest difference of a color channel (0–255) that still counts as the same color. */
 export const TOLERANCE = { default: 16, min: 0, max: 96, step: 4 } as const;
 export const clampTolerance = (v: number): number =>
   (Number.isFinite(v) ? Math.min(TOLERANCE.max, Math.max(TOLERANCE.min, Math.round(v))) : TOLERANCE.default);
@@ -38,7 +38,7 @@ export function bufferReader(data: ArrayLike<number>, width: number, height: num
 /** How many of the last pixels of a run a new pixel is compared with (see `itemEdges`). */
 const LOOK_BACK = 3;
 
-/** The colour as compared: weighted by its opacity, so two fully transparent pixels are equal whatever their hidden colour. */
+/** The color as compared: weighted by its opacity, so two fully transparent pixels are equal whatever their hidden color. */
 const weigh = (c: number[]): number[] => { const a = c[3] / 255; return [c[0] * a, c[1] * a, c[2] * a, c[3]]; };
 const differ = (a: number[], b: number[], tol: number): boolean =>
   Math.abs(a[0] - b[0]) > tol || Math.abs(a[1] - b[1]) > tol || Math.abs(a[2] - b[2]) > tol || Math.abs(a[3] - b[3]) > tol;
@@ -48,7 +48,7 @@ export type EdgeScan = { rect: Rect } | { missing: Point };
 
 /**
  * The item under `p`: from the pixel of `p`, the row is followed to the left and to the right and the column up and
- * down until the colour changes by more than `tolerance`. The box is that run of the row (x, width) and of the column
+ * down until the color changes by more than `tolerance`. The box is that run of the row (x, width) and of the column
  * (y, height), in whole px; it never leaves `bounds` (the picture, or its crop).
  *
  * A pixel ends the run when it differs from one of the last 3 pixels of the run: a hard or an anti-aliased edge is a
@@ -61,7 +61,7 @@ export function itemEdges(read: PixelReader, p: Point, tolerance: number, bounds
   const raw = [0, 0, 0, 0];
   if (!read(px, py, raw)) return { missing: { x: px, y: py } };
   const origin = weigh(raw);
-  /** Steps taken from the pixel of `p` in direction (dx, dy) before the colour changes; a missing pixel when one is needed. */
+  /** Steps taken from the pixel of `p` in direction (dx, dy) before the color changes; a missing pixel when one is needed. */
   const run = (dx: number, dy: number): number | Point => {
     const last: number[][] = [origin];
     for (let n = 1; ; n++) {

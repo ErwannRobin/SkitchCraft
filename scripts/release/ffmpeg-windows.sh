@@ -11,7 +11,7 @@
 #   - Windows: Git Bash has no compiler; run it in an MSYS2 MINGW64 shell (pacman -S make mingw-w64-x86_64-gcc
 #     mingw-w64-x86_64-nasm), or put the "ffmpeg-windows" artifact of a Release workflow run in target/ffmpeg-windows/dist
 #
-# app/src-tauri/tauri.ffmpeg.conf.json puts the result in the installer. The licence asks us to offer the exact source
+# app/src-tauri/tauri.ffmpeg.conf.json puts the result in the installer. The license asks us to offer the exact source
 # of what we ship: dist/source/ holds it, and the release uploads it next to the installer.
 #
 # To update: set VERSION, check the archive's signature by hand (https://ffmpeg.org/download.html#releases), set SHA256.
@@ -60,7 +60,7 @@ options=(
   # compile without d3d11va
   --enable-mediafoundation --enable-d3d11va --enable-indev=gdigrab,dshow,lavfi
   --enable-encoder=h264_mf,mpeg4,aac,rawvideo,pam,pcm_s16le,wrapped_avframe
-  # no HEVC (patent licences); the computer's own ffmpeg, when there is one, reads it
+  # no HEVC (patent licenses); the computer's own ffmpeg, when there is one, reads it
   --enable-decoder=h264,mpeg4,mjpeg,prores,qtrle,vp9,bmp,rawvideo,wrapped_avframe
   --enable-decoder=aac,mp3,alac,ac3,opus,flac,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_u8
   --enable-parser=h264,mpeg4video,mjpeg,vp9,aac,mpegaudio,ac3,opus,flac

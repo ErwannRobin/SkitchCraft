@@ -1,15 +1,15 @@
-//! "Make a colour transparent": the colour under a clicked point becomes transparent, either everywhere in the picture
-//! or only in the area around the point that this colour fills (flood fill). Pixels just past the tolerance get a
-//! partial alpha so anti-aliased edges do not keep a halo of the removed colour.
+//! "Make a color transparent": the color under a clicked point becomes transparent, either everywhere in the picture
+//! or only in the area around the point that this color fills (flood fill). Pixels just past the tolerance get a
+//! partial alpha so anti-aliased edges do not keep a halo of the removed color.
 
 use image::RgbaImage;
 use rayon::prelude::*;
 
 use crate::background::{distance, flood_fill};
 use crate::raster::{Work, ensure_fits, px, px_mut};
-use crate::{ColourScope, EditError, EditOutput, Point, Progress};
+use crate::{ColorScope, EditError, EditOutput, Point, Progress};
 
-/// Colour distance (Euclidean RGB) at tolerance 100.
+/// Color distance (Euclidean RGB) at tolerance 100.
 const FULL_TOLERANCE: f32 = 255.0;
 /// Width of the partial-alpha ramp past the tolerance, as a share of it, and its cap.
 const SOFT_SHARE: f32 = 0.5;
@@ -19,7 +19,7 @@ pub(crate) fn make_transparent(
     img: &RgbaImage,
     point: Point,
     tolerance: f32,
-    scope: ColourScope,
+    scope: ColorScope,
     max_pixels: u64,
     progress: &Progress,
 ) -> Result<EditOutput, EditError> {
@@ -40,12 +40,12 @@ pub(crate) fn make_transparent(
             notes: vec!["That spot is already transparent.".into()],
         });
     }
-    let colour = [seed[0], seed[1], seed[2]];
+    let color = [seed[0], seed[1], seed[2]];
     let limit = tolerance.clamp(0.0, 100.0) / 100.0 * FULL_TOLERANCE;
     let soft = (limit * SOFT_SHARE).min(MAX_SOFT);
     let dist = |i: usize| {
         let p = src[i];
-        distance([p[0], p[1], p[2]], colour)
+        distance([p[0], p[1], p[2]], color)
     };
     // 1 = keep, 0 = cleared; in between on the ramp just past the tolerance
     let keep = |d: f32| {
@@ -60,7 +60,7 @@ pub(crate) fn make_transparent(
     let n = w * h;
     let mut out = img.clone();
     match scope {
-        ColourScope::All => {
+        ColorScope::All => {
             let work = Work::new(progress, n as u64);
             px_mut(&mut out)
                 .par_chunks_mut(w)
@@ -72,10 +72,10 @@ pub(crate) fn make_transparent(
                             p[3] = (f32::from(p[3]) * k).round() as u8;
                         }
                     }
-                    work.advance(w as u64, "Making the colour transparent")
+                    work.advance(w as u64, "Making the color transparent")
                 })?;
         }
-        ColourScope::Connected => {
+        ColorScope::Connected => {
             let work = Work::new(progress, 2 * n as u64);
             let matches = |i: usize| src[i][3] > 0 && dist(i) <= limit;
             let mut area = vec![0u8; n];
@@ -101,7 +101,7 @@ pub(crate) fn make_transparent(
                             p[3] = (f32::from(p[3]) * keep(dist(i))).round() as u8;
                         }
                     }
-                    work.advance(w as u64, "Making the colour transparent")
+                    work.advance(w as u64, "Making the color transparent")
                 })?;
         }
     }
@@ -111,7 +111,7 @@ pub(crate) fn make_transparent(
     })
 }
 
-/// True when one of the 8 neighbours of (x, y) is in `area`.
+/// True when one of the 8 neighbors of (x, y) is in `area`.
 fn touches(area: &[u8], w: usize, h: usize, x: usize, y: usize) -> bool {
     let (x0, x1) = (x.saturating_sub(1), (x + 1).min(w - 1));
     let (y0, y1) = (y.saturating_sub(1), (y + 1).min(h - 1));
@@ -135,7 +135,7 @@ mod tests {
         img: &RgbaImage,
         at: Point,
         tolerance: f32,
-        scope: ColourScope,
+        scope: ColorScope,
     ) -> Result<EditOutput, EditError> {
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let progress = Progress {
@@ -145,7 +145,7 @@ mod tests {
         make_transparent(img, at, tolerance, scope, u64::MAX, &progress)
     }
 
-    fn run(img: &RgbaImage, x: f64, tolerance: f32, scope: ColourScope) -> RgbaImage {
+    fn run(img: &RgbaImage, x: f64, tolerance: f32, scope: ColorScope) -> RgbaImage {
         apply(img, Point { x, y: 1.5 }, tolerance, scope)
             .unwrap()
             .image
@@ -156,8 +156,8 @@ mod tests {
     }
 
     #[test]
-    fn all_clears_the_colour_everywhere() {
-        let out = run(&split(), 1.2, 0.0, ColourScope::All);
+    fn all_clears_the_color_everywhere() {
+        let out = run(&split(), 1.2, 0.0, ColorScope::All);
         for x in [0, 3, 5, 8] {
             assert_eq!(alpha(&out, x), 0);
         }
@@ -165,8 +165,8 @@ mod tests {
     }
 
     #[test]
-    fn connected_stops_at_another_colour() {
-        let out = run(&split(), 1.2, 0.0, ColourScope::Connected);
+    fn connected_stops_at_another_color() {
+        let out = run(&split(), 1.2, 0.0, ColorScope::Connected);
         for x in 0..4 {
             assert_eq!(alpha(&out, x), 0);
         }
@@ -176,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn tolerance_takes_close_colours_and_softens_the_edge() {
+    fn tolerance_takes_close_colors_and_softens_the_edge() {
         let img = RgbaImage::from_fn(4, 3, |x, _| match x {
             0 => Rgba([200, 200, 200, 255]),
             1 => Rgba([215, 200, 200, 255]), // distance 15
@@ -184,7 +184,7 @@ mod tests {
             _ => Rgba([0, 0, 0, 255]),
         });
         // tolerance 10 = distance 25.5, ramp up to 38.25
-        let out = run(&img, 0.0, 10.0, ColourScope::Connected);
+        let out = run(&img, 0.0, 10.0, ColorScope::Connected);
         assert_eq!(alpha(&out, 0), 0);
         assert_eq!(alpha(&out, 1), 0);
         let a = alpha(&out, 2);
@@ -195,14 +195,14 @@ mod tests {
     #[test]
     fn a_transparent_spot_changes_nothing() {
         let img = RgbaImage::from_pixel(2, 2, Rgba([10, 10, 10, 0]));
-        let out = apply(&img, Point { x: 0.5, y: 0.5 }, 10.0, ColourScope::All).unwrap();
+        let out = apply(&img, Point { x: 0.5, y: 0.5 }, 10.0, ColorScope::All).unwrap();
         assert_eq!(out.image, img);
         assert_eq!(out.notes.len(), 1);
     }
 
     #[test]
     fn a_point_outside_fails() {
-        let r = apply(&split(), Point { x: 9.0, y: 0.0 }, 0.0, ColourScope::All);
+        let r = apply(&split(), Point { x: 9.0, y: 0.0 }, 0.0, ColorScope::All);
         assert!(matches!(r, Err(EditError::Invalid(_))));
     }
 }

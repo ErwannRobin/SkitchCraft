@@ -7,7 +7,7 @@
 //   DELETE /folders/<id>            its pictures and folders move to its parent → 204; ?with_pictures=1 deletes the
 //                                   folders inside and every picture in them too
 //   GET    /tags                    {tags: [{name, color, count}]}
-//   PATCH  /tags/<name>             {name?, color?}: renames (onto an existing name: merges) or recolours → the tag
+//   PATCH  /tags/<name>             {name?, color?}: renames (onto an existing name: merges) or recolors → the tag
 //   DELETE /tags/<name>             removes it from every picture → 204
 // A tag is known by its name (decision 1): percent-encoded in the path, NFC, trimmed, compared without case. Changes
 // from two devices: the last write wins on each field; a picture or folder moved into a deleted folder lands in the
@@ -19,14 +19,14 @@ import { randomString } from "./share-ids.js";
 const now = (env) => (typeof env.NOW === "function" ? env.NOW() : Date.now());
 const iso = (t) => (t ? new Date(t).toISOString() : null);
 
-/** The colours a new tag gets (by its name, so a name has the same colour on every account). `#rrggbb`. */
+/** The colors a new tag gets (by its name, so a name has the same color on every account). `#rrggbb`. */
 export const TAG_COLORS = ["#d42a62", "#e8590c", "#e0a100", "#2f9e44", "#0c8599", "#1c7ed6", "#7048e8", "#868e96"];
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 export const newFolderId = () => `f_${randomString(14)}`;
 const newTagId = () => `t_${randomString(14)}`;
 
-/** The colour a new tag of key `key` gets. */
+/** The color a new tag of key `key` gets. */
 export function defaultTagColor(key) {
   let h = 0x811c9dc5;
   for (const c of key) h = Math.imul(h ^ c.codePointAt(0), 0x01000193) >>> 0;
@@ -86,7 +86,7 @@ export async function existingFolder(env, ownerId, id) {
 
 /**
  * The statements that give the publications `ids` (internal ids) exactly the tags `tags` (from readTags): tags not
- * known yet are created with their default colour. A bounded number of statements, whatever the number of pictures.
+ * known yet are created with their default color. A bounded number of statements, whatever the number of pictures.
  */
 export function tagStatements(env, ownerId, ids, tags, t) {
   const db = env.SHARE_DB;
@@ -275,7 +275,7 @@ const TAG_FIELDS = `t.id, t.name, t.name_key, t.color,
   (SELECT COUNT(*) FROM publication_tags pt JOIN publications p ON p.id = pt.publication_id WHERE pt.tag_id = t.id AND p.status != 'deleted') AS count`;
 const describeTag = (r) => ({ name: r.name, color: r.color, count: Number(r.count ?? 0) });
 
-/** A tag name from a path segment: percent-decoded, then normalised; throws "bad_request" or "invalid_name". */
+/** A tag name from a path segment: percent-decoded, then normalized; throws "bad_request" or "invalid_name". */
 export function tagFromPath(segment, L) {
   let text;
   try {
@@ -320,7 +320,7 @@ export async function handleTags(request, env, owner, segment, { L }) {
     const renamed = body.name === undefined ? { name: tag.name, key: tag.name_key } : normaliseTag(body.name, L.tagNameLength);
     const other = renamed.key === tag.name_key ? null : await find(renamed.key);
     if (other) {
-      // Onto an existing name: one tag, on every picture of both. It keeps its colour unless one is given.
+      // Onto an existing name: one tag, on every picture of both. It keeps its color unless one is given.
       await db.batch([
         touch(tag.id),
         db.prepare("INSERT OR IGNORE INTO publication_tags (publication_id, tag_id, created_at) SELECT publication_id, ?, created_at FROM publication_tags WHERE tag_id = ?").bind(other.id, tag.id),

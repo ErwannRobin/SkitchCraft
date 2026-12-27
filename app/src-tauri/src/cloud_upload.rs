@@ -72,7 +72,7 @@ pub enum Outcome {
     Network,
     /// No progress within the time limit.
     Stalled,
-    /// The person cancelled.
+    /// The person canceled.
     Cancelled,
 }
 
@@ -304,7 +304,7 @@ impl Upload<'_> {
                 attempt + 1
             );
             self.emit(0);
-            // The wait before the next try can be cancelled too.
+            // The wait before the next try can be canceled too.
             let until = Instant::now() + delay;
             while Instant::now() < until {
                 if self.cancel.cancelled() {

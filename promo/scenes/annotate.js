@@ -15,7 +15,7 @@ export default function annotate(root, ctx) {
   const ptr = pointer(win.el, { size: 30 });
   const m = dashboardMarks(lang, ctx.typed);
   const P = (x, y) => win.pic(x, y);
-  const tool = (id) => win.centre(`[data-tool="${id}"]`);
+  const tool = (id) => win.center(`[data-tool="${id}"]`);
   const lean = { land: 1.35, square: 1.45, tall: 1.5, port: 1.75 }[layout.mode];
 
   // the moments, spread over the scene's middle

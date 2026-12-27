@@ -330,7 +330,7 @@ test("billing mails: welcome to Pro, payment failed, cancelled with its end date
 
   subscriptions.sub_1 = { ...subscriptions.sub_1, status: "active", cancel_at_period_end: true };
   sql(env, "UPDATE publications SET bytes = ? WHERE public_id = ?", 400 * MB, pic.id);
-  assert.deepEqual(await subjects(event("evt_5")), ["Your Pro subscription is cancelled"]);
+  assert.deepEqual(await subjects(event("evt_5")), ["Your Pro subscription is canceled"]);
   const cancelled = env.EMAIL.sent.at(-1);
   assert.match(cancelled.text, /Pro ends on January 15, 2027/);
   assert.match(cancelled.text, /You have 14 days to go under 250 MB\. You use 400 MB today\./);

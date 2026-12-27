@@ -1,6 +1,6 @@
 import type { LevelInfo } from '../lib/types';
 
-/** scale = CSS px per image px; (cx, cy) = image point at the viewport centre. */
+/** scale = CSS px per image px; (cx, cy) = image point at the viewport center. */
 export interface View { scale: number; cx: number; cy: number }
 export interface Size { width: number; height: number }
 /** The area the view fits and stays within: the picture (origin 0), or the grown canvas whose `x` / `y` may be negative. */
@@ -22,7 +22,7 @@ export function percentScale(p: number, dpr: number): number { return p / 100 / 
 export function minScale(img: Bounds, vp: Size): number { return fitScale(img, vp) / 2; }
 export function maxScale(dpr: number): number { return MAX_DEVICE_PX_PER_IMAGE_PX / dpr; }
 
-/** Keep the centre inside the image and scale inside [min, max]. If the image is smaller than the viewport on an axis, centre it. */
+/** Keep the center inside the image and scale inside [min, max]. If the image is smaller than the viewport on an axis, center it. */
 export function clampView(v: View, img: Bounds, vp: Size, dpr: number): View {
   const scale = Math.min(Math.max(v.scale, minScale(img, vp)), Math.max(maxScale(dpr), minScale(img, vp)));
   const clampAxis = (c: number, origin: number, imgLen: number, vpLen: number) => {
@@ -55,7 +55,7 @@ export function pan(v: View, dx: number, dy: number): View {
 }
 
 /**
- * The view panned (scale kept) so that `rect` (image px) is centred, or null when it already is in sight, with `margin`
+ * The view panned (scale kept) so that `rect` (image px) is centered, or null when it already is in sight, with `margin`
  * CSS px kept clear at every edge (a find bar sits over the top).
  */
 export function revealView(v: View, vp: Size, rect: { x: number; y: number; width: number; height: number }, margin = 48): View | null {
@@ -95,7 +95,7 @@ export function tileImageRect(img: Size, lv: LevelInfo, tileSize: number, col: n
 
 export const tileKey = (docId: number, level: number, col: number, row: number) => `${docId}/${level}/${col}/${row}`;
 
-/** View independent of image size: `zoom` = scale / fit scale; `fx`, `fy` = viewport centre as fractions of the image. */
+/** View independent of image size: `zoom` = scale / fit scale; `fx`, `fy` = viewport center as fractions of the image. */
 export interface NormView { zoom: number; fx: number; fy: number }
 
 export function viewToNorm(v: View, img: Bounds, vp: Size): NormView {
@@ -107,13 +107,13 @@ export function viewToNorm(v: View, img: Bounds, vp: Size): NormView {
   };
 }
 const finiteOr = (n: number, d: number) => (Number.isFinite(n) ? n : d);
-/** Inverse of `viewToNorm`, clamped for this image and viewport (fractions to [0, 1], scale and centre via `clampView`). */
+/** Inverse of `viewToNorm`, clamped for this image and viewport (fractions to [0, 1], scale and center via `clampView`). */
 export function normToView(n: NormView, img: Bounds, vp: Size, dpr: number): View {
   const fx = Math.min(Math.max(finiteOr(n.fx, 0.5), 0), 1), fy = Math.min(Math.max(finiteOr(n.fy, 0.5), 0), 1);
   const z = finiteOr(n.zoom, 1), zoom = z > 0 ? z : 1;
   return clampView({ scale: zoom * fitScale(img, vp), cx: (img.x ?? 0) + fx * img.width, cy: (img.y ?? 0) + fy * img.height }, img, vp, dpr);
 }
-/** True when the view is the fit view (zoom 1, centred), so a synced image can keep following window resizes. */
+/** True when the view is the fit view (zoom 1, centered), so a synced image can keep following window resizes. */
 export function isFitNorm(n: NormView, eps = 1e-6): boolean {
   return Math.abs(n.zoom - 1) < eps && Math.abs(n.fx - 0.5) < eps && Math.abs(n.fy - 0.5) < eps;
 }

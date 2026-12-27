@@ -24,7 +24,7 @@ describe('layerPixelAt', () => {
   });
 
   it('follows the rotation of the layer', () => {
-    // turned 90° clockwise about its centre (100, 100): its top-left corner is now at the top right
+    // turned 90° clockwise about its center (100, 100): its top-left corner is now at the top right
     const l = layer('a', 50, 75, 100, 50, 90);
     const p = layerPixelAt(l, { width: 100, height: 50 }, { x: 124, y: 51 })!;
     expect(p.x).toBeCloseTo(1);

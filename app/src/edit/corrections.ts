@@ -35,7 +35,7 @@ const mul = (a: M3, b: M3): M3 => {
   return o;
 };
 
-/** How the preview moves each point of the picture (document px): perspective, then the tilt about the centre. */
+/** How the preview moves each point of the picture (document px): perspective, then the tilt about the center. */
 export function correctionMatrix(w: number, h: number, c: Corrections): M3 {
   let m: M3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const q = keystoneQuad(w, h, c);

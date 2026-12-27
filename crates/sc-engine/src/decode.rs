@@ -384,7 +384,7 @@ fn decode_reader<R: BufRead + Seek>(
     ))
 }
 
-/// Orientation and colour management of pixels from [`formats`]; same steps as [`decode_reader`].
+/// Orientation and color management of pixels from [`formats`]; same steps as [`decode_reader`].
 fn finish(
     px: Pixels,
     format: &str,
@@ -447,7 +447,7 @@ pub(crate) fn apply_exif(mut img: DynamicImage, exif: u8) -> DynamicImage {
     img
 }
 
-/// True when `profile` -> sRGB leaves a probe set (primaries, secondaries, greys) within +-1.
+/// True when `profile` -> sRGB leaves a probe set (primaries, secondaries, grays) within +-1.
 fn is_identity_to_srgb(profile: &Profile) -> bool {
     let Ok(t) = Transform::<[u8; 4], [u8; 4]>::new(
         profile,

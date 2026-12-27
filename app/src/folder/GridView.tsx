@@ -174,7 +174,7 @@ export function GridView({ listing, backend, current, annotated, sort, onSort, t
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fi]);
 
-  // On mount (and for a new listing): focus the grid and centre the current item.
+  // On mount (and for a new listing): focus the grid and center the current item.
   const shownFor = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!ready || shownFor.current === listing.listingId) return;

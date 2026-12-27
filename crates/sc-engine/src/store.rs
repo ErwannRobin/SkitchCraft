@@ -324,7 +324,7 @@ impl ImageStore {
             DERIVED_SEQ.fetch_add(1, Ordering::Relaxed)
         ));
         {
-            // Serialised with directory removal so a dropping store cannot delete it under us.
+            // Serialized with directory removal so a dropping store cannot delete it under us.
             let _dir = DIR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             create_private_dir(&dir)?;
             if let Err(e) = write_lossless_png(&path, &image) {

@@ -42,7 +42,7 @@ const OPPOSITE: Record<'nw' | 'ne' | 'se' | 'sw', (r: Rect) => Point> = {
 
 /**
  * Drag a handle of `base` to `p`. With a ratio the aspect is kept: corners anchor the opposite corner, edges resize the
- * other side symmetrically about the rect's centre. The result always lies inside the image.
+ * other side symmetrically about the rect's center. The result always lies inside the image.
  */
 export function resizeWithRatio(base: Rect, handle: HandleId, p: Point, ratio: number | null, doc: Size): Rect {
   if (ratio === null) return resizeRect(base, handle, p);
@@ -68,7 +68,7 @@ export function drawWithRatio(start: Point, p: Point, ratio: number | null, doc:
   return ratioFromCorner(start, p, ratio, doc);
 }
 
-/** Largest rect of `ratio` that fits in `draft`, centred in it (changing the ratio of an open draft). */
+/** Largest rect of `ratio` that fits in `draft`, centered in it (changing the ratio of an open draft). */
 export function refitToRatio(draft: Rect, ratio: number | null): Rect {
   if (ratio === null || draft.width <= 0 || draft.height <= 0) return draft;
   const w = Math.min(draft.width, draft.height * ratio), h = w / ratio;

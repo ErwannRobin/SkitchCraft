@@ -24,8 +24,8 @@ const pen: Annotation = { kind: 'pen', id: 'p', points: [pt, pt], stroke: stroke
 const marker2: Annotation = { kind: 'pen', id: 'q', points: [pt, pt], stroke: { color: { ...PINK, a: 115 }, width: 6 }, highlighter: true };
 const redact: Annotation = { kind: 'redaction', id: 'x', bounds: rect, method: 'pixelate' };
 
-describe('recolourAnnotation via restyleAnnotation', () => {
-  it('maps the colour to the right field per kind', () => {
+describe('recolorAnnotation via restyleAnnotation', () => {
+  it('maps the color to the right field per kind', () => {
     expect(restyleAnnotation(arrow, BLUE, undefined)).toMatchObject({ stroke: { color: BLUE, width: 3 } });
     expect(restyleAnnotation(shape, BLUE, undefined)).toMatchObject({ stroke: { color: BLUE }, fill: null });
     expect(restyleAnnotation(filled, BLUE, undefined)).toMatchObject({ stroke: null, fill: BLUE });
@@ -41,24 +41,24 @@ describe('recolourAnnotation via restyleAnnotation', () => {
   it('leaves redactions alone', () => {
     expect(restyleAnnotation(redact, BLUE, undefined)).toBe(redact);
   });
-  it('gives a recoloured stamp the symbol (and default text) of its new colour', () => {
+  it('gives a recolored stamp the symbol (and default text) of its new color', () => {
     expect(restyleAnnotation(approved, BLUE, undefined)).toMatchObject({ color: BLUE, symbol: 'info', label: 'Info' });
     expect(restyleAnnotation(rejected, GREEN, undefined)).toMatchObject({ color: GREEN, symbol: 'check', label: 'Approved' });
     const custom: Annotation = { ...approved, label: 'Ship it' };
     expect(restyleAnnotation(custom, RED, undefined)).toMatchObject({ symbol: 'cross', label: 'Ship it' });
-    // a colour without a stamp meaning keeps the symbol
+    // a color without a stamp meaning keeps the symbol
     expect(restyleAnnotation(approved, { r: 255, g: 204, b: 0, a: 255 }, undefined)).toMatchObject({ symbol: 'check' });
   });
-  it('keeps a symbol picked by hand when a stamp is recoloured', () => {
+  it('keeps a symbol picked by hand when a stamp is recolored', () => {
     // a star picked on a green stamp is not the sign of "green": red does not turn it into a cross
     const star: Annotation = { ...approved, symbol: 'star' };
     expect(restyleAnnotation(star, RED, undefined)).toMatchObject({ color: RED, symbol: 'star', label: 'Rejected' });
     // the same for the fallback symbol under a custom icon
     const rocket: Annotation = { ...approved, symbol: 'star', icon: 'rocket' };
     expect(restyleAnnotation(rocket, RED, undefined)).toMatchObject({ color: RED, symbol: 'star', icon: 'rocket' });
-    // a stamp that is still "a kind" follows its colour, with or without an icon
+    // a stamp that is still "a kind" follows its color, with or without an icon
     expect(restyleAnnotation({ ...approved, icon: 'rocket' }, RED, undefined)).toMatchObject({ symbol: 'cross', icon: 'rocket' });
-    // a check on the colour of "Love" (whose sign is a heart) was not a kind either: its symbol stays
+    // a check on the color of "Love" (whose sign is a heart) was not a kind either: its symbol stays
     expect(restyleAnnotation(check, RED, undefined)).toMatchObject({ color: RED, symbol: 'check' });
   });
   it('does not mutate the input', () => {
@@ -82,12 +82,12 @@ describe('size mapping via restyleAnnotation', () => {
   });
 });
 
-describe('recolour as one undoable step', () => {
+describe('recolor as one undoable step', () => {
   it('a single history push restores the previous list on undo', () => {
     const list = [arrow, shape, text];
     const start: History = { ...EMPTY_HISTORY, list };
-    const recoloured = list.map((a) => restyleAnnotation(a, BLUE, undefined));
-    const after = historyPush(start, recoloured);
+    const recolored = list.map((a) => restyleAnnotation(a, BLUE, undefined));
+    const after = historyPush(start, recolored);
     expect(after.past).toHaveLength(1);
     expect(after.list[0]).toMatchObject({ stroke: { color: BLUE } });
     const undone = historyUndo(after);
@@ -123,14 +123,14 @@ describe('crop in the undo history', () => {
 describe('outline and emoji styling', () => {
   const BLACK: Color = { r: 0, g: 0, b: 0, a: 255 };
   const NONE: Color = { r: 255, g: 255, b: 255, a: 0 };
-  it('sets the border colour where a halo exists', () => {
+  it('sets the border color where a halo exists', () => {
     for (const a of [arrow, shape, filled, text, marker, check, emoji, pen]) expect(restyleAnnotation(a, undefined, undefined, BLACK)).toMatchObject({ outline: BLACK });
     expect(restyleAnnotation(hl, undefined, undefined, BLACK)).toBe(hl);
     expect(restyleAnnotation(redact, undefined, undefined, BLACK)).toBe(redact);
     expect(restyleAnnotation(marker2, undefined, undefined, BLACK)).toBe(marker2);
     expect(restyleAnnotation(arrow, undefined, undefined, NONE)).toMatchObject({ outline: NONE });
   });
-  it('emoji ignores colour, and its size is 14 w', () => {
+  it('emoji ignores color, and its size is 14 w', () => {
     expect(restyleAnnotation(emoji, BLUE, undefined)).toBe(emoji);
     expect(restyleAnnotation(emoji, undefined, 3)).toMatchObject({ size: 42 });
   });

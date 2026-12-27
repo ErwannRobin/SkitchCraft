@@ -1,4 +1,4 @@
-// File size text, like the macOS Finder: 1000-based units (KB, MB, GB), localised number and unit names.
+// File size text, like the macOS Finder: 1000-based units (KB, MB, GB), localized number and unit names.
 import { currentLang } from '../i18n';
 
 const UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const;

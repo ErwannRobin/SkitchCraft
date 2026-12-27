@@ -150,7 +150,7 @@ export function IconPicker({ current, onPick }: { current: string | null; onPick
           </div>
         </div>
       )}
-      <p className="icon-credit">{t('Fluent UI System Icons by Microsoft (MIT licence)')}</p>
+      <p className="icon-credit">{t('Fluent UI System Icons by Microsoft (MIT license)')}</p>
     </div>
   );
 }
