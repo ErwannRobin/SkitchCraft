@@ -31,6 +31,26 @@ async function openBackdrop(p) {
   await p.waitForSelector('.backdrop-bar');
 }
 
+/** Advanced mode, the shape tool with its magnifier option, then with `draw` a magnifier drawn with a drag in the middle of
+ * the picture and picked with a click inside it. */
+async function magnifier(p, draw) {
+  await p.click('.adv-switch');
+  await p.keyboard.press('r');
+  await p.getByRole('radio', { name: 'Magnifier', exact: true }).click();
+  await p.waitForSelector('input[type="range"][aria-label="Zoom"]');
+  if (!draw) return;
+  const box = await p.locator('.gl-canvas').boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await p.mouse.move(x - 60, y - 40);
+  await p.mouse.down();
+  await p.mouse.move(x + 60, y + 40, { steps: 4 });
+  await p.mouse.up();
+  await p.waitForSelector('g.magnifier');
+  await p.keyboard.press('v');
+  await p.mouse.click(x, y);
+  await p.waitForSelector('input[type="range"][aria-label="Zoom"]');
+}
+
 /** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it; `init` runs in the page
  * before it loads (to set what the mock answers); `scope` limits the check to a part of the screen (a selector). */
 const SCENES = [
@@ -61,6 +81,9 @@ const SCENES = [
       await p.waitForSelector('.ruler-readout .ruler-stamp');
     },
   })),
+  // The magnifier option of the shape tool (advanced mode only) with its zoom, then a magnifier drawn and selected.
+  ...['light', 'dark'].flatMap((colorScheme) => [false, true].map((draw) => (
+    { name: `magnifier ${draw ? 'selected' : 'option'}, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme }, act: (p) => magnifier(p, draw) }))),
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   // The Backdrop panel, opened from the command palette like a keyboard user does; then with a color picker open.
