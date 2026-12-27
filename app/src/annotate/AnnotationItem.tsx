@@ -98,7 +98,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
   switch (a.kind) {
     case 'arrow': {
       if (a.head === false) {
-        const w = a.stroke.width, o = haloStroked(w), p = pts(arrowCurve(a.start, a.end, a.via));
+        const w = a.stroke.width, o = haloStroked(w), p = pts(arrowCurve(a.start, a.end, a.via, a.via2));
         return (
           <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
             <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.stroke.color)} color={a.stroke.color}
@@ -107,7 +107,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
           </Finish>
         );
       }
-      const poly = arrowOutline(a.start, a.end, a.via, a.stroke.width);
+      const poly = arrowOutline(a.start, a.end, a.via, a.via2, a.stroke.width);
       if (!poly) return null;
       const w = a.stroke.width, o = haloArrow(w), p = pts(poly);
       return (

@@ -152,6 +152,9 @@ pub enum Annotation {
         /// A point the centerline passes through (midpoint of the curve); straight when absent.
         #[serde(default)]
         via: Option<Point>,
+        /// With `via`, a second bend: the centerline goes through `via`, then `via2`. Ignored without `via`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        via2: Option<Point>,
         /// `true` (default): tapered arrow with a head; `false`: a plain line of constant width.
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         head: bool,

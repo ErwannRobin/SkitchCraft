@@ -1,7 +1,7 @@
 // The backdrop of a document: its geometry, what the screen draws for it, the presets and the remembered settings. Pure
 // (but for the two storage helpers). The geometry mirrors `crates/sc-annotate/src/backdrop.rs`, which draws the export;
 // both are checked against `crates/sc-annotate/tests/fixtures/backdrop_geometry.json`.
-import type { Backdrop, BackdropFill, Color, Rect } from '../lib/types';
+import type { Annotation, Backdrop, BackdropFill, Color, Rect } from '../lib/types';
 import { loadJson, saveJson } from '../ui/storage';
 
 /** Largest padding and corner radius, in percent of the picture's shorter side. */
@@ -222,14 +222,16 @@ export const sameBackdrop = (a: Backdrop | null | undefined, b: Backdrop | null 
   (a ?? null) === (b ?? null) || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
 
 /** The newest `.skitchcraft` version this app reads; a newer file is refused ("saved by a newer SkitchCraft"). `DOC_VERSION` in commands.rs. */
-export const DOCUMENT_VERSION = 2;
+export const DOCUMENT_VERSION = 3;
 
 /**
- * The `.skitchcraft` version a backdrop asks for: 2 with one (an app that only reads version 1 would drop it without a
- * word and lose it at the next save: it refuses the file as "saved by a newer SkitchCraft" instead), else 1. Same rule
+ * The `.skitchcraft` version a document asks for: 3 with a two-bend arrow (an older app would draw it with one bend),
+ * else 2 with a backdrop (an app that only reads version 1 would drop it without a word and lose it at the next save:
+ * it refuses the file as "saved by a newer SkitchCraft" instead), else 1. Same rule
  * as `document_version` in app/src-tauri/src/commands.rs: a document is written with the lowest version that reads it.
  */
-export const backdropDocumentVersion = (b: Backdrop | null | undefined): number => (b ? 2 : 1);
+export const documentVersion = (b: Backdrop | null | undefined, annotations: readonly Annotation[]): number =>
+  annotations.some((a) => a.kind === 'arrow' && a.via && a.via2) ? 3 : b ? 2 : 1;
 
 const LAST_KEY = 'sc.backdrop.last';
 /** The backdrop last applied, to start the next one from (the first preset until then). */

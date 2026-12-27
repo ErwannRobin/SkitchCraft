@@ -110,6 +110,16 @@ describe('handle drags', () => {
     expect(turned.via!.x).toBeCloseTo(-30); expect(turned.via!.y).toBeCloseTo(50);
     expect(moveArrowEnd({ ...arrow, via: null }, 'start', { x: 5, y: 5 })).toMatchObject({ start: { x: 5, y: 5 }, via: null });
   });
+  it('a second bend has its own handle, follows a dragged end, and is moved alone', () => {
+    const two = { ...arrow, via: { x: 25, y: 30 }, via2: { x: 75, y: -30 } };
+    const h = selectionHandles([two], 1, measureText).filter((x) => x.kind.k === 'bend');
+    expect(h.map((x) => x.at)).toEqual([two.via, two.via2]);
+    expect(applyHandleDrag(h[1].kind, drag([two], ['ar']), { x: 80, y: -50 })[0]).toMatchObject({ via: two.via, via2: { x: 80, y: -50 } });
+    expect(applyHandleDrag(h[0].kind, drag([two], ['ar']), { x: 20, y: 50 })[0]).toMatchObject({ via: { x: 20, y: 50 }, via2: two.via2 });
+    const moved = moveArrowEnd(two, 'end', { x: 200, y: 0 }) as typeof two;
+    expect(moved.via2.x).toBeCloseTo(150); expect(moved.via2.y).toBeCloseTo(-60);
+    expect('via2' in moveArrowEnd(arrow, 'end', { x: 200, y: 0 })).toBe(false);
+  });
   it('the bend handle sets via', () => {
     const out = applyHandleDrag({ k: 'bend' }, drag([arrow], ['ar']), { x: 40, y: -20 })[0] as typeof arrow;
     expect(out.via).toEqual({ x: 40, y: -20 });

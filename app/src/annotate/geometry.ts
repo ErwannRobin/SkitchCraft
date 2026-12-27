@@ -30,9 +30,11 @@ const TAU = 2 * Math.PI;
  * The arrow's centerline: straight without `via`, else the circular arc from start through `via` to end.
  * An arc keeps the same curvature all along, so even an extreme bend stays smooth (a quadratic
  * curve would fold into a sharp corner). Nearly collinear points fall back to the quadratic.
+ * With `via2` too: the smooth two-bend curve of `twoBendCenter`. `via2` without `via` is ignored.
  * Mirrors `Curve::new` in sc-annotate.
  */
-export function arrowCenter(start: Point, end: Point, via: Point | null | undefined): ArrowCenter {
+export function arrowCenter(start: Point, end: Point, via: Point | null | undefined, via2?: Point | null): ArrowCenter {
+  if (via && via2) return twoBendCenter(start, via, via2, end);
   const quad = (): ArrowCenter => {
     const C = arrowControl(start, end, via);
     const chord = Math.hypot(end.x - start.x, end.y - start.y);
@@ -62,24 +64,87 @@ export function arrowCenter(start: Point, end: Point, via: Point | null | undefi
     tan: (t) => { const th = a0 + sweep * t; return { x: -Math.sin(th) * sg, y: Math.cos(th) * sg }; },
   };
 }
+
+/**
+ * Two bends: three cubic Bézier curves from `p0` through `p1` and `p2` to `p3`, the natural cubic spline of the four
+ * points (centripetal knots). Direction and curvature are continuous at the joins, and the curvature is 0 at both ends,
+ * so the head sits on a nearly straight part. Mirrors `spline` in sc-annotate.
+ */
+function twoBendCenter(p0: Point, p1: Point, p2: Point, p3: Point): ArrowCenter {
+  const P = [p0, p1, p2, p3];
+  const raw = [0, 1, 2].map((i) => Math.sqrt(Math.hypot(P[i + 1].x - P[i].x, P[i + 1].y - P[i].y)));
+  const sum = raw[0] + raw[1] + raw[2];
+  // points on top of each other keep a short knot interval: nothing divides by 0
+  const h = raw.map((v) => (sum > 0 ? Math.max(v, 1e-3 * sum) : 1));
+  const axis = (k: 'x' | 'y'): number[] => {
+    const s = [0, 1, 2].map((i) => (P[i + 1][k] - P[i][k]) / h[i]);
+    // second derivatives at the two inner points (0 at the ends)
+    const a = 2 * (h[0] + h[1]), b = h[1], d = 2 * (h[1] + h[2]), r1 = 6 * (s[1] - s[0]), r2 = 6 * (s[2] - s[1]), q = a * d - b * b;
+    const m1 = (r1 * d - b * r2) / q, m2 = (a * r2 - b * r1) / q;
+    return [s[0] - (h[0] * m1) / 6, s[0] + (h[0] * m1) / 3, s[2] - (h[2] * m2) / 3, s[2] + (h[2] * m2) / 6];
+  };
+  const mx = axis('x'), my = axis('y'), total = h[0] + h[1] + h[2];
+  const seg = [0, 1, 2].map((i) => [
+    P[i], { x: P[i].x + (mx[i] * h[i]) / 3, y: P[i].y + (my[i] * h[i]) / 3 },
+    { x: P[i + 1].x - (mx[i + 1] * h[i]) / 3, y: P[i + 1].y - (my[i + 1] * h[i]) / 3 }, P[i + 1],
+  ]);
+  const locate = (t: number): [number, number] => {
+    if (t >= 1) return [2, 1];
+    const v = t * total;
+    if (v < h[0]) return [0, v / h[0]];
+    if (v < h[0] + h[1]) return [1, (v - h[0]) / h[1]];
+    return [2, Math.min((v - h[0] - h[1]) / h[2], 1)];
+  };
+  return {
+    at: (t) => {
+      const [i, u] = locate(t), [a, b, c, d] = seg[i], w = 1 - u;
+      const k0 = w * w * w, k1 = 3 * w * w * u, k2 = 3 * w * u * u, k3 = u * u * u;
+      return { x: k0 * a.x + k1 * b.x + k2 * c.x + k3 * d.x, y: k0 * a.y + k1 * b.y + k2 * c.y + k3 * d.y };
+    },
+    tan: (t) => {
+      const [i, u] = locate(t), [a, b, c, d] = seg[i], w = 1 - u;
+      const k0 = w * w, k1 = 2 * w * u, k2 = u * u;
+      const dx = k0 * (b.x - a.x) + k1 * (c.x - b.x) + k2 * (d.x - c.x), dy = k0 * (b.y - a.y) + k1 * (c.y - b.y) + k2 * (d.y - c.y);
+      const m = Math.hypot(dx, dy);
+      if (m >= 1e-9) return { x: dx / m, y: dy / m };
+      const ex = p3.x - p0.x, ey = p3.y - p0.y, e = Math.hypot(ex, ey);
+      return e > 0 ? { x: ex / e, y: ey / e } : { x: 1, y: 0 };
+    },
+  };
+}
+
+type Arrow = Extract<Annotation, { kind: 'arrow' }>;
+/** `a` with its ends and bend points carried by `f` (every other field as it is). */
+export function mapArrowPoints(a: Arrow, f: (p: Point) => Point): Arrow {
+  return { ...a, start: f(a.start), end: f(a.end), via: a.via ? f(a.via) : a.via, ...(a.via2 ? { via2: f(a.via2) } : {}) };
+}
+/** `a` without any bend. */
+export function straightenArrow(a: Arrow): Arrow {
+  const { via2: _via2, ...rest } = a; void _via2;
+  return { ...rest, via: null };
+}
+
 /** Centerline sample at parameter t. */
 export function arrowPoint(start: Point, end: Point, via: Point | null | undefined, t: number): Point {
   return arrowCenter(start, end, via).at(t);
 }
-/** Centerline as `n` + 1 points (hit-testing, bounds). */
-export function arrowCurve(start: Point, end: Point, via: Point | null | undefined, n = 32): Point[] {
-  const c = arrowCenter(start, end, via);
+/** Steps along the shaft of an arrow (and of a plain line): more with two bends, whose turns can be tight. `shaft_steps` in sc-annotate. */
+const shaftSteps = (via: Point | null | undefined, via2: Point | null | undefined) => (via && via2 ? 96 : 32);
+/** Centerline as `n` + 1 points (plain lines, hit-testing, bounds). */
+export function arrowCurve(start: Point, end: Point, via: Point | null | undefined, via2?: Point | null, n = shaftSteps(via, via2)): Point[] {
+  const c = arrowCenter(start, end, via, via2);
   return Array.from({ length: n + 1 }, (_, k) => c.at(k / n));
 }
 
 /**
- * Curved, tapered arrow outline (geometry rules v3): one closed polygon of 102 points, or null when
+ * Curved, tapered arrow outline (geometry rules v3): one closed polygon of 102 points (230 with two bends), or null when
  * the centerline is shorter than 1 px or an input is not finite. Mirrors `arrow_outline` in sc-annotate.
  */
-export function arrowOutline(start: Point, end: Point, via: Point | null | undefined, width: number): Point[] | null {
+export function arrowOutline(start: Point, end: Point, via: Point | null | undefined, via2: Point | null | undefined, width: number): Point[] | null {
   const w = width;
-  if (![start.x, start.y, end.x, end.y, w].every(Number.isFinite) || (via && !(Number.isFinite(via.x) && Number.isFinite(via.y)))) return null;
-  const center = arrowCenter(start, end, via);
+  if (![start.x, start.y, end.x, end.y, w].every(Number.isFinite)) return null;
+  if ([via, via2].some((v) => v && !(Number.isFinite(v.x) && Number.isFinite(v.y)))) return null;
+  const center = arrowCenter(start, end, via, via2);
   const SAMPLES = 64;
   const ell = [0];
   let prev = start;
@@ -110,9 +175,10 @@ export function arrowOutline(start: Point, end: Point, via: Point | null | undef
   const sn = L - 0.75 * h, sb = L - h;
   const bez = (a: Vec, c: Vec, b: Vec, t: number): Vec => lerp2(a, c, b, t);
 
+  const steps = shaftSteps(via, via2);
   const side = (sg: number): Point[] => {
     const out: Point[] = [];
-    for (let i = 0; i <= 32; i++) { const f = i / 32; out.push(map(f * sn, sg * (t0 + (t1 - t0) * Math.pow(f, 0.7)))); }
+    for (let i = 0; i <= steps; i++) { const f = i / steps; out.push(map(f * sn, sg * (t0 + (t1 - t0) * Math.pow(f, 0.7)))); }
     for (let j = 1; j <= 8; j++) {
       const q = bez({ x: sn, y: sg * t1 }, { x: sn - 0.05 * h, y: sg * (t1 + hw) / 2 }, { x: sb, y: sg * hw }, j / 8);
       out.push(map(q.x, q.y));
@@ -297,8 +363,8 @@ export function pivotOf(a: Annotation): Point | null {
 export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
   switch (a.kind) {
     case 'arrow':
-      if (a.head === false) return padRect(boundsOfPoints(arrowCurve(a.start, a.end, a.via)), a.stroke.width / 2);
-      return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.stroke.width) ?? (a.via ? [a.start, a.via, a.end] : [a.start, a.end]));
+      if (a.head === false) return padRect(boundsOfPoints(arrowCurve(a.start, a.end, a.via, a.via2)), a.stroke.width / 2);
+      return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.via2, a.stroke.width) ?? [a.start, ...(a.via ? [a.via] : []), a.end]);
     case 'rect': case 'ellipse': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
     case 'highlight': case 'redaction': case 'image': return a.bounds;
     case 'text': {
@@ -358,7 +424,7 @@ function distToRectOutline(p: Point, r: Rect): number {
 function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): boolean {
   switch (a.kind) {
     case 'arrow': {
-      const c = arrowCurve(a.start, a.end, a.via);
+      const c = arrowCurve(a.start, a.end, a.via, a.via2);
       const d = (a.head === false ? a.stroke.width / 2 : a.stroke.width * 0.75) + tol;
       for (let i = 1; i < c.length; i++) if (distToSegment(p, c[i - 1], c[i]) <= d) return true;
       return false;
@@ -423,7 +489,7 @@ export function translateAnnotation(a: Annotation, dx: number, dy: number): Anno
   const mv = (p: Point): Point => ({ x: p.x + dx, y: p.y + dy });
   const mr = (r: Rect): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
   switch (a.kind) {
-    case 'arrow': return { ...a, start: mv(a.start), end: mv(a.end), via: a.via ? mv(a.via) : a.via };
+    case 'arrow': return mapArrowPoints(a, mv);
     case 'rect': case 'ellipse': case 'highlight': case 'redaction': case 'image': return { ...a, bounds: mr(a.bounds) };
     case 'text': case 'marker': case 'stamp': return { ...a, position: mv(a.position) };
     case 'emoji': return { ...a, center: mv(a.center) };

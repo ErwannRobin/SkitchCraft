@@ -14,7 +14,7 @@ export interface StepName { text: string; vars?: Record<string, string | number>
 
 const same = (x: Annotation, y: Annotation) => x === y || JSON.stringify(x) === JSON.stringify(y);
 const moved = (x: Annotation, y: Annotation) => {
-  const strip = (a: Annotation) => JSON.stringify(a, (k, v) => (['position', 'bounds', 'start', 'end', 'via', 'points', 'x', 'y'].includes(k) ? undefined : v));
+  const strip = (a: Annotation) => JSON.stringify(a, (k, v) => (['position', 'bounds', 'start', 'end', 'via', 'via2', 'points', 'x', 'y'].includes(k) ? undefined : v));
   return strip(x) === strip(y);
 };
 

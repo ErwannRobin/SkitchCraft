@@ -4,7 +4,8 @@ use crate::model::Point;
 
 const SAMPLES: usize = 64;
 
-/// The centerline's shape: a quadratic Bézier, or the circular arc through `via`.
+/// The centerline's shape: a quadratic Bézier, the circular arc through `via`, or three cubic
+/// Béziers through `via` and `via2`.
 enum Shape {
     Quad {
         c: Point,
@@ -16,10 +17,17 @@ enum Shape {
         a0: f64,
         sweep: f64,
     },
+    Spline {
+        /// Length of each piece in the parameter.
+        h: [f64; 3],
+        /// Control points of each piece.
+        seg: [[Point; 4]; 3],
+    },
 }
 
 /// Arrow centerline (straight, or the circular arc from start through `via` to end; nearly
-/// collinear points use the quadratic) with an arc-length table and a moving frame.
+/// collinear points use the quadratic; with `via2`, the smooth curve of [`spline`]) with an
+/// arc-length table and a moving frame. `via2` without `via` is ignored.
 /// Mirrors `arrowCenter` in the UI.
 struct Curve {
     p0: Point,
@@ -29,7 +37,7 @@ struct Curve {
 }
 
 impl Curve {
-    fn new(p0: Point, p2: Point, via: Option<Point>) -> Curve {
+    fn new(p0: Point, p2: Point, via: Option<Point>, via2: Option<Point>) -> Curve {
         let mid = Point {
             x: (p0.x + p2.x) / 2.0,
             y: (p0.y + p2.y) / 2.0,
@@ -40,9 +48,10 @@ impl Curve {
                 y: 2.0 * v.y - mid.y,
             }),
         };
-        let shape = match via {
-            None => quad(None),
-            Some(b) => {
+        let shape = match (via, via2) {
+            (None, _) => quad(None),
+            (Some(a), Some(b)) => spline([p0, a, b, p2]),
+            (Some(b), None) => {
                 let (ax, ay, bx, by, cx, cy) = (p0.x, p0.y, b.x, b.y, p2.x, p2.y);
                 let scale = (bx - ax)
                     .hypot(by - ay)
@@ -110,6 +119,15 @@ impl Curve {
                     y: uy + r * th.sin(),
                 }
             }
+            Shape::Spline { h, seg } => {
+                let (i, u) = locate(&h, t);
+                let ([a, b, c, d], w) = (seg[i], 1.0 - u);
+                let (k0, k1, k2, k3) = (w * w * w, 3.0 * w * w * u, 3.0 * w * u * u, u * u * u);
+                Point {
+                    x: k0 * a.x + k1 * b.x + k2 * c.x + k3 * d.x,
+                    y: k0 * a.y + k1 * b.y + k2 * c.y + k3 * d.y,
+                }
+            }
         }
     }
 
@@ -119,23 +137,37 @@ impl Curve {
             Shape::Quad { c } => {
                 let dx = 2.0 * (1.0 - t) * (c.x - self.p0.x) + 2.0 * t * (self.p2.x - c.x);
                 let dy = 2.0 * (1.0 - t) * (c.y - self.p0.y) + 2.0 * t * (self.p2.y - c.y);
-                let n = dx.hypot(dy);
-                if n >= 1e-9 {
-                    return (dx / n, dy / n);
-                }
-                let (ex, ey) = (self.p2.x - self.p0.x, self.p2.y - self.p0.y);
-                let n = ex.hypot(ey);
-                if n > 0.0 {
-                    (ex / n, ey / n)
-                } else {
-                    (1.0, 0.0)
-                }
+                self.unit(dx, dy)
+            }
+            Shape::Spline { h, seg } => {
+                let (i, u) = locate(&h, t);
+                let ([a, b, c, d], w) = (seg[i], 1.0 - u);
+                let (k0, k1, k2) = (w * w, 2.0 * w * u, u * u);
+                self.unit(
+                    k0 * (b.x - a.x) + k1 * (c.x - b.x) + k2 * (d.x - c.x),
+                    k0 * (b.y - a.y) + k1 * (c.y - b.y) + k2 * (d.y - c.y),
+                )
             }
             Shape::Arc { a0, sweep, .. } => {
                 let th = a0 + sweep * t;
                 let sg = if sweep < 0.0 { -1.0 } else { 1.0 };
                 (-th.sin() * sg, th.cos() * sg)
             }
+        }
+    }
+
+    /// `(dx, dy)` at length 1; the direction from start to end when it is (nearly) zero.
+    fn unit(&self, dx: f64, dy: f64) -> (f64, f64) {
+        let n = dx.hypot(dy);
+        if n >= 1e-9 {
+            return (dx / n, dy / n);
+        }
+        let (ex, ey) = (self.p2.x - self.p0.x, self.p2.y - self.p0.y);
+        let n = ex.hypot(ey);
+        if n > 0.0 {
+            (ex / n, ey / n)
+        } else {
+            (1.0, 0.0)
         }
     }
 
@@ -172,47 +204,121 @@ impl Curve {
     }
 }
 
+/// Two bends: three cubic Béziers from the first point through the two middle ones to the last, the
+/// natural cubic spline of the four points (centripetal knots). Direction and curvature are
+/// continuous at the joins and the curvature is 0 at both ends, so the head sits on a nearly
+/// straight part. Mirrors `twoBendCenter` in the UI.
+fn spline(p: [Point; 4]) -> Shape {
+    let raw = [0, 1, 2].map(|i| (p[i + 1].x - p[i].x).hypot(p[i + 1].y - p[i].y).sqrt());
+    let sum = raw[0] + raw[1] + raw[2];
+    // points on top of each other keep a short knot interval: nothing divides by 0
+    let h = raw.map(|v| if sum > 0.0 { v.max(1e-3 * sum) } else { 1.0 });
+    let slopes = |v: [f64; 4]| -> [f64; 4] {
+        let s = [0, 1, 2].map(|i| (v[i + 1] - v[i]) / h[i]);
+        // second derivatives at the two inner points (0 at the ends)
+        let (a, b, d) = (2.0 * (h[0] + h[1]), h[1], 2.0 * (h[1] + h[2]));
+        let (r1, r2) = (6.0 * (s[1] - s[0]), 6.0 * (s[2] - s[1]));
+        let q = a * d - b * b;
+        let (m1, m2) = ((r1 * d - b * r2) / q, (a * r2 - b * r1) / q);
+        [
+            s[0] - h[0] * m1 / 6.0,
+            s[0] + h[0] * m1 / 3.0,
+            s[2] - h[2] * m2 / 3.0,
+            s[2] + h[2] * m2 / 6.0,
+        ]
+    };
+    let (mx, my) = (slopes(p.map(|q| q.x)), slopes(p.map(|q| q.y)));
+    let seg = [0, 1, 2].map(|i| {
+        let (a, b) = (p[i], p[i + 1]);
+        [
+            a,
+            Point {
+                x: a.x + mx[i] * h[i] / 3.0,
+                y: a.y + my[i] * h[i] / 3.0,
+            },
+            Point {
+                x: b.x - mx[i + 1] * h[i] / 3.0,
+                y: b.y - my[i + 1] * h[i] / 3.0,
+            },
+            b,
+        ]
+    });
+    Shape::Spline { h, seg }
+}
+
+/// The piece of a [`Shape::Spline`] at `t` in 0..=1, and the parameter in that piece.
+fn locate(h: &[f64; 3], t: f64) -> (usize, f64) {
+    if t >= 1.0 {
+        return (2, 1.0);
+    }
+    let v = t * (h[0] + h[1] + h[2]);
+    if v < h[0] {
+        (0, v / h[0])
+    } else if v < h[0] + h[1] {
+        (1, (v - h[0]) / h[1])
+    } else {
+        (2, ((v - h[0] - h[1]) / h[2]).min(1.0))
+    }
+}
+
 fn quad(a: (f64, f64), c: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
     let (u, v, w) = ((1.0 - t) * (1.0 - t), 2.0 * (1.0 - t) * t, t * t);
     (u * a.0 + v * c.0 + w * b.0, u * a.1 + v * c.1 + w * b.1)
 }
 
-/// The centerline of an arrow as 33 points (a plain line, or the arc / quadratic through `via`);
+/// Steps along the shaft (and along a plain line): more with two bends, whose turns can be tight.
+fn shaft_steps(via: Option<Point>, via2: Option<Point>) -> usize {
+    if via.is_some() && via2.is_some() {
+        96
+    } else {
+        32
+    }
+}
+
+/// The centerline of an arrow as 33 points, 97 with two bends (a plain line, the arc / quadratic through `via`, or the
+/// two-bend curve through `via` and `via2`);
 /// `None` when it is shorter than 1 or an input is not finite. Mirrors `arrowCurve` in the UI.
-pub fn arrow_centerline(start: Point, end: Point, via: Option<Point>) -> Option<Vec<Point>> {
+pub fn arrow_centerline(
+    start: Point,
+    end: Point,
+    via: Option<Point>,
+    via2: Option<Point>,
+) -> Option<Vec<Point>> {
     let finite = [start.x, start.y, end.x, end.y]
         .into_iter()
-        .chain(via.into_iter().flat_map(|v| [v.x, v.y]))
+        .chain(via.into_iter().chain(via2).flat_map(|v| [v.x, v.y]))
         .all(f64::is_finite);
     if !finite {
         return None;
     }
-    let curve = Curve::new(start, end, via);
+    let curve = Curve::new(start, end, via, via2);
     if !curve.len[SAMPLES].is_finite() || curve.len[SAMPLES] < 1.0 {
         return None;
     }
-    const N: usize = 32;
-    Some((0..=N).map(|k| curve.at(k as f64 / N as f64)).collect())
+    let n = shaft_steps(via, via2);
+    Some((0..=n).map(|k| curve.at(k as f64 / n as f64)).collect())
 }
 
-/// The closed 102-point polygon of a tapered arrow whose centerline runs from `start` to `end`
-/// through `via`: a circular arc (straight when `None`).
+/// The closed polygon (102 points, 230 with two bends) of a tapered arrow whose centerline runs from `start` to `end`
+/// through `via`: a circular arc (straight when `None`); through `via` then `via2`, a
+/// smooth curve with two bends.
 ///
 /// `None` when the centerline is shorter than 1 or an input is not finite.
 pub fn arrow_outline(
     start: Point,
     end: Point,
     via: Option<Point>,
+    via2: Option<Point>,
     width: f64,
 ) -> Option<Vec<Point>> {
     let finite = [start.x, start.y, end.x, end.y, width]
         .into_iter()
-        .chain(via.into_iter().flat_map(|v| [v.x, v.y]))
+        .chain(via.into_iter().chain(via2).flat_map(|v| [v.x, v.y]))
         .all(f64::is_finite);
     if !finite {
         return None;
     }
-    let curve = Curve::new(start, end, via);
+    let curve = Curve::new(start, end, via, via2);
     let l = curve.len[SAMPLES];
     if !l.is_finite() || l < 1.0 {
         return None;
@@ -224,10 +330,11 @@ pub fn arrow_outline(
     let t0 = (0.5f64).max(0.15 * w).min(t1);
     let (s_n, s_b) = (l - 0.75 * h, l - h);
 
+    let steps = shaft_steps(via, via2);
     let side = |sigma: f64| -> Vec<(f64, f64)> {
-        let mut pts = Vec::with_capacity(48);
-        for i in 0..=32 {
-            let u = i as f64 / 32.0;
+        let mut pts = Vec::with_capacity(steps + 16);
+        for i in 0..=steps {
+            let u = i as f64 / steps as f64;
             pts.push((u * s_n, sigma * (t0 + (t1 - t0) * u.powf(0.7))));
         }
         let back = ((s_n, sigma * t1), (s_n - 0.05 * h, sigma * (t1 + hw) / 2.0));

@@ -790,7 +790,7 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
   for (const a of annotations) {
     switch (a.kind) {
       case 'arrow': {
-        const pts: [number, number][] = [[a.start.x + dx, a.start.y + dy], ...(a.via ? [[a.via.x + dx, a.via.y + dy] as [number, number]] : []), [a.end.x + dx, a.end.y + dy]];
+        const pts: [number, number][] = [[a.start.x + dx, a.start.y + dy], ...(a.via ? [a.via, ...(a.via2 ? [a.via2] : [])] : []).map((p): [number, number] => [p.x + dx, p.y + dy]), [a.end.x + dx, a.end.y + dy]];
         out.push({ kind: 'arrow', ...at(a.start.x, a.start.y), color: hex(a.stroke.color), stroke_width: a.stroke.width, points: pts.map(([x, y]) => [r2(x), r2(y)]) });
         break;
       }

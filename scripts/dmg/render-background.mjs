@@ -46,7 +46,7 @@ const start = { x: APP.x + ICON_HALF + 22, y: APP.y - 6 };
 const end = { x: APPLICATIONS.x - ICON_HALF - 18, y: APP.y - 6 };
 const via = { x: (start.x + end.x) / 2, y: APP.y - 34 };
 
-const poly = arrowOutline(start, end, via, w);
+const poly = arrowOutline(start, end, via, null, w);
 if (!poly) throw new Error('no arrow outline');
 const points = poly.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
 const c = DEFAULT_COLOR, halo = haloArrow(w), shadow = shadowStroked(w);

@@ -163,6 +163,9 @@ describe('rotateAngle and resize maps', () => {
     const arrow = mapAnnotation(only('arrow'), map) as Extract<Annotation, { kind: 'arrow' }>;
     expect(arrow.start).toEqual(map(only('arrow').start));
     expect(arrow.via).toEqual(map(only('arrow').via!));
+    expect('via2' in arrow).toBe(false);
+    const two = mapAnnotation({ ...only('arrow'), via2: { x: 60, y: 70 } } as Annotation, map) as typeof arrow;
+    expect(two.via2).toEqual(map({ x: 60, y: 70 }));
     const pen = mapAnnotation(only('pen'), map) as Extract<Annotation, { kind: 'pen' }>;
     pen.points.forEach((p, i) => expect(p).toEqual(map(only('pen').points[i])));
     expect(pen.stroke.width).toBeCloseTo(4);
@@ -216,6 +219,12 @@ describe('rotate and scale about a pivot', () => {
     expect(r.bounds.x + r.bounds.width / 2).toBeCloseTo(45); expect(r.bounds.y + r.bounds.height / 2).toBeCloseTo(40);
     expect((rotateAnnotation(text, 10, o) as { rotation?: number }).rotation ?? 0).toBeCloseTo(0);
     expect(rotateAnnotation(rotateAnnotation(rect, 30, o), -30, o)).toMatchObject({ bounds: rect.kind === 'rect' ? rect.bounds : null });
+  });
+  it('carries both bends of an arrow', () => {
+    const two = { ...sample()[0], via2: { x: 60, y: 70 } } as Extract<Annotation, { kind: 'arrow' }>;
+    const r = rotateAnnotation(two, 90, o) as typeof two;
+    expect(r.via2!.x).toBeCloseTo(-70); expect(r.via2!.y).toBeCloseTo(60);
+    expect(scaleAnnotation(two, 2, o)).toMatchObject({ via: { x: 80, y: 40 }, via2: { x: 120, y: 140 } });
   });
   it('redactions never move, rotate or scale with the selection', () => {
     const red = sample()[8];

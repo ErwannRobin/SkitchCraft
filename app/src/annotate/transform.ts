@@ -1,7 +1,7 @@
 // Point maps for image edits, and similarity transforms (rotate / scale about a pivot) for the selection.
 import type { Annotation, EditOp, Point, Rect } from '../lib/types';
 import { measureText } from './measure';
-import { boundsOfPoints, rectCenter, rectCorners, rotatePoint, rotationOf, snapRect } from './geometry';
+import { boundsOfPoints, mapArrowPoints, rectCenter, rectCorners, rotatePoint, rotationOf, snapRect } from './geometry';
 import type { PointMap } from './toolState';
 
 type Size = { width: number; height: number };
@@ -70,7 +70,7 @@ function reflectedTextOrigin(a: Extract<Annotation, { kind: 'text' }>, map: Poin
 }
 
 /**
- * Carries an annotation through an image edit. Positions, bounds, points and `via` are mapped; sizes, radii, font
+ * Carries an annotation through an image edit. Positions, bounds, points and the bends of an arrow are mapped; sizes, radii, font
  * sizes, stroke widths and rotation follow the map's local Jacobian, so affine maps and homographies both work.
  */
 export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
@@ -78,7 +78,7 @@ export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
   switch (a.kind) {
     case 'arrow': {
       const k = kAt({ x: (a.start.x + a.end.x) / 2, y: (a.start.y + a.end.y) / 2 });
-      return { ...a, start: map(a.start), end: map(a.end), via: a.via ? map(a.via) : a.via, stroke: { ...a.stroke, width: a.stroke.width * k } };
+      return { ...mapArrowPoints(a, map), stroke: { ...a.stroke, width: a.stroke.width * k } };
     }
     case 'rect': case 'ellipse': {
       const m = mapBox(a.bounds, rotationOf(a), map);
@@ -189,7 +189,7 @@ export function rotateAnnotation(a: Annotation, d: number, about: Point): Annota
   const rp = (p: Point) => rotatePoint(p, about, d);
   const recenter = (b: Rect): Rect => { const c = rp(rectCenter(b)); return { ...b, x: c.x - b.width / 2, y: c.y - b.height / 2 }; };
   switch (a.kind) {
-    case 'arrow': return { ...a, start: rp(a.start), end: rp(a.end), via: a.via ? rp(a.via) : a.via };
+    case 'arrow': return mapArrowPoints(a, rp);
     case 'pen': return { ...a, points: a.points.map(rp) };
     case 'redaction': return a; // must stay on the pixels it hides
     case 'rect': case 'ellipse': case 'highlight': case 'image': return withRotation({ ...a, bounds: recenter(a.bounds) }, normDeg(rotationOf(a) + d));
@@ -203,7 +203,7 @@ export function scaleAnnotation(a: Annotation, k: number, about: Point): Annotat
   const sp = (p: Point): Point => ({ x: about.x + (p.x - about.x) * k, y: about.y + (p.y - about.y) * k });
   const sb = (b: Rect): Rect => { const c = sp(rectCenter(b)), w = b.width * k, h = b.height * k; return { x: c.x - w / 2, y: c.y - h / 2, width: w, height: h }; };
   switch (a.kind) {
-    case 'arrow': return { ...a, start: sp(a.start), end: sp(a.end), via: a.via ? sp(a.via) : a.via };
+    case 'arrow': return mapArrowPoints(a, sp);
     case 'pen': return { ...a, points: a.points.map(sp) };
     case 'rect': return { ...a, bounds: sb(a.bounds), cornerRadius: a.cornerRadius * k };
     case 'ellipse': case 'highlight': case 'image': return { ...a, bounds: sb(a.bounds) };

@@ -4,12 +4,13 @@ import type { PdfLineHit } from '../viewer/pdfLine';
 import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { arrangeList } from './arrange';
+import { arrowBends, bendCount, type BendCount } from './arrowPath';
 import { bakeLines } from './bakeLine';
 import { cropCursor, cropPressAt, drawWithRatio, nearestSnapRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop } from './cropRatio';
 import { resizeRect } from './geometry';
 import {
   ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, roundedCornerRadius, isRotatable, hitTest, hitTopmost, newId, normRect,
-  translateAnnotation, type HandleId,
+  straightenArrow, translateAnnotation, type HandleId,
 } from './geometry';
 import {
   EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, historyUndoImageEdit, isRedoOf, type History,
@@ -218,7 +219,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const cropRatioR = useRef(cropRatio); cropRatioR.current = cropRatio;
   const drag = useRef<Drag | null>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** The path of the pointer since the press (pen and arrow). */
   const pen = useRef<Point[]>([]);
+  /** Bends of the arrow in the preview: it keeps its shape until the path is clearly another one. */
+  const bendsR = useRef<BendCount>(0);
   const pending = useRef<TextEditorState | null>(null);
   const editorKey = useRef(0);
   const viewScale = useRef(1);
@@ -294,10 +298,19 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (toolR.current !== 'shape') return b;
     return styleR.current.shape === 'line' ? snapLineAngle(a, b) : snapBoxRatio(a, b);
   };
+  /** Bends of the arrow being drawn, from the path of the pointer; none with ⇧ (`straight`). */
+  const drawnBends = (straight: boolean) => {
+    if (straight) return {};
+    const bends = arrowBends(pen.current, viewScale.current, bendsR.current);
+    bendsR.current = bendCount(bends);
+    return bends;
+  };
+  /** ⇧ held: a straight arrow, or a straight stroke of the highlighter. */
+  const straightDraw = (shift: boolean) => shift && (toolR.current === 'arrow' || straightHighlight(shift));
   const build = (a: Point, b: Point, straight = false): Annotation | null => {
     const s = styleR.current, w = wOf(s), id = newId(), outline = borderFor(s.color, s.outline);
     switch (toolR.current) {
-      case 'arrow': return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: ARROW_WIDTH * w }, outline };
+      case 'arrow': return { kind: 'arrow', id, start: a, end: b, ...drawnBends(straight), stroke: { color: s.color, width: ARROW_WIDTH * w }, outline };
       case 'shape': {
         if (s.shape === 'line') return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: w }, outline, head: false };
         const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: s.color.a && 255 } : null;
@@ -484,7 +497,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         drag.current = { t: 'measure', start: p0, from, targets, moved: false }; setRulerHover(null); break;
       }
       default:
-        drag.current = { t: 'draw', start: p0 }; pen.current = [p0];
+        drag.current = { t: 'draw', start: p0 }; pen.current = [p0]; bendsR.current = 0;
         setDraft(build(p0, p0));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -559,8 +572,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (ctx) lastMoveR.current = { p: p0, ctx };
     switch (dg.t) {
       case 'draw':
-        if (toolR.current === 'pen') pen.current.push(p0);
-        { const shift = ctx?.shift ?? false; setDraft(build(dg.start, drawEnd(dg.start, p0, shift), straightHighlight(shift))); }
+        if (toolR.current === 'pen' || toolR.current === 'arrow') pen.current.push(p0);
+        { const shift = ctx?.shift ?? false; setDraft(build(dg.start, drawEnd(dg.start, p0, shift), straightDraw(shift))); }
         break;
       case 'move': moveSelection(dg, p0, ctx); break;
       case 'handle': {
@@ -639,8 +652,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     drag.current = null; lastMoveR.current = null; setSnapGuides([]);
     switch (dg.t) {
       case 'draw': {
-        if (toolR.current === 'pen') pen.current.push(p0);
-        const shift = ctx?.shift ?? false, a = build(dg.start, drawEnd(dg.start, p0, shift), straightHighlight(shift));
+        if (toolR.current === 'pen' || toolR.current === 'arrow') pen.current.push(p0);
+        const shift = ctx?.shift ?? false, a = build(dg.start, drawEnd(dg.start, p0, shift), straightDraw(shift));
         setDraft(null);
         if (!a) return;
         const tiny = a.kind === 'arrow' ? Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) < 1
@@ -754,7 +767,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
     if (hd?.kind.k === 'bend') {
       const id = selR.current[0];
-      push((l) => l.map((a) => (a.id === id && a.kind === 'arrow' ? { ...a, via: null } : a)));
+      push((l) => l.map((a) => (a.id === id && a.kind === 'arrow' ? straightenArrow(a) : a)));
       return true;
     }
     const hit = hitTopmost(hitList(), p0, 6 / ctx.scale, measureText);
@@ -1182,7 +1195,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const straightenSelected = useCallback(() => {
     const ids = new Set(selR.current);
     if (!hR.current.list.some((a) => ids.has(a.id) && a.kind === 'arrow' && a.via)) return;
-    push((l) => l.map((a) => (ids.has(a.id) && a.kind === 'arrow' && a.via ? { ...a, via: null } : a)));
+    push((l) => l.map((a) => (ids.has(a.id) && a.kind === 'arrow' && a.via ? straightenArrow(a) : a)));
   }, [push]);
 
   // selecting an element loads its settings: the next element drawn looks like it

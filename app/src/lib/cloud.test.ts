@@ -33,6 +33,9 @@ describe('sidecar', () => {
     expect(s.schema_version).toBe(1);
     expect(s.image).toEqual({ width: 200, height: 100 });
     expect(s.annotations.map((a) => a.kind)).toEqual(['arrow', 'redaction', 'text', 'image']);
+    const bent = (bends: object) => buildSidecar([{ kind: 'arrow', id: 'b', start: { x: 10, y: 10 }, end: { x: 90, y: 10 }, stroke: { color: red, width: 4 }, ...bends }], null, 200, 100).annotations[0].points;
+    expect(bent({ via: { x: 30, y: 20 } })).toEqual([[10, 10], [30, 20], [90, 10]]);
+    expect(bent({ via: { x: 30, y: 20 }, via2: { x: 60, y: 5 } })).toEqual([[10, 10], [30, 20], [60, 5], [90, 10]]);
     expect(s.annotations[0]).toMatchObject({ x: 10, y: 10, color: '#ff0000', stroke_width: 4, points: [[10, 10], [50, 40]] });
     expect(s.annotations[2]).toMatchObject({ x: 0, y: 0, text: 'fix this margin' });
   });
