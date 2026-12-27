@@ -90,7 +90,7 @@ export interface CommandHost {
   rateInStore?: boolean;
   copyDiagnostics?(): void;
   showLog?(): void;
-  /** Window: fill the screen or go back; real full screen; centre. */
+  /** Window: fill the screen or go back; real full screen; center. */
   fillScreen(): void;
   centerWindow(): void;
   showNotifications(): void;
@@ -315,7 +315,7 @@ export function unsavedDetail(s: RecoverySession): string {
 
 /**
  * Subsequence match of `query` in `text` (both case-insensitive). Higher is better; null = no match.
- * Rewards a prefix, word starts and consecutive characters; penalises gaps.
+ * Rewards a prefix, word starts and consecutive characters; penalizes gaps.
  */
 export function fuzzyScore(query: string, text: string): number | null {
   const q = query.trim().toLowerCase();

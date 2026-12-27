@@ -23,7 +23,7 @@ interface Props {
   /** Double-click on an empty part of the bar: fill the screen, or back. */
   onFillScreen?(): void;
   onNotifications?(): void; notificationsOpen?: boolean; unread?: number;
-  /** The bug button: starts a bug report, or shows the one in progress (`reporting`: blue until sent or cancelled). */
+  /** The bug button: starts a bug report, or shows the one in progress (`reporting`: blue until sent or canceled). */
   onReportBug?(): void; reporting?: boolean;
   onHistory?(): void; historyOpen?: boolean;
   /** Saves the picture and its objects as an editable document. */
@@ -90,7 +90,7 @@ function CommandButton({ item, label, onRun }: { item: ImageCmdItem; label: bool
 
 /** Commands shown under one button of the advanced bar (a menu), with the button's label and icon. */
 const GROUPS: { label: string; icon: ImageCommand; ids: ImageCommand[] }[] = [
-  { label: 'Transparency', icon: 'transparentColour', ids: ['removeBackground', 'transparentArea', 'transparentColour'] },
+  { label: 'Transparency', icon: 'transparentColor', ids: ['removeBackground', 'transparentArea', 'transparentColor'] },
   { label: 'Upscale', icon: 'upscale2', ids: ['upscale2', 'upscale4'] },
 ];
 const GROUPED = new Set(GROUPS.flatMap((g) => g.ids));

@@ -19,7 +19,7 @@ your feedback shapes it.
 
 - **Simple mode.** This is what opens first: capture, six tools and a Share button. Stickers and stamps sit in one
   panel. You save in one format, and the others are one click away.
-- **Advanced mode.** Turn on the switch above the picture when you want more: background removal, colour adjustments,
+- **Advanced mode.** Turn on the switch above the picture when you want more: background removal, color adjustments,
   an inspector, the full undo history, shortcut hints, and every export format with its file size.
 
 ## Capture and annotate screen recordings
@@ -37,7 +37,7 @@ you go. Each arrow shows up in the video the moment you draw it.
 A name, a face, an API key: the redact tool hides it in one drag. Draw it as a rectangle, or as a circle for faces and
 logos.
 
-Pixelate turns the area into blocks. Blend fills it with the colours around it, so the spot looks like nothing was ever
+Pixelate turns the area into blocks. Blend fills it with the colors around it, so the spot looks like nothing was ever
 there.
 
 ## Edit text in PDFs
@@ -76,7 +76,7 @@ If you used Skitch, you already know your way around. Here is what is new.
 - Trim and annotate videos; annotate GIF, APNG and WebP animations
 - Linux, and Windows again
 - Step numbers and emoji stickers
-- Straighten, perspective, colour adjustments, upscale 2× and 4×
+- Straighten, perspective, color adjustments, upscale 2× and 4×
 - Remove a background and copy text from a picture, on macOS
 - Folder filmstrip and grid, side-by-side compare, EXIF inspector
 - A command palette and single-letter tool keys
@@ -119,7 +119,7 @@ Mail, Messages, AirDrop, iCloud Drive or Dropbox.
 your devices, and Pro needs one. Your first links work before you sign in.
 
 **How do I hide private details?** Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks:
-good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for
+good for a name or a face. Blend fills it with the colors around it, so nothing of the original is left: use it for
 passwords and keys.
 
 **How do I get SkitchCraft?** Download it from this page, for macOS, Windows or Linux. It is free, in public beta,

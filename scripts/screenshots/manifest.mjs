@@ -35,7 +35,7 @@ const alpine = [
   { kind: 'ellipse', id: id(), bounds: { x: 1260, y: 520, width: 520, height: 300 }, stroke: { color: white, width: 12 }, fill: null, outline: black },
   { kind: 'arrow', id: id(), start: { x: 1010, y: 290 }, via: { x: 1230, y: 300 }, end: { x: 1380, y: 500 }, stroke: { color: white, width: 20 }, outline: black },
   { kind: 'text', id: id(), position: { x: 240, y: 250 }, content: 'Summit at sunrise', color: white, size: 84, background: null, outline: black },
-  { kind: 'stamp', id: id(), position: { x: 2020, y: 300 }, symbol: 'star', color: { r: 255, g: 184, b: 0, a: 255 }, radius: 52, label: 'Favourite', outline: white },
+  { kind: 'stamp', id: id(), position: { x: 2020, y: 300 }, symbol: 'star', color: { r: 255, g: 184, b: 0, a: 255 }, radius: 52, label: 'Favorite', outline: white },
   { kind: 'pen', id: id(), highlighter: false, stroke: { color: { r: 255, g: 214, b: 10, a: 255 }, width: 12 }, outline: black,
     points: Array.from({ length: 40 }, (_, i) => ({ x: 300 + i * 40, y: 1340 + Math.sin(i / 3) * 40 })) },
   { kind: 'marker', id: id(), position: { x: 1520, y: 940 }, number: 1, color: pink, radius: 40, outline: white },

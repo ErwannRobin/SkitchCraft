@@ -110,9 +110,9 @@ pub struct Rect {
 /// One red eye to fix: a circle in document px.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RedEye {
-    /// Centre x.
+    /// Center x.
     pub x: f64,
-    /// Centre y.
+    /// Center y.
     pub y: f64,
     /// Radius.
     pub radius: f64,
@@ -130,13 +130,13 @@ pub enum RemoveBackgroundMethod {
     Flat,
 }
 
-/// Where "make a colour transparent" applies.
+/// Where "make a color transparent" applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum ColourScope {
-    /// Every pixel of that colour in the picture.
+pub enum ColorScope {
+    /// Every pixel of that color in the picture.
     All,
-    /// Only the area around the point that the colour fills (flood fill).
+    /// Only the area around the point that the color fills (flood fill).
     Connected,
 }
 
@@ -154,13 +154,13 @@ pub enum FlipAxis {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AngleFill {
-    /// Crop to the largest centred rectangle with the original aspect ratio that holds only image pixels.
+    /// Crop to the largest centered rectangle with the original aspect ratio that holds only image pixels.
     Crop,
     /// Grow the canvas to the rotated bounding box; uncovered corners are transparent.
     Expand,
 }
 
-/// Colour adjustments, each in -100..=100 (0 = unchanged). Formulas: `docs/p0-completion.md`, "Adjustments".
+/// Color adjustments, each in -100..=100 (0 = unchanged). Formulas: `docs/p0-completion.md`, "Adjustments".
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Adjustments {
@@ -170,7 +170,7 @@ pub struct Adjustments {
     pub temperature: f32,
     /// Midtone gamma.
     pub brightness: f32,
-    /// Slope around mid-grey.
+    /// Slope around mid-gray.
     pub contrast: f32,
     /// Chroma scale around Rec. 709 luma.
     pub saturation: f32,
@@ -241,7 +241,7 @@ pub enum EditOp {
         /// Target height px (1..=65_536).
         height: u32,
     },
-    /// Colour adjustments, each in -100..=100 (see [`Adjustments`]).
+    /// Color adjustments, each in -100..=100 (see [`Adjustments`]).
     Adjust {
         /// ±2 EV.
         exposure: f32,
@@ -256,14 +256,14 @@ pub enum EditOp {
     },
     /// Every pixel becomes transparent (with a region: only those pixels).
     Clear,
-    /// The colour under `point` becomes transparent, everywhere or in the area it fills around the point.
+    /// The color under `point` becomes transparent, everywhere or in the area it fills around the point.
     MakeTransparent {
-        /// Where the colour is picked, document px.
+        /// Where the color is picked, document px.
         point: Point,
-        /// 0..=100: how far a colour may be from the picked one and still go.
+        /// 0..=100: how far a color may be from the picked one and still go.
         tolerance: f32,
         /// Everywhere or only the clicked area.
-        scope: ColourScope,
+        scope: ColorScope,
     },
 }
 
@@ -344,7 +344,7 @@ pub fn apply(
     }
 }
 
-/// The box around what differs from the picture's plain background (transparency, or the colour its corners share),
+/// The box around what differs from the picture's plain background (transparency, or the color its corners share),
 /// in document px; None when there is no such background or nothing else.
 pub fn content_bounds(img: &RgbaImage) -> Option<Rect> {
     content::content_bounds(img)
@@ -412,7 +412,7 @@ mod tests {
                 saturation: 100.0,
             },
         );
-        // JSON numbers without a fraction (as JS serialises 0) parse too.
+        // JSON numbers without a fraction (as JS serializes 0) parse too.
         let op: EditOp = serde_json::from_str(
             r#"{"op":"adjust","exposure":0,"temperature":0,"brightness":0,"contrast":0,"saturation":0}"#,
         )
@@ -424,7 +424,7 @@ mod tests {
             &EditOp::MakeTransparent {
                 point: Point { x: 3.5, y: 4.0 },
                 tolerance: 12.0,
-                scope: ColourScope::Connected,
+                scope: ColorScope::Connected,
             },
         );
     }

@@ -1,5 +1,5 @@
 // Windows and Linux title bar: the window has no system frame (it is transparent below the status bar, so the drag tab
-// hangs out of it, as on macOS), so the app draws its own title bar in the window's colours, with the menus and the minimize,
+// hangs out of it, as on macOS), so the app draws its own title bar in the window's colors, with the menus and the minimize,
 // maximize and close buttons. The menus are the macOS menu bar's (windowsMenu.ts) and run through `menuCommand`.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { t } from '../i18n';
@@ -74,7 +74,7 @@ export function TitleBar(p: TitleBarProps) {
     if (a.kind !== 'verb') return;
     const el = document.activeElement as HTMLElement | null;
     if (isTextField(el)) {
-      // the menu kept the focus in the field (mousedown is cancelled): its own cut / copy / paste / select all
+      // the menu kept the focus in the field (mousedown is canceled): its own cut / copy / paste / select all
       if (a.verb === 'paste') void navigator.clipboard?.readText().then((s) => { el?.focus(); document.execCommand('insertText', false, s); }).catch(() => {});
       else document.execCommand(a.verb);
       return;
@@ -170,7 +170,7 @@ export function TitleBar(p: TitleBarProps) {
   return (
     <div className="titlebar" data-tauri-drag-region>
       <img className="tb-icon" src={appIcon} alt="" draggable={false} data-tauri-drag-region />
-      {/* mousedown is cancelled so the focus stays where it was (a text field keeps its undo, cut, copy and paste) */}
+      {/* mousedown is canceled so the focus stays where it was (a text field keeps its undo, cut, copy and paste) */}
       <div ref={bar} className="wm-bar" role="menubar" aria-label={t('Menu')} onMouseDown={(e) => e.preventDefault()}>
         {menus.map((m, i) => (
           <button key={m.title} ref={(el) => { titles.current[i] = el; }} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open === i}

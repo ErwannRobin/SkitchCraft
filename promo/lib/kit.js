@@ -123,14 +123,14 @@ export function layout(W, H, rtl) {
   return { ...size, mode: 'port', text: { x: 80, y: 220, w: W - 160, h: 440 }, stage: { x: 40, y: 700, w: W - 80, h: H - 1020 }, align: 'center' };
 }
 
-/** Scale and centre that fit a `cw` x `ch` box into `rect`. */
+/** Scale and center that fit a `cw` x `ch` box into `rect`. */
 export function fit(rect, cw, ch, max = Infinity) {
   const s = Math.min(rect.w / cw, rect.h / ch, max);
   return { s, cx: rect.x + rect.w / 2, cy: rect.y + rect.h / 2 };
 }
 
 /**
- * Puts content point (x, y) at the fitted centre, at `z` times the fitted scale. The element must have
+ * Puts content point (x, y) at the fitted center, at `z` times the fitted scale. The element must have
  * `transform-origin: 0 0` and sit at the frame's top left.
  */
 export function camera(el, base, { x, y, z = 1, rot = 0 }) {

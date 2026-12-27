@@ -1,4 +1,4 @@
-// About SkitchCraft: a small window centred on the app — what it is for, what it does, what it is made with.
+// About SkitchCraft: a small window centered on the app — what it is for, what it does, what it is made with.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import appIcon from '../assets/app-icon.png';
@@ -34,7 +34,7 @@ export function AboutSheet({ version, onOpenUrl, onFeedback, onReleaseNotes, onC
         <p>{t('SkitchCraft brings back the simplicity of Skitch with a fast, native and modern macOS experience.')}</p>
         <p>{t('Capture the screen, annotate pictures, animated GIFs and PDFs, then drag the result anywhere.')}</p>
         <p className="about-tech">{t('Crafted with Rust, Tauri and React.')}</p>
-        {/* the Windows app ships ffmpeg.exe, whose licence asks for this notice (decision D25) */}
+        {/* the Windows app ships ffmpeg.exe, whose license asks for this notice (decision D25) */}
         {isWindowsPlatform() && <p className="about-tech">{t('Videos use FFmpeg, under the LGPL 2.1 license.')}{' '}<button type="button" className="about-link" title={FFMPEG_URL} onClick={() => onOpenUrl(FFMPEG_URL)}>ffmpeg.org</button></p>}
         <div className="about-actions">
           {onFeedback && <button type="button" className="ctx-btn" onClick={onFeedback}>{t('Send feedback')}</button>}

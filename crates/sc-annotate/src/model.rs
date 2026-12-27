@@ -47,7 +47,7 @@ pub struct Stroke {
 }
 
 impl Color {
-    /// Opaque white, the default `outline` (halo) colour.
+    /// Opaque white, the default `outline` (halo) color.
     pub const WHITE: Color = Color {
         r: 255,
         g: 255,
@@ -91,7 +91,7 @@ pub enum RedactionMethod {
     Solid,
     /// Block averaging (obscure, not secure).
     Pixelate,
-    /// Makes the content disappear: a smooth blend of the colours around the area replaces it.
+    /// Makes the content disappear: a smooth blend of the colors around the area replaces it.
     Erase,
 }
 
@@ -134,7 +134,7 @@ pub enum StampSymbol {
 
 /// One annotation; JSON is tagged by `kind` in camelCase.
 ///
-/// Model v3: `rotation` (degrees, clockwise), `outline` (halo colour, alpha 0 = no
+/// Model v3: `rotation` (degrees, clockwise), `outline` (halo color, alpha 0 = no
 /// halo), arrow `via` and [`Annotation::Emoji`]. All are optional in JSON.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -149,13 +149,13 @@ pub enum Annotation {
         end: Point,
         /// Stroke style.
         stroke: Stroke,
-        /// A point the centreline passes through (midpoint of the curve); straight when absent.
+        /// A point the centerline passes through (midpoint of the curve); straight when absent.
         #[serde(default)]
         via: Option<Point>,
         /// `true` (default): tapered arrow with a head; `false`: a plain line of constant width.
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         head: bool,
-        /// Halo colour.
+        /// Halo color.
         #[serde(default = "white")]
         outline: Color,
     },
@@ -172,10 +172,10 @@ pub enum Annotation {
         /// Corner radius (v2); 0 when absent.
         #[serde(default, rename = "cornerRadius")]
         corner_radius: f64,
-        /// Rotation about the centre of `bounds`, degrees clockwise.
+        /// Rotation about the center of `bounds`, degrees clockwise.
         #[serde(default)]
         rotation: f64,
-        /// Halo colour.
+        /// Halo color.
         #[serde(default = "white")]
         outline: Color,
         /// Spotlight: the dim strength 0..=1 of everything outside the shape; absent = no spotlight.
@@ -196,10 +196,10 @@ pub enum Annotation {
         stroke: Option<Stroke>,
         /// Optional fill.
         fill: Option<Color>,
-        /// Rotation about the centre of `bounds`, degrees clockwise.
+        /// Rotation about the center of `bounds`, degrees clockwise.
         #[serde(default)]
         rotation: f64,
-        /// Halo colour.
+        /// Halo color.
         #[serde(default = "white")]
         outline: Color,
         /// Spotlight, as for a rectangle.
@@ -223,7 +223,7 @@ pub enum Annotation {
         /// Rotation about `position`, degrees clockwise.
         #[serde(default)]
         rotation: f64,
-        /// Halo colour.
+        /// Halo color.
         #[serde(default = "white")]
         outline: Color,
     },
@@ -231,7 +231,7 @@ pub enum Annotation {
     Marker {
         /// Identifier.
         id: String,
-        /// Circle centre.
+        /// Circle center.
         position: Point,
         /// Number shown.
         number: u32,
@@ -242,15 +242,15 @@ pub enum Annotation {
         /// Rotation about `position`, degrees clockwise.
         #[serde(default)]
         rotation: f64,
-        /// Halo colour.
+        /// Halo color.
         #[serde(default = "white")]
         outline: Color,
     },
-    /// Stamp: a coloured disc with a white symbol and an optional label pill.
+    /// Stamp: a colored disc with a white symbol and an optional label pill.
     Stamp {
         /// Identifier.
         id: String,
-        /// Disc centre.
+        /// Disc center.
         position: Point,
         /// Built-in symbol; drawn when `icon` is absent or not a bundled icon.
         symbol: StampSymbol,
@@ -272,7 +272,7 @@ pub enum Annotation {
         /// Rotation about `position`, degrees clockwise.
         #[serde(default)]
         rotation: f64,
-        /// Halo colour.
+        /// Halo color.
         #[serde(default = "white")]
         outline: Color,
     },
@@ -280,7 +280,7 @@ pub enum Annotation {
     Emoji {
         /// Identifier.
         id: String,
-        /// Centre of the `size` x `size` box.
+        /// Center of the `size` x `size` box.
         center: Point,
         /// Box side length in pixels.
         size: f64,
@@ -290,7 +290,7 @@ pub enum Annotation {
         /// Rotation about `center`, degrees clockwise.
         #[serde(default)]
         rotation: f64,
-        /// Halo colour.
+        /// Halo color.
         #[serde(default = "white")]
         outline: Color,
     },
@@ -302,7 +302,7 @@ pub enum Annotation {
         bounds: Rect,
         /// Color and opacity.
         color: Color,
-        /// Rotation about the centre of `bounds`, degrees clockwise.
+        /// Rotation about the center of `bounds`, degrees clockwise.
         #[serde(default)]
         rotation: f64,
     },
@@ -327,13 +327,13 @@ pub enum Annotation {
         bounds: Rect,
         /// PNG data URL.
         src: String,
-        /// Rotation about the centre of `bounds`, degrees clockwise.
+        /// Rotation about the center of `bounds`, degrees clockwise.
         #[serde(default)]
         rotation: Option<f64>,
         /// Opacity 0..=1; absent = 1.
         #[serde(default)]
         opacity: Option<f64>,
-        /// Halo colour (ignored when drawing pictures).
+        /// Halo color (ignored when drawing pictures).
         #[serde(default)]
         outline: Option<Color>,
     },
@@ -348,7 +348,7 @@ pub enum Annotation {
         /// Highlighter mode: keeps color alpha, no halo or shadow (v2).
         #[serde(default)]
         highlighter: bool,
-        /// Halo colour.
+        /// Halo color.
         #[serde(default = "white")]
         outline: Color,
     },

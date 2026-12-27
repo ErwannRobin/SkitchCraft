@@ -148,7 +148,7 @@ Types and Backend methods are added by the integrator in `lib/types.ts` and `lib
 ## UI (viewer)
 
 - `CanvasHandle` gains:
-  - `getView(): NormView | null` and `setView(v: NormView)`. `NormView = { zoom: number; fx: number; fy: number }`, where `zoom` = scale / fit scale, and `fx`, `fy` are the centre as fractions of the image size. Two images of different sizes then align proportionally.
+  - `getView(): NormView | null` and `setView(v: NormView)`. `NormView = { zoom: number; fx: number; fy: number }`, where `zoom` = scale / fit scale, and `fx`, `fy` are the center as fractions of the image size. Two images of different sizes then align proportionally.
   - `onViewChange?(v: NormView)`, a prop called on every user-driven view change. Programmatic `setView` calls do not echo.
 - **`app/src/compare/CompareView.tsx`:**
   - Props: `{ backend, left: ImageSummary, right: ImageSummary, onClose(), onSwap() }`.
@@ -160,7 +160,7 @@ Types and Backend methods are added by the integrator in `lib/types.ts` and `lib
 ## UI (workspace)
 
 - **Inspector panel** (`app/src/inspector/InspectorPanel.tsx`), toggled by ⌘I / `view.inspector` / a top-bar button. It shares the right-panel slot with Stickers: tabs Stickers | Info.
-  - File: name, format, pixel size, file size, modified date, colour profile, bit depth, alpha.
+  - File: name, format, pixel size, file size, modified date, color profile, bit depth, alpha.
   - Camera summary: "1/125 s · f/2.8 · ISO 100 · 50 mm (75 mm eq.)", lens, date taken.
   - GPS with a "Contains location" badge, coordinates hidden until clicked.
   - An "All metadata" disclosure table.

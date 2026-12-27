@@ -1,10 +1,10 @@
-// A compact custom colour picker (about 220 px wide): saturation / brightness square, hue slider, hex field, live preview,
-// recent custom colours and a pipette. Opaque colours only. A pick is one `onPick` call (pointer release, Enter, arrow-key
-// burst or a click on a recent colour), never one per pointer move, so a selection gets a single undo step per pick.
+// A compact custom color picker (about 220 px wide): saturation / brightness square, hue slider, hex field, live preview,
+// recent custom colors and a pipette. Opaque colors only. A pick is one `onPick` call (pointer release, Enter, arrow-key
+// burst or a click on a recent color), never one per pointer move, so a selection gets a single undo step per pick.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { t } from '../i18n';
 import type { Color } from '../lib/types';
-import { addCustomColour, formatHex, hsvToRgb, parseHex, rgbToHsv, sameColor, useCustomColours, type Hsv } from './color';
+import { addCustomColor, formatHex, hsvToRgb, parseHex, rgbToHsv, sameColor, useCustomColors, type Hsv } from './color';
 import { Svg } from './icons';
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -38,10 +38,10 @@ function dragHandlers(drag: { current: boolean }, move: (x: number, y: number) =
 }
 
 interface Props {
-  /** The colour in use; the picker starts from it and follows it when it changes from outside. */
+  /** The color in use; the picker starts from it and follows it when it changes from outside. */
   value: Color | null | undefined;
   onPick(c: Color): void;
-  /** A pick that finishes the interaction (Enter, a recent colour): the host may close its popover. */
+  /** A pick that finishes the interaction (Enter, a recent color): the host may close its popover. */
   onDone?(): void;
   /** Starts the pipette. */
   onPipette?(): void;
@@ -53,22 +53,22 @@ export function ColorPicker({ value, onPick, onDone, onPipette, autoFocus = true
   const hsvR = useRef(hsv);
   const [text, setText] = useState<string | null>(null);
   const svRef = useRef<HTMLDivElement>(null);
-  const recents = useCustomColours();
+  const recents = useCustomColors();
   const set = (h: Hsv) => { hsvR.current = h; setHsv(h); setText(null); };
-  /** A grey or black has no hue of its own: keep the one on screen. */
+  /** A gray or black has no hue of its own: keep the one on screen. */
   const fromColor = (c: Color): Hsv => { const n = rgbToHsv(c); return n.s === 0 || n.v === 0 ? { ...n, h: hsvR.current.h } : n; };
 
   useEffect(() => { if (autoFocus) svRef.current?.focus({ preventScroll: true }); }, [autoFocus]);
-  // follow a colour that changed from outside (pipette, another selection)
+  // follow a color that changed from outside (pipette, another selection)
   useEffect(() => {
     if (!value || value.a === 0 || sameColor(hsvToRgb(hsvR.current), { ...value, a: 255 })) return;
     set(fromColor(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value?.r, value?.g, value?.b, value?.a]);
 
-  const colour = hsvToRgb(hsv);
-  const hex = formatHex(colour);
-  const commit = (c: Color = hsvToRgb(hsvR.current)) => { addCustomColour(c); onPick(c); };
+  const color = hsvToRgb(hsv);
+  const hex = formatHex(color);
+  const commit = (c: Color = hsvToRgb(hsvR.current)) => { addCustomColor(c); onPick(c); };
 
   const svDrag = useRef(false), hueDrag = useRef(false);
   const sv = dragHandlers(svDrag, (s, v) => set({ ...hsvR.current, s, v: 1 - v }), () => commit());
@@ -84,7 +84,7 @@ export function ColorPicker({ value, onPick, onDone, onPipette, autoFocus = true
 
   const hexValid = text === null || parseHex(text) !== null;
   return (
-    <div className="cp" role="group" aria-label={t('Custom colour')}>
+    <div className="cp" role="group" aria-label={t('Custom color')}>
       <div ref={svRef} className="cp-sv" role="slider" tabIndex={0} aria-label={t('Saturation and brightness')}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.s * 100)} aria-valuetext={`${t('Saturation')} ${Math.round(hsv.s * 100)}%, ${t('Brightness')} ${Math.round(hsv.v * 100)}%`}
         style={{ backgroundColor: formatHex(hsvToRgb({ h: hsv.h, s: 1, v: 1 })) }} {...sv}
@@ -125,17 +125,17 @@ export function ColorPicker({ value, onPick, onDone, onPipette, autoFocus = true
             }} />
         </label>
         {onPipette && (
-          <button type="button" className="cp-pipette" aria-label={t('Pick a colour from the image')} title={t('Pick a colour from the image')} onClick={onPipette}>
+          <button type="button" className="cp-pipette" aria-label={t('Pick a color from the image')} title={t('Pick a color from the image')} onClick={onPipette}>
             <PipetteIcon />
           </button>
         )}
       </div>
       {recents.length > 0 && (
-        <div className="cp-recents" role="group" aria-label={t('Recent colours')}>
+        <div className="cp-recents" role="group" aria-label={t('Recent colors')}>
           {recents.map((c) => {
             const h = formatHex(c).toUpperCase();
             return (
-              <button key={h} type="button" className="cp-recent" aria-label={h} title={h} aria-pressed={sameColor(c, { ...colour, a: 255 })} style={{ background: h }}
+              <button key={h} type="button" className="cp-recent" aria-label={h} title={h} aria-pressed={sameColor(c, { ...color, a: 255 })} style={{ background: h }}
                 onClick={() => { set(fromColor(c)); commit(c); onDone?.(); }} />
             );
           })}

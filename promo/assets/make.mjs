@@ -1,4 +1,4 @@
-// Makes the promo's own pictures: the sample dashboard in dark colours (dashboard-dark.png), from the same page as
+// Makes the promo's own pictures: the sample dashboard in dark colors (dashboard-dark.png), from the same page as
 // the site's light one (scripts/screenshots/samples/dashboard.html), so the marks land on the same spots.
 // Run it after that page changes: `node promo/assets/make.mjs`. Needs Chrome.
 import { readFileSync, writeFileSync } from 'node:fs';

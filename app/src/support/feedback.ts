@@ -50,7 +50,7 @@ export function feedbackPayload(d: FeedbackDraft, env: { version: string; userAg
   };
 }
 
-/** The start of a bug report about an error of the notification centre: the error as the person saw it (`tr`
+/** The start of a bug report about an error of the notification center: the error as the person saw it (`tr`
  * translates), its English text too when that differs (so the team can find it in the code), then an empty line to
  * write on. */
 export function errorReportMessage(text: string, detail: string | undefined, tr: (s: string, vars?: Record<string, string>) => string): string {

@@ -12,7 +12,7 @@ const BLUE: Color = Color {
 const INK: [u8; 4] = [255, 255, 255, 255];
 const DISC: [u8; 4] = [10, 132, 255, 255];
 
-/// A stamp of radius 50 centred in a 120 px picture: the icon's 24 px grid covers (30, 30)..(90, 90), 2.5 px a unit.
+/// A stamp of radius 50 centered in a 120 px picture: the icon's 24 px grid covers (30, 30)..(90, 90), 2.5 px a unit.
 fn stamp(symbol: StampSymbol, icon: Option<&str>) -> Annotation {
     Annotation::Stamp {
         id: "s".into(),
@@ -55,10 +55,10 @@ fn an_icon_replaces_the_symbol() {
     assert!(w0.is_empty() && w1.is_empty(), "{w0:?} {w1:?}");
     assert_ne!(rocket, fallback);
     assert_ne!(rocket, star);
-    // the disc is still there around the icon, in the stamp's colour
+    // the disc is still there around the icon, in the stamp's color
     assert_eq!(px(&rocket, 60, 14), DISC);
     assert_eq!(px(&rocket, 14, 60), DISC);
-    // the star's centre is ink, and nothing is drawn outside the icon's box
+    // the star's center is ink, and nothing is drawn outside the icon's box
     assert_eq!(at(&star, 12.0, 12.0), INK);
     assert_eq!(px(&star, 60, 24), DISC);
 }

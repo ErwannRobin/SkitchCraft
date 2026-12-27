@@ -320,7 +320,7 @@ fn make_out(
             AVVideoAverageBitRateKey.ok_or_else(missing)?,
             num_i32(bitrate(src, size)),
         )]);
-        let colour = dict(&[
+        let color = dict(&[
             (
                 AVVideoColorPrimariesKey.ok_or_else(missing)?,
                 as_obj(s(AVVideoColorPrimaries_ITU_R_709_2.ok_or_else(missing)?)),
@@ -347,7 +347,7 @@ fn make_out(
             ),
             (
                 AVVideoColorPropertiesKey.ok_or_else(missing)?,
-                dict_obj(colour),
+                dict_obj(color),
             ),
         ]);
         let media = AVMediaTypeVideo.ok_or_else(missing)?;

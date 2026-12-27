@@ -93,7 +93,7 @@ export function glyphMarkup(g: Glyph, color: string): string {
 
 /**
  * Canvas cursor for a drawing tool: a crosshair (hotspot) with the tool's glyph floating at its top right,
- * drawn in the current ink colour with a white keyline so it reads on any image.
+ * drawn in the current ink color with a white keyline so it reads on any image.
  */
 export function toolCursor(g: Glyph, ink: string, kind: 'cross' | 'beam' = 'cross'): string {
   const keyline = g.map((p) => p.stroke

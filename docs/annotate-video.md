@@ -52,11 +52,11 @@ trip (frame count, size, audio kept when the source has audio), crop to odd size
 No new commands. `export_animated_impl`, `prepare_animated_drag` and `edit_animation_impl` dispatch on
 `sc_engine::is_annotatable_video(source)` to `rewrite_video` instead of `rewrite_animation`, with the same per-frame
 closure. `export_animated` / `prepare_animated_drag` take the window and emit `edit-progress` (`{ fraction, stage:
-"Saving video" }`, throttled like `edit_impl`) and honour `cancel_edit` (use `EditGuard`). Performance: when no
+"Saving video" }`, throttled like `edit_impl`) and honor `cancel_edit` (use `EditGuard`). Performance: when no
 annotation reads the pixels under it (pixelate / blur / any redaction kind that samples), render the annotations
 **once** on a transparent RGBA canvas and alpha-blend that overlay on each frame (source-over, straight alpha); only fall
 back to `sc_annotate::render` per frame otherwise. Redaction verification rules stay as for animations.
-`transform_animation` already handles MOV/MP4 (lossless matrix rewrite) and needs no change; the poster honours the
+`transform_animation` already handles MOV/MP4 (lossless matrix rewrite) and needs no change; the poster honors the
 matrix.
 
 ## UI (`app/src`)
@@ -81,7 +81,7 @@ matrix.
   at once; the file made for a drag is kept (`drag_key`: source path, size and time, annotations, crop, name; last 4,
   15 minutes), so dragging the same picture again is instant. For videos subscribe to `backend.onEditProgress` and show the existing
   `ProgressView` (label "Saving video…", Cancel → `backend.cancelEdit`).
-- Copy (⌘C) on a video: the current poster flattened is fine; keep existing behaviour.
+- Copy (⌘C) on a video: the current poster flattened is fine; keep existing behavior.
 - Strings: new user-facing strings go through `t()`; add them to every locale file the way existing keys are.
 - Mock backend (`lib/backend.ts` mock): `probeMedia` reports `.mov/.mp4` as video; `openImage` on one returns a summary
   sized like the mock video; a sample `app/public/mock/sample.mp4` only if one is already there or tiny (<300 KB).

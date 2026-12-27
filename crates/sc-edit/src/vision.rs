@@ -7,7 +7,7 @@ pub use macos::{available, foreground_mask, recognize_text};
 #[cfg(not(target_os = "macos"))]
 pub use fallback::{available, foreground_mask, recognize_text};
 
-/// A word of recognised text: pixels of the image, top-left origin.
+/// A word of recognized text: pixels of the image, top-left origin.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct TextWord {
     pub text: String,
@@ -17,7 +17,7 @@ pub struct TextWord {
     pub h: f64,
 }
 
-/// A line of recognised text with its words.
+/// A line of recognized text with its words.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct TextLine {
     pub text: String,
@@ -129,7 +129,7 @@ mod macos {
             .ok_or_else(|| EditError::Failed("could not wrap the pixels".into()))?;
         // SAFETY: kCGColorSpaceSRGB is a valid constant name.
         let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
-            .ok_or_else(|| EditError::Failed("sRGB colour space unavailable".into()))?;
+            .ok_or_else(|| EditError::Failed("sRGB color space unavailable".into()))?;
         // SAFETY: the provider holds `w * h * 4` bytes matching the declared geometry; `decode` is null.
         unsafe {
             CGImage::new(
@@ -174,7 +174,7 @@ mod macos {
         read_mask(&handler, &observation, img.dimensions())
     }
 
-    /// Recognises the text of the image (on device, Apple Vision): lines with their words, in reading order.
+    /// Recognizes the text of the image (on device, Apple Vision): lines with their words, in reading order.
     pub fn recognize_text(img: &RgbaImage) -> Result<Vec<super::TextLine>, EditError> {
         let (w, h) = img.dimensions();
         if w == 0 || h == 0 {
@@ -188,7 +188,7 @@ mod macos {
         use objc2_vision::{VNRecognizeTextRequest, VNRequestTextRecognitionLevel};
         let cg = cg_image(img)?;
         let (iw, ih) = (f64::from(img.width()), f64::from(img.height()));
-        // Vision boxes are normalised with the origin at the bottom left
+        // Vision boxes are normalized with the origin at the bottom left
         let to_px = |b: objc2_core_foundation::CGRect| -> (f64, f64, f64, f64) {
             let (x, y, bw, bh) = (b.origin.x, b.origin.y, b.size.width, b.size.height);
             (x * iw, (1.0 - y - bh) * ih, bw * iw, bh * ih)

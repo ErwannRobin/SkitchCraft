@@ -1,7 +1,7 @@
 //! Annotation model and CPU rasterizer for flattened export.
 //!
 //! Contract: `docs/phase0/prototype-architecture.md` (section sc-annotate).
-//! Model v3 (rotation, outline colour, curved arrows, emoji); geometry rules in the
+//! Model v3 (rotation, outline color, curved arrows, emoji); geometry rules in the
 //! section "Geometry rules (v3)". Pixels are RGBA8 with straight alpha. Redactions are
 //! applied first (array order), written pixel-exact (no anti-aliasing) and verified;
 //! every other annotation is then drawn in array order.
@@ -14,7 +14,7 @@ mod model;
 mod raster;
 mod text;
 
-pub use arrow::{arrow_centreline, arrow_outline};
+pub use arrow::{arrow_centerline, arrow_outline};
 pub use backdrop::{
     Backdrop, BackdropFill, BackdropGeometry, BackdropLayout, MAX_BACKDROP_PERCENT, PictureBox,
     apply_backdrop, apply_backdrop_around, backdrop_layer, backdrop_layer_around, round_corners,

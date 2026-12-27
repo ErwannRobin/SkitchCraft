@@ -1,5 +1,5 @@
-/* SkitchCraft landing page. The colours come from the app's light and dark themes (app/src/styles.css): the bezels, the
-   pink ink with its white halo. In light mode the page is white and soft grey, for reading; the app's canvas grey stays
+/* SkitchCraft landing page. The colors come from the app's light and dark themes (app/src/styles.css): the bezels, the
+   pink ink with its white halo. In light mode the page is white and soft gray, for reading; the app's canvas gray stays
    inside the demos' windows. In dark mode the page is the app's dark canvas. The app's own chrome is in app-ui.css, the demos' layout in demos.css. */
 
 @font-face {

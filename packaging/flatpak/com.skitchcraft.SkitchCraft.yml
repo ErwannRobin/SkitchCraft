@@ -9,7 +9,7 @@ runtime: org.gnome.Platform
 runtime-version: "51"
 sdk: org.gnome.Sdk
 command: skitchcraft
-# The store metadata (metainfo) is for software centres; the bundle does not need it composed. Off, because
+# The store metadata (metainfo) is for software centers; the bundle does not need it composed. Off, because
 # flatpak-builder 1.2 (Ubuntu 22.04: CI, packaging/linux/Dockerfile) runs appstream-compose, which the SDK no longer has.
 appstream-compose: false
 finish-args:

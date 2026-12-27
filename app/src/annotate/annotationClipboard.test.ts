@@ -20,7 +20,7 @@ describe('annotation clipboard', () => {
     expect(c.id).not.toBe(rect.id);
     expect(c).toMatchObject({ kind: 'rect', bounds: { x: 15, y: 15, width: 20, height: 10 } });
   });
-  it('centres copies that would land off the picture', () => {
+  it('centers copies that would land off the picture', () => {
     const far: RectA = { ...rect, bounds: { x: 500, y: 500, width: 20, height: 10 } };
     const [c] = pasteCopies([far], 5, { width: 100, height: 100 }, { x: 40, y: 60 });
     expect(c).toMatchObject({ bounds: { x: 30, y: 55 } });

@@ -47,7 +47,7 @@ export function palette(st, { tool = null, live = false, disabled = [] } = {}) {
   const dark = st.color === '#1c1c1e';
   return `<nav class="palette" aria-label="${t('Annotation tools')}" style="--ink:${st.color}"${dark ? ' data-ink="dark"' : ''}><div class="tools">${TOOLS.map((t) => `<div class="tool-wrap" data-wrap="${t.id}"><button type="button" class="tool${t.variants ? ' has-variants' : ''}" data-tool="${t.id}" aria-pressed="${t.id === tool}" aria-label="${t.label}" title="${t.label} (${t.key})"${disabled.includes(t.id) ? ' disabled' : ''}${off}>${glyph(toolGlyph(t.id, st), 26)}</button></div>`).join('')}</div>
     <hr class="divider">
-    ${well('color', t('Colour: {name}', { name: t(PALETTE.find((p) => p[1] === st.color)?.[0] ?? st.color) }), `<span class="swatch" style="background:${st.color}"></span>`)}
+    ${well('color', t('Color: {name}', { name: t(PALETTE.find((p) => p[1] === st.color)?.[0] ?? st.color) }), `<span class="swatch" style="background:${st.color}"></span>`)}
     ${well('border', t('Border'), st.outline === 'none' ? '<span class="swatch swatch-none"></span>' : `<span class="swatch ring-swatch" style="border-color:${st.outline}"></span>`)}
     ${well('size', sized ? t('Size') : t('Size: not for this tool'), glyph('weight', 26), !sized)}</nav>`;
 }
@@ -62,7 +62,7 @@ const CMDS = [
   ['rotl', t('Rotate image left'), t('Rotate the picture left.')], ['rotr', t('Rotate image right'), t('Rotate the picture right.')],
   ['fliph', t('Flip horizontal'), t('Flip the picture.')], ['flipv', t('Flip vertical'), t('Flip the picture.')],
   ['angle', t('Rotate by angle…'), t('Turn the picture to any angle.')], ['resize', t('Resize…'), t('Resize the picture.')],
-  ['adjust', t('Adjust colours…'), t('Brightness, contrast, saturation, exposure and temperature.')],
+  ['adjust', t('Adjust colors…'), t('Brightness, contrast, saturation, exposure and temperature.')],
 ];
 export const HIDE_CLEAR = `<button type="button" class="ctx-btn" data-do="hide" aria-label="${t('Hide annotations')}" aria-pressed="false">${icon('hide')}<span class="lbl">${t('Hide annotations')}</span></button><button type="button" class="ctx-btn" data-do="clear" aria-label="${t('Clear annotations')}">${icon('trash')}<span class="lbl">${t('Clear annotations')}</span></button>`;
 

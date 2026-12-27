@@ -30,7 +30,7 @@ export function safeLinkUrl(url: string): string | null {
   } catch { return null; }
 }
 
-/** What a link shows on hover: the address (middle-ellipsised to at most `max` chars, default 80), or null for a page link (the caller says "Page n"). */
+/** What a link shows on hover: the address (middle-ellipsized to at most `max` chars, default 80), or null for a page link (the caller says "Page n"). */
 export function linkText(link: PdfLink, max = 80): string | null {
   const u = link.url;
   if (u === undefined) return null;
@@ -111,7 +111,7 @@ export function mergeLineBoxes(boxes: { x: number; y: number; w: number; h: numb
 export type LinkTarget = { url: string } | { page: number };
 
 const CLEAR = { r: 0, g: 0, b: 0, a: 0 };
-/** A link note: an invisible highlight (alpha 0, so it draws nothing even where annotations are rasterised) that carries `link`. */
+/** A link note: an invisible highlight (alpha 0, so it draws nothing even where annotations are rasterized) that carries `link`. */
 const makeNote = (id: string, box: { x: number; y: number; w: number; h: number }, link: LinkNote): Annotation =>
   ({ kind: 'highlight', id, bounds: { x: box.x, y: box.y, width: box.w, height: box.h }, color: CLEAR, link });
 

@@ -1,6 +1,6 @@
 /* The feedback page: the app's "Send feedback" sheet (app/src/support/support.css and the rules it builds on, in
    app/src/styles.css, platform/platform.css and session/session.css), ported by hand and scoped to .sc. app-ui.css
-   gives the colours, the buttons and the light and dark themes. */
+   gives the colors, the buttons and the light and dark themes. */
 .sc [hidden] { display: none !important; }
 .sc .about-card { padding: 22px 24px 18px; border-radius: 14px; background: var(--pop); border: 1px solid var(--pop-border);
   box-shadow: 0 24px 60px rgba(0,0,0,.18); color: var(--text); text-align: center; display: grid; gap: 8px; justify-items: center; animation: pop-in var(--dur) var(--ease); }

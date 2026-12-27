@@ -50,7 +50,7 @@ enumeration has a documented fallback (section 4).
 - Bad: a new sign-in `status` `"confirmed"` sent to 0.3.0, if that app keeps polling forever on it.
 
 **S3 Defaults are forever.** A request from the oldest supported app, with none of the newer fields, gets the
-behaviour of its release.
+behavior of its release.
 - Good: `GET /api/share/exports` with no `limit`, `folder` or `tag` answers the first page of everything, newest
   first. Folders never hide a picture from an app that does not know them.
 - Bad: `POST /api/account/checkout` without `plan` starts a checkout for a new "Team" plan. Without `plan` it means
@@ -132,12 +132,12 @@ with `future_sample!`, the TypeScript ones with `import.meta.glob`. The same fal
 | `format` | `FORMATS` in `share-image.js` | `png`, `jpeg`, `webp` | show the file through its `url` only; never guess an extension. The app reads it as a string and never acts on it |
 | `kind` (new, 5.3 F) | publications | `image` | a generic card; the file is never put in an `<img>`, not even its `thumb_url`. Done in 1.3 (`thumbnailOf` in `cloud.ts`) |
 | list `sort` (new, 5.3 G) | `GET /api/share/exports?sort=` | `newest`, `oldest`, `title`, `views`, `size`, `expiry` | a request: the service answers `400 bad_request` to a value it does not know, so the app only sends values it got from this list |
-| sidecar annotation `kind` | `buildSidecar` | `arrow`, `rect`, `ellipse`, `text`, `marker`, `stamp`, `emoji`, `highlight`, `redaction`, `pen`, `highlighter`, `image` | stored as it came; readers give `{kind: "generic", original_kind}` with its place, colour and text (5.3 O). Done in 1.7 (`readSidecar` in `share.js`, `sidecarFromWire` in `cloud.ts`) |
+| sidecar annotation `kind` | `buildSidecar` | `arrow`, `rect`, `ellipse`, `text`, `marker`, `stamp`, `emoji`, `highlight`, `redaction`, `pen`, `highlighter`, `image` | stored as it came; readers give `{kind: "generic", original_kind}` with its place, color and text (5.3 O). Done in 1.7 (`readSidecar` in `share.js`, `sidecarFromWire` in `cloud.ts`) |
 | `subscription.status` | Stripe, via `billing.js` | `active`, `trialing`, `past_due` (count as Pro), then `canceled`, `unpaid`, `incomplete`, `incomplete_expired`, `paused` | show nothing about it; the plan and the capabilities decide what is shown (the app only tests `!== 'canceled'` to list the subscription among what a deletion erases) |
 | `subscription.interval` | Stripe | `month`, `year` | no interval shown |
 | `subscription.plan` (new, 1.2) | `planOfPrice()` in `billing.js` | `pro`, `studio` | not shown; the account's `plan_label` is |
 | sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | stop polling and show a generic error ("Signing in did not work. Try again."). Done in 1.5 (`signInStatusFromWire`, `pollSignIn` in `cloud.ts`) |
-| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5), `sidecar_too_new` (1.7), `document_separate` (1.6) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "SkitchCraft Cloud could not do this." (since 1.9), 5xx "Sharing failed. Try again later."; honour `Retry-After` and `action` |
+| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5), `sidecar_too_new` (1.7), `document_separate` (1.6) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "SkitchCraft Cloud could not do this." (since 1.9), 5xx "Sharing failed. Try again later."; honor `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
 | `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
@@ -263,7 +263,7 @@ ignored. A new title moves the slug (when its words change) and the former slug 
 addresses answer `301` to the new ones; `/s/<id>` never changes. Answers the publication (200). `folder_id`: an id or
 null (the root); an id that is not one of the owner's folders (deleted on another device) puts the picture at the root.
 `tags`: the full list of the picture's tags (at most `limits.tags_per_picture`, else `400 too_many_tags`; a name that is
-empty or too long: `400 invalid_name`); a name not used yet creates the tag with a default colour; names that compare
+empty or too long: `400 invalid_name`); a name not used yet creates the tag with a default color; names that compare
 equal count once and an existing tag keeps its name. A change of folder or tags moves `updated_at`; the last write wins
 on each field.
 
@@ -290,8 +290,8 @@ page. Built in `site/src/share-folders.js`; storage in migration `0005_folders_t
 - `GET /api/share/tags` → `{tags: [{name, color, count}]}`, sorted by key. `color` is `#rrggbb`; `count` counts
   pictures that are not deleted. A tag stays listed with `count` 0 until it is deleted.
 - `PATCH /api/share/tags/<name>` `{name?, color?}` → the tag. A new name renames it on every picture (the old name is
-  not kept); onto a name that exists, the two become one (it keeps that tag's colour unless `color` is given). A new
-  case only changes how it is written. `404 tag_not_found`; `400 invalid_name`; `400 bad_request` for a colour that is
+  not kept); onto a name that exists, the two become one (it keeps that tag's color unless `color` is given). A new
+  case only changes how it is written. `404 tag_not_found`; `400 invalid_name`; `400 bad_request` for a color that is
   not `#rrggbb`. `DELETE /api/share/tags/<name>` → `204` (also when it no longer exists): removed from every picture.
 - A tag in a path or query: percent-encoded (spaces, `/`, `%`, any script), decoded, NFC, trimmed (inner spaces
   collapsed), compared by its key (NFC, then lower case). A path that cannot be decoded: `400 bad_request`.
@@ -369,7 +369,7 @@ Built in `site/src/account.js` (1.5); storage in migration `0006_sign_in_code_ac
 - `DELETE /api/account` (device key of a signed-in account) → `204`. `409 not_signed_in` for a device that never signed
   in (`404 not_found` for a key the service has never seen, as `POST /api/account/sign-out`), `503 unavailable` when Stripe cannot cancel the subscription (then nothing is deleted). Afterwards every key of
   the account answers `401 key_revoked`.
-- What a deletion erases, at once: the Stripe subscription (cancelled now, no refund), every picture (rows, files in R2,
+- What a deletion erases, at once: the Stripe subscription (canceled now, no refund), every picture (rows, files in R2,
   cached copies, former slugs, tags on them, abuse reports about them), folders, tags, namespaces and their aliases,
   web library sessions and links, sign-in requests, the subscription row and the account row. What stays: the device
   keys as hashes, revoked (so they answer `key_revoked`); an empty owner row with `deleted_at`; security events (no
@@ -464,7 +464,7 @@ Owner decision 11, built in mission 1.6.
   `limits.max_document_bytes` (90 MiB; `413 too_large`), and the owner's storage, counting the copy it replaces
   (`403 quota_exceeded`, the code the apps already know). All of these are checked **before a byte is read**. The body
   then goes straight to R2 (`FixedLengthStream` of the declared length), under a new key each time. Once stored, the
-  service reads back only its first 64 KiB and last 1 MiB to recognise the file (`checkDocumentEnds`: the stored
+  service reads back only its first 64 KiB and last 1 MiB to recognize the file (`checkDocumentEnds`: the stored
   OpenRaster `mimetype` entry first, `skitchcraft/document.json` in the central directory); anything else is erased
   (`400 bad_document`) and the former copy stays. Then the row points to the new key and the former object is
   deleted. The `.skitchcraft` version comes from the optional `X-SkitchCraft-Document-Version` header (1 to 999,
@@ -529,7 +529,7 @@ in R2 at `x/<id>.json`. No route serves it yet; every reader to come uses the re
   1. A missing step gives nothing rather than a guess. A file newer than the reader (after a rollback) is read as far
   as it can be. Neither reader ever throws.
 - An annotation kind the reader does not know is kept: stored as it came, read as `{kind: "generic", original_kind,
-  …}` with its place, colour and text. A new kind is a new value of an enumeration (S2): this fallback is what makes
+  …}` with its place, color and text. A new kind is a new value of an enumeration (S2): this fallback is what makes
   it safe.
 - A new version: raise `SIDECAR_SCHEMA_VERSION` on the service first (S4), add its upgrade step to both readers, then
   let the app write it.
@@ -606,7 +606,7 @@ or `site/migrations/`:
 - [ ] The migration works with the previous Worker (S8): `cd site && npm run rollback-check -- origin/main` runs the
       Worker of `main` on this branch's migrations.
 - [ ] App side: unknown fields ignored, defaults for every non-identity field, no address built, no figure in a
-      string, `message` and `Retry-After` honoured (C1–C6).
+      string, `message` and `Retry-After` honored (C1–C6).
 - [ ] `site/openapi.json` is updated (5.3 L): a new route, field, status or error code is in it (`npm test` in `site/`
       fails on a route missing on either side, and on an answer that does not match it).
 - [ ] A new request of the app, or a field it starts reading, is recorded in `site/test/contract/unreleased/`.
@@ -625,7 +625,7 @@ every recorded version on every change. A frozen folder is never edited. The ste
 - **Tags are known by their name** (decided by the owner, 19 December 2026). URLs use the name:
   `PATCH /api/share/tags/<name>`, `DELETE /api/share/tags/<name>`, `?tag=<name>`. Permanent rules: the name is
   percent-encoded in a path or query (the app and the service never build it by hand); names are compared without
-  case after Unicode NFC normalisation; leading and trailing spaces are trimmed; a name has a maximum length from
+  case after Unicode NFC normalization; leading and trailing spaces are trimmed; a name has a maximum length from
   `GET /api/share/config`. A rename is `PATCH` on the old name, and the old name is not kept as an alias.
 - **`POST /api/share/exports/batch` has a maximum size** (built in 1.3): `limits.batch_max` in
   `GET /api/share/config` (500 ids), and `413 too_large` above it. The app splits a larger selection into several

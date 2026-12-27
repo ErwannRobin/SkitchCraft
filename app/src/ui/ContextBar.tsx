@@ -1,6 +1,6 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
 // selected elements (shape and fill, text background, size, a stamp's text, a step's number, an obscured area's shape,
-// the strength of the spotlights' dim layer). The colour and the border are not here: the left strip has them.
+// the strength of the spotlights' dim layer). The color and the border are not here: the left strip has them.
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
@@ -38,10 +38,10 @@ const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
 function Swatches({ label, caption, choices, value, onPick }: {
   label: string; /** Text shown before the swatches. */ caption?: string; choices: { name: string; color: Color | null }[]; value: Color | null | undefined; onPick(c: Color | null): void;
 }) {
-  const pop = usePopover(true); // the colour picker: Tab moves between its controls
+  const pop = usePopover(true); // the color picker: Tab moves between its controls
   const custom = !!value && value.a > 0 && !choices.some((c) => same(c.color, value));
   const hex = custom && value ? formatHex(value).toUpperCase() : '';
-  const customTitle = `${t(label)}: ${hex || t('Custom colour…')}`;
+  const customTitle = `${t(label)}: ${hex || t('Custom color…')}`;
   const pipette = () => { pop.close(false); startEyedropper(onPick); };
   return (
     <div className="ctx-group" role="group" aria-label={label}>
@@ -49,24 +49,24 @@ function Swatches({ label, caption, choices, value, onPick }: {
       <span className="ctx-group" role="radiogroup" aria-label={label}>
         {choices.map((c) => (
           <button key={c.name} type="button" role="radio" aria-checked={c.color ? same(c.color, value) : !value} className="ctx-sw" title={`${t(label)}: ${t(c.name)}`} aria-label={t(c.name)}
-            // keeps the focus where it is: a text being typed takes the colour instead of closing
+            // keeps the focus where it is: a text being typed takes the color instead of closing
             onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(c.color)}>
             <span className={`swatch${!c.color || c.color.a === 0 ? ' swatch-none' : ''}`} style={c.color && c.color.a > 0 ? { background: rgb(c.color) } : undefined} />
           </button>
         ))}
         <span className="ctx-pop" ref={pop.root}>
-          <button type="button" data-trigger role="radio" aria-checked={custom} className="ctx-sw" title={customTitle} aria-label={hex ? `${t('Custom colour…')} ${hex}` : t('Custom colour…')}
+          <button type="button" data-trigger role="radio" aria-checked={custom} className="ctx-sw" title={customTitle} aria-label={hex ? `${t('Custom color…')} ${hex}` : t('Custom color…')}
             aria-haspopup="dialog" onClick={() => pop.setOpen(!pop.open)}>
             <span className={`swatch${custom ? '' : ' swatch-custom'}`} style={custom && value ? { background: rgb(value) } : undefined} />
           </button>
           {pop.open && (
-            <div className="pop center cp-pop" role="dialog" aria-label={t('Custom colour')}>
+            <div className="pop center cp-pop" role="dialog" aria-label={t('Custom color')}>
               <ColorPicker value={value} onPick={onPick} onDone={() => pop.close()} onPipette={pipette} />
             </div>
           )}
         </span>
       </span>
-      <button type="button" className="ctx-sw ctx-pipette" title={t('Pick a colour from the image')} aria-label={t('Pick a colour from the image')} onClick={pipette}>
+      <button type="button" className="ctx-sw ctx-pipette" title={t('Pick a color from the image')} aria-label={t('Pick a color from the image')} onClick={pipette}>
         <PipetteIcon />
       </button>
     </div>
@@ -104,7 +104,7 @@ const CORRECTIONS: { id: CorrectionKind; label: string; hint: string; icon: Reac
 export const TILT_LIMIT = 45;
 const PX_PER_DEG = 7;
 
-/** A ruler that slides under a fixed centre mark: drag it (or scroll) to straighten; double-click resets. */
+/** A ruler that slides under a fixed center mark: drag it (or scroll) to straighten; double-click resets. */
 export function TiltDial({ value, onChange, label }: { value: number; onChange(v: number): void; label?: string }) {
   const W = 260, H = 34, c = W / 2;
   const drag = useRef<{ x: number; v: number } | null>(null);
@@ -322,7 +322,7 @@ function StepNumber({ label, value, onSet }: { label: string; value: number; onS
   );
 }
 
-/** A stamp's kind (its sign and colour together): picked as icons, not as a colour. Advanced mode: a stamp with an icon
+/** A stamp's kind (its sign and color together): picked as icons, not as a color. Advanced mode: a stamp with an icon
  * of its own (StampIcons) keeps it, and no kind is then shown as picked, since no kind's sign is what is drawn. Simple
  * mode (no Icon section): the click gives what the kind shows (annotate/restyle.ts, `stampOfKind`). */
 function StampKinds({ annot, stamps, simple }: { annot: AnnotatorApi; stamps: Extract<Annotation, { kind: 'stamp' }>[]; simple: boolean }) {
@@ -349,7 +349,7 @@ const SYMBOL_LABEL: Record<StampSymbol, string> = {
 
 /**
  * A stamp's sign, apart from its kind (advanced mode): the built-in symbols first, then any bundled icon ("More icons…",
- * ui/IconPicker.tsx). The disc's colour, the text, the size and the border stay as they are. `symbol` stays the sign
+ * ui/IconPicker.tsx). The disc's color, the text, the size and the border stay as they are. `symbol` stays the sign
  * drawn where the icon is not known (an older app, an icon gone from the set).
  */
 function StampIcons({ symbol, icon, onSymbol, onIcon }: { symbol: StampSymbol; icon: string | null; onSymbol(s: StampSymbol): void; onIcon(id: string): void }) {
@@ -404,7 +404,7 @@ function ImageOpacity({ annot, image }: { annot: AnnotatorApi; image: Extract<An
 function MeasureChoices({ annot }: { annot: AnnotatorApi }) {
   const st = annot.style, tol = clampTolerance(st.measureTolerance);
   const scaleTip = t('Pixels of the picture per logical pixel (2x for a Retina capture)');
-  const tolTip = t('How much the colour may change before an edge is found');
+  const tolTip = t('How much the color may change before an edge is found');
   return (
     <>
       <div className="ctx-group" role="radiogroup" aria-label={t('Picture scale')} title={scaleTip}>
@@ -425,7 +425,7 @@ function MeasureChoices({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
-/** The options of the selected elements: only what the left tool strip lacks (no colour or border), and the size, clearer
+/** The options of the selected elements: only what the left tool strip lacks (no color or border), and the size, clearer
  * here than in the strip. `simple` (simple mode): no size and no stamp icons. Nothing when the selection has no option. */
 function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items: Annotation[]; simple?: boolean }) {
   const sizeCtx = items.map((a) => sizeContext('select', undefined, sizeSubject(a))).find((c) => c !== null) ?? null;
@@ -540,7 +540,7 @@ function ShapeToolChoices({ annot }: { annot: AnnotatorApi }) {
 interface Pos { x: number; y: number }
 const GAP = 12, EDGE = 8;
 
-/** Where a `w` x `h` bar goes in a `W` x `H` area so it covers as little of `avoid` as possible: the usual top centre
+/** Where a `w` x `h` bar goes in a `W` x `H` area so it covers as little of `avoid` as possible: the usual top center
  * when it is clear, else above, below, beside the content, or the bottom. */
 export function placeBar(W: number, H: number, w: number, h: number, avoid: Rect | null): Pos {
   const cx = (x: number) => Math.max(EDGE, Math.min(W - w - EDGE, x)), cy = (y: number) => Math.max(EDGE, Math.min(H - h - EDGE, y));

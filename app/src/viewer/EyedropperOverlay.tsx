@@ -1,5 +1,5 @@
 // The pipette over the canvas: a transparent layer that swallows every pointer event (so no tool or selection sees
-// them), shows a loupe with the colour under the pointer, and hands the clicked colour to the eyedropper store.
+// them), shows a loupe with the color under the pointer, and hands the clicked color to the eyedropper store.
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
 import type { Color } from '../lib/types';
@@ -12,7 +12,7 @@ const LOUPE_W = 112, LOUPE_H = 34;
 
 interface Props {
   vp: Size;
-  /** The picture's colour at a point of the viewport (CSS px), or null outside the picture. */
+  /** The picture's color at a point of the viewport (CSS px), or null outside the picture. */
   sample(x: number, y: number): Color | null;
 }
 
@@ -53,7 +53,7 @@ export function EyedropperOverlay({ vp, sample }: Props) {
   const color = hover?.color ?? null;
   const pos = hover ? loupePosition(hover, vp, LOUPE_W, LOUPE_H) : null;
   return (
-    <div ref={root} className="eyedrop-overlay" role="application" aria-label={t('Pick a colour from the image')}
+    <div ref={root} className="eyedrop-overlay" role="application" aria-label={t('Pick a color from the image')}
       onPointerDown={(e) => {
         e.stopPropagation();
         if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { e.preventDefault(); cancelEyedropper(); return; }
@@ -70,7 +70,7 @@ export function EyedropperOverlay({ vp, sample }: Props) {
       onPointerLeave={() => { at.current = null; setHover(null); }}
       onPointerCancel={swallow} onDoubleClick={swallow} onClick={swallow}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-      <div className="eyedrop-hint">{t('Click the image to pick a colour. Esc cancels.')}</div>
+      <div className="eyedrop-hint">{t('Click the image to pick a color. Esc cancels.')}</div>
       {hover && pos && (
         <div className="eyedrop-loupe" style={{ left: pos.left, top: pos.top }} aria-live="off">
           <span className={`eyedrop-chip${color ? '' : ' none'}`} style={color ? { background: formatHex(color) } : undefined} />

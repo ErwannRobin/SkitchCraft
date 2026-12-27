@@ -4,7 +4,7 @@ import { GLYPHS, glyphMarkup } from './icons.js';
 import { key, t } from './i18n.js';
 
 export const FONT = "'Arial Rounded MT Bold', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif";
-// The names stay in English (studio.js looks colours up by name): show them through t().
+// The names stay in English (studio.js looks colors up by name): show them through t().
 export const PALETTE = [
   [key('Pink'), '#f0326e'], [key('Red'), '#e83030'], [key('Orange'), '#ff9500'], [key('Yellow'), '#ffcc00'], [key('Green'), '#34c759'],
   [key('Blue'), '#0a84ff'], [key('Purple'), '#af52de'], [key('Black'), '#1c1c1e'], [key('White'), '#ffffff'],
@@ -21,8 +21,8 @@ const n = (v) => +v.toFixed(1);
 const ruler = document.createElement('canvas').getContext('2d');
 export function measure(text, size) { ruler.font = `bold ${size}px ${FONT}`; return ruler.measureText(text).width; }
 
-/** The arrow's centreline: straight, or the circular arc through `via`. */
-function centre(a, b, via) {
+/** The arrow's centerline: straight, or the circular arc through `via`. */
+function center(a, b, via) {
   const straight = () => {
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, T = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
     return { at: (t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }), tan: () => T };
@@ -44,7 +44,7 @@ function centre(a, b, via) {
 
 /** The app's tapered arrow: one closed outline. */
 export function arrowOutline(a, b, via, w) {
-  const c = centre(a, b, via), N = 64, ell = [0];
+  const c = center(a, b, via), N = 64, ell = [0];
   let prev = a;
   for (let k = 1; k <= N; k++) { const q = c.at(k / N); ell.push(ell[k - 1] + Math.hypot(q.x - prev.x, q.y - prev.y)); prev = q; }
   const L = ell[N];
@@ -194,7 +194,7 @@ export function hit(items, p, tol) {
   return -1;
 }
 
-/** Canvas cursor of a drawing tool: a crosshair with the tool's glyph in the ink colour. */
+/** Canvas cursor of a drawing tool: a crosshair with the tool's glyph in the ink color. */
 export function toolCursor(id, ink) {
   const g = GLYPHS[id], lines = 'M10 36v6M10 48v6M1 45h6M13 45h6';
   const key = g.map((p) => (p.stroke ? `<path d="${p.d}" fill="none" stroke="#fff" stroke-width="${p.stroke + 3}" stroke-linecap="round" stroke-linejoin="round"/>` : `<path d="${p.d}" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`)).join('');
@@ -221,7 +221,7 @@ export function redactCanvas(source, k, box, mode) {
       g.drawImage(source, box.x * k, box.y * k, box.width * k, box.height * k, 0, 0, c.width, c.height);
       return c;
     }
-    // erase: a blend of the colours around the area
+    // erase: a blend of the colors around the area
     const N = 8, m = 10;
     c.width = N; c.height = N;
     const strip = (x, y, w, h, cols, rows) => {

@@ -76,7 +76,7 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
       steps: [
         { key: 'v', len: 0.2 },
         { click: pic(1400, 300) },
-        { click: tool(ui('Colour')) },
+        { click: tool(ui('Color')) },
         { click: { sel: '[role=menuitemradio]', text: ui('Blue') } },
         { wait: 0.3 },
         { click: { sel: '.ctx-icon', text: ui('Ellipse') } },
@@ -155,7 +155,7 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
         { key: 'Escape', len: 0.3, zoom: [1] },
       ],
     },
-    // a landscape from the filmstrip: crop it, then its colours (the advanced tools)
+    // a landscape from the filmstrip: crop it, then its colors (the advanced tools)
     edit: {
       needs: 'dashboard', leaves: 'landscape',
       steps: [
@@ -168,7 +168,7 @@ export function scenes({ lang = 'en', theme = 'light', ui = (s) => s } = {}) {
         { click: { sel: '.ctx-btn.primary' }, check: count('.sb-crop') },
         { wait: 0.3 },
         { click: { sel: '.adv-switch' }, unless: '.adv-switch.on' },
-        { click: { sel: '.cmd-btn', text: ui('Adjust colours…') } },
+        { click: { sel: '.cmd-btn', text: ui('Adjust colors…') } },
         { drag: [{ sel: 'input[type=range]', nth: 1, fx: 0.5 }, { sel: 'input[type=range]', nth: 1, fx: 0.78 }], span: 0.6, zoom: [1.35] },
         { drag: [{ sel: 'input[type=range]', nth: 4, fx: 0.5 }, { sel: 'input[type=range]', nth: 4, fx: 0.85 }], span: 0.6, go: 0.4 },
         { wait: 0.3 },

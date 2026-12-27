@@ -87,7 +87,7 @@ const concat = (parts) => {
   return out;
 };
 
-/** A PNG of `width` × `height` pixels of one opaque colour (the strip's background). */
+/** A PNG of `width` × `height` pixels of one opaque color (the strip's background). */
 export async function solidPng(width, height, [r, g, b] = STRIP_BACKGROUND) {
   const row = new Uint8Array(1 + width * 3);
   for (let x = 0; x < width; x++) row.set([r, g, b], 1 + x * 3);

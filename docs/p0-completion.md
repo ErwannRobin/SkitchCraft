@@ -62,14 +62,14 @@ API in `crates/sc-capture/src/lib.rs` (signatures are fixed): `capabilities()`, 
   - `screen`: `-D <n>`, where n is the 1-based index of the display under the mouse pointer in `CGGetActiveDisplayList` order. Fall back to the main display.
   - `window`: `-i -W -o` (interactive window picker, no shadow), with the system's own tool; otherwise the app's own overlays, then `-l <id> -o` (decision D13, update; a timed capture takes `-R`, to keep the menus).
   - `region`: `-i -s` (interactive selection), with the system's own tool; otherwise the app's own overlays, then `-R x,y,w,h` (decision D13, update).
-  - Exit with no output file = the user cancelled → `Ok(None)`. Poll `cancel` every 50 ms; when it is raised, kill the child and return `Cancelled`.
+  - Exit with no output file = the user canceled → `Ok(None)`. Poll `cancel` every 50 ms; when it is raised, kill the child and return `Cancelled`.
 - Permission: `CGPreflightScreenCaptureAccess()` → `Granted` / `Denied`; `request_permission` calls `CGRequestScreenCaptureAccess()` (the OS prompts once per app), then re-checks. `capture` returns `PermissionDenied` without running the tool when preflight is false. Link CoreGraphics through `objc2-core-graphics` or a small `extern "C"` block.
 - `open_permission_settings`: `open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"`.
 - `capabilities`: all three modes, `system_picker: true`.
 
 **Windows**
 - `screen`: GDI `BitBlt` (`SRCCOPY | CAPTUREBLT`) of the monitor under the cursor (`MonitorFromPoint` + `GetMonitorInfoW`), BGRA → RGBA with alpha forced to 255. The app is per-monitor DPI aware, so the result is in physical pixels.
-- `window` and `region` with the system's own tool (otherwise the app's own overlays, then GDI: decision D13, update): launch the system Snipping overlay (`ShellExecuteW(... "ms-screenclip:" ...)`), then wait for the clipboard sequence number (`GetClipboardSequenceNumber`) to change and read the image. Poll every 100 ms, honour `cancel`, and time out after 120 s (→ `Ok(None)`). The overlay offers its own modes; say so in `notes`.
+- `window` and `region` with the system's own tool (otherwise the app's own overlays, then GDI: decision D13, update): launch the system Snipping overlay (`ShellExecuteW(... "ms-screenclip:" ...)`), then wait for the clipboard sequence number (`GetClipboardSequenceNumber`) to change and read the image. Poll every 100 ms, honor `cancel`, and time out after 120 s (→ `Ok(None)`). The overlay offers its own modes; say so in `notes`.
 - Permission: `NotNeeded`. `capabilities`: all three modes, `system_picker: true`.
 
 **Elsewhere:** `capabilities().modes` is empty; `capture` returns `Unavailable`.
@@ -105,9 +105,9 @@ A session is **orphaned** when its `pid` is not a running process (reuse the liv
 
 JSON (`EditOp` in `types.ts`): `{op:"rotateAngle", degrees, fill:"crop"|"expand"}`, `{op:"resize", width, height}`, `{op:"adjust", exposure, temperature, brightness, contrast, saturation}`.
 
-- **rotateAngle**: clockwise on screen, −45 ≤ degrees ≤ 45 (else `Invalid`). Bilinear sampling on premultiplied alpha, centre to centre. The output size is normative and mirrored by `rotateAngleDims` in `app/src/edit/editDims.ts`. With θ = |degrees| in radians, c = cos θ, s = sin θ:
+- **rotateAngle**: clockwise on screen, −45 ≤ degrees ≤ 45 (else `Invalid`). Bilinear sampling on premultiplied alpha, center to center. The output size is normative and mirrored by `rotateAngleDims` in `app/src/edit/editDims.ts`. With θ = |degrees| in radians, c = cos θ, s = sin θ:
   - `expand`: `ceil(w·c + h·s − 1e-6)` × `ceil(w·s + h·c − 1e-6)`; uncovered pixels are transparent.
-  - `crop`: k = min(w / (w·c + h·s), h / (w·s + h·c)), output `max(1, floor(k·w + 1e-6))` × `max(1, floor(k·h + 1e-6))`, centred. Every output pixel is image content.
+  - `crop`: k = min(w / (w·c + h·s), h / (w·s + h·c)), output `max(1, floor(k·w + 1e-6))` × `max(1, floor(k·h + 1e-6))`, centered. Every output pixel is image content.
   - Point map: p′ = R(θ_signed)·(p − (w/2, h/2)) + (W′/2, H′/2), with x′ = c·dx − s·dy and y′ = s·dx + c·dy (screen y down). This is the same as `editPointMap`.
 - **resize**: exact `width × height`, each in 1..=65 536, result ≤ `max_pixels`. Lanczos3; reuse the resampling code of `upscale`. Progress and cancel as in other long ops. Point map: scale by (W′/w, H′/h).
 - **adjust**: see [Adjustments](#adjustments-normative). All zeros returns an identical copy. Use per-channel LUTs for exposure, temperature, brightness and contrast, then saturation per pixel; parallel with rayon.
@@ -359,16 +359,16 @@ Preferences live in the DB through `prefGet` / `prefSet` (keys above). UI-only c
 - **Filled shapes:** `ToolStyle.shapeFill`. The shape popover gets a Fill toggle (outline / filled) for rect, round rect and ellipse.
   - New shapes: `fill = color` (opaque), stroke unchanged.
   - With a selection, toggling fill applies to the selected rect and ellipse annotations (one undo step).
-  - Recolouring a filled shape recolours its fill too. Highlight boxes are unaffected.
+  - Recoloring a filled shape recolors its fill too. Highlight boxes are unaffected.
 - **Crop ratios:** `cropRatio` / `setCropRatio` (toolState). The crop tool's palette popover lists `CROP_RATIOS` plus a portrait toggle (disabled for free and 1:1).
   - `original` = the document's aspect ratio. Drawing and corner-resizing keep the ratio, anchored at the opposite corner and clamped to the image; edge handles keep the ratio by resizing the other side symmetrically.
-  - Changing the ratio refits an open draft to the largest rect of that ratio, centred in the draft.
+  - Changing the ratio refits an open draft to the largest rect of that ratio, centered in the draft.
   - Enter applies, as today.
 - **Undo memory limit (PRD §6.2):** at most 100 undo steps; older steps are dropped (with their crop and image entries). Derived documents referenced only by dropped steps are then closed by App's existing sweep.
 
 ### Edit (edit UI)
 
-New image commands in `IMAGE_COMMANDS`: `rotateAngle` "Rotate by angle…" (keywords straighten, level, tilt, horizon), `resize` "Resize…", `adjust` "Adjust colours…" (brightness, contrast, saturation, exposure, temperature).
+New image commands in `IMAGE_COMMANDS`: `rotateAngle` "Rotate by angle…" (keywords straighten, level, tilt, horizon), `resize` "Resize…", `adjust` "Adjust colors…" (brightness, contrast, saturation, exposure, temperature).
 
 - **Rotate by angle:** mode bar with a slider −45…45° (0.1° steps, numeric field, ⌥-drag fine), Crop / Expand toggle, Reset, Apply.
   - Preview: `preview.rotation` = angle (ImageCanvas rotates the view like the rotation gesture), plus a rule-of-thirds grid overlay that stays axis-aligned. With Crop, also a dimmed outline of the crop rectangle.
@@ -382,12 +382,12 @@ New image commands in `IMAGE_COMMANDS`: `rotateAngle` "Rotate by angle…" (keyw
 - **Annotation mapping** through the new ops (`transform.ts`):
   - `rotateAngle`:
     - points map affinely;
-    - rect, ellipse, highlight, text, marker, stamp and emoji re-centre and add the angle to `rotation`;
+    - rect, ellipse, highlight, text, marker, stamp and emoji re-center and add the angle to `rotation`;
     - arrows and pens map their points;
     - redactions take the axis-aligned bounding box of their mapped corners, so they still cover the same pixels.
   - `resize` scales positions; sizes (stroke width, text size, marker radius, emoji size) scale by √(sx·sy).
   - `adjust` keeps annotations unchanged.
-- **Renderer** (`renderer.ts`): add the adjustment uniforms to the fragment shader, applied to straight-alpha colour before the checkerboard composite. Identity when null.
+- **Renderer** (`renderer.ts`): add the adjustment uniforms to the fragment shader, applied to straight-alpha color before the checkerboard composite. Identity when null.
 
 ### Workspace chrome
 
@@ -410,7 +410,7 @@ The Rust op and the GPU preview implement exactly this. Inputs E, T, B, C, S are
    - c = linearToSrgb(clamp(l, 0, 1)).
 2. **Brightness (midtone gamma):** c = c^(2^(−B/100)). B = 100 gives γ 0.5 (brighter); black and white are fixed.
 3. **Contrast (pivot ½):** c = clamp((c − ½) · 2^(C/50) + ½, 0, 1), i.e. ×4 … ×¼.
-4. **Saturation:** y = 0.2126·r + 0.7152·g + 0.0722·b; c = clamp(y + (c − y) · (1 + S/100), 0, 1). S = −100 gives grey.
+4. **Saturation:** y = 0.2126·r + 0.7152·g + 0.0722·b; c = clamp(y + (c − y) · (1 + S/100), 0, 1). S = −100 gives gray.
 
 Output is round(c · 255); alpha is unchanged. All five zero gives the exact input.
 

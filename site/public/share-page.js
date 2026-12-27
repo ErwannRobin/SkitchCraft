@@ -208,7 +208,7 @@ function setUpViewer() {
     image.style.transform = `translate(-50%, -50%) translate(${V.x}px, ${V.y}px) scale(${V.z})`;
     zoomText.textContent = pct.format(V.z);
   };
-  /** Zooms to `z`, keeping the point (px, py) of the stage (from its centre) where it is. */
+  /** Zooms to `z`, keeping the point (px, py) of the stage (from its center) where it is. */
   const zoomTo = (z, px = 0, py = 0) => {
     const next = Math.min(MAX, Math.max(MIN, z));
     V.x = px - ((px - V.x) * next) / V.z;
@@ -270,13 +270,13 @@ function setUpViewer() {
     } else return;
     e.preventDefault();
   });
-  const fromCentre = (clientX, clientY) => {
+  const fromCenter = (clientX, clientY) => {
     const r = stage.getBoundingClientRect();
     return [clientX - r.left - r.width / 2, clientY - r.top - r.height / 2];
   };
   stage.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const [px, py] = fromCentre(e.clientX, e.clientY);
+    const [px, py] = fromCenter(e.clientX, e.clientY);
     zoomTo(V.z * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), px, py);
   }, { passive: false });
   // Drag with one pointer, pinch with two.
@@ -301,7 +301,7 @@ function setUpViewer() {
       V.x += mid[0] - pinch.mid[0];
       V.y += mid[1] - pinch.mid[1];
       pinch.mid = mid;
-      const [px, py] = fromCentre(mid[0], mid[1]);
+      const [px, py] = fromCenter(mid[0], mid[1]);
       zoomTo((pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1])) / pinch.d, px, py);
     } else if (pointers.size === 1) {
       V.x += e.clientX - last[0];
@@ -317,7 +317,7 @@ function setUpViewer() {
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', up);
   stage.addEventListener('dblclick', (e) => {
-    const [px, py] = fromCentre(e.clientX, e.clientY);
+    const [px, py] = fromCenter(e.clientX, e.clientY);
     if (V.z > 1.01) fit();
     else zoomTo(2, px, py);
   });

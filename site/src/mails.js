@@ -156,14 +156,14 @@ function paymentFailed(c, d) {
 function cancelled(c, d) {
   const { t } = c;
   const end = c.date(d.proEnd);
-  const subject = t("Your Pro subscription is cancelled");
+  const subject = t("Your Pro subscription is canceled");
   const preheader = t("Pro until {date}. Nothing is deleted.", { date: end });
   const over = d.used > d.freeStorage;
   return { subject, preheader, ...layout({
     t, lang: c.lang, label: labels(t).billing, preheader,
     heading: t("Pro ends on {date}", { date: end }),
     parts: [
-      part.p(t("Your subscription is cancelled. Here is what happens next:"), { muted: true }),
+      part.p(t("Your subscription is canceled. Here is what happens next:"), { muted: true }),
       part.timeline([
         { when: t("Pro until {date}", { date: end }), what: t("Everything stays as it is until then."), tone: "now" },
         { when: t("From {date}", { date: end }), what: t("The strip comes back on new pictures.") },

@@ -47,14 +47,14 @@ export default function typing(root, ctx) {
     return { x: rtl ? x0 : x0 + w, y: top + i * lineH };
   };
   const startAt = [PIC.w / 2, top + size * 0.5];
-  const { centre } = typed;
+  const { center } = typed;
 
   return {
     update(time, d) {
       appear(wrapEl, time, 0, { rise: 50, scale: 0.94 });
       // on the text, but the window's edges never come inside the frame (no empty band above or under it); a window
       // shorter than the frame stays in its middle
-      const half = (H / 2 - margin) / (base.s * lean), [cx, ty] = win.pic(...centre);
+      const half = (H / 2 - margin) / (base.s * lean), [cx, ty] = win.pic(...center);
       const cy = WIN.h / 2 <= half ? WIN.h / 2 : Math.min(WIN.h - half, Math.max(half, ty));
       const z = keys(time, [[0, 1], [T.click, 1], [TYPING.start + 0.3, lean], [d - 0.4, lean], [d, lean * 0.98]]);
       camera(cam, base, { x: keys(time, [[T.click, WIN.w / 2], [TYPING.start + 0.3, cx]]), y: keys(time, [[T.click, WIN.h / 2], [TYPING.start + 0.3, cy]]), z });
@@ -75,7 +75,7 @@ export default function typing(root, ctx) {
       win.ink(ink.join(''));
 
       // the pointer picks the tool, clicks where the text starts, then steps aside while the text is typed
-      const tool = win.centre('[data-tool="text"]'), p0 = win.pic(...startAt), aside = win.pic(centre[0], top - 140);
+      const tool = win.center('[data-tool="text"]'), p0 = win.pic(...startAt), aside = win.pic(center[0], top - 140);
       ptr.update(time, [[0.1, WIN.w * 0.62, WIN.h * 0.72], [T.tool, ...tool], [T.click - 0.05, ...p0, 'text'], [TYPING.start + 0.25, ...aside, 'arrow'], [d, aside[0] + 40, aside[1] + 30]],
         [T.tool, T.click], { show: [0.1, Math.min(d - 0.3, TYPING.start + 0.6)] });
     },

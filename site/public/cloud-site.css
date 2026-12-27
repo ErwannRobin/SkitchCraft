@@ -1,5 +1,5 @@
 /* The Cloud page (/cloud) and the pricing page (/pricing), after the mock-ups docs/mockups/cloud/cloud-product.html and
-   pricing.html: the colours of the cloud tokens (cloud-tokens.css, docs/ui/cloud.md), the site's header and Gabarito
+   pricing.html: the colors of the cloud tokens (cloud-tokens.css, docs/ui/cloud.md), the site's header and Gabarito
    titles (styles.css), light and dark. */
 
 .cs { --cs-gap: clamp(48px, 7vw, 88px); }

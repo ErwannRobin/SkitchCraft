@@ -177,9 +177,9 @@ fn bench_image(path: &Path) -> ImageResult {
             r.first_tile_coarse_ms = ms(tt);
             let l0 = pyramid.levels()[0];
             let tt = Instant::now();
-            let centre = pyramid.tile_rgba(0, l0.cols / 2, l0.rows / 2);
+            let center = pyramid.tile_rgba(0, l0.cols / 2, l0.rows / 2);
             r.first_tile_center_ms = ms(tt);
-            if coarse.is_none() || centre.is_none() {
+            if coarse.is_none() || center.is_none() {
                 r.error = Some("tile read failed".into());
             }
             drop(pyramid);
@@ -279,7 +279,7 @@ fn markdown(r: &Report) -> String {
     );
     let _ = writeln!(
         s,
-        "| Image | Size (px) | File MB | Decode ms | Orient ms | Color ms | Pyramid ms | Total ms | Tile coarse ms | Tile centre ms | Mem ratio | RSS before MB | RSS after MB | RSS peak MB |"
+        "| Image | Size (px) | File MB | Decode ms | Orient ms | Color ms | Pyramid ms | Total ms | Tile coarse ms | Tile center ms | Mem ratio | RSS before MB | RSS after MB | RSS peak MB |"
     );
     let _ = writeln!(
         s,

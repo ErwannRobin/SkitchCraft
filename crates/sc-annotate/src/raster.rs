@@ -3,7 +3,7 @@
 //! Geometry rules: `docs/phase0/prototype-architecture.md`, "Geometry rules (v3)".
 
 use crate::AnnotateError;
-use crate::arrow::{arrow_centreline, arrow_outline};
+use crate::arrow::{arrow_centerline, arrow_outline};
 use crate::emoji;
 use crate::icons;
 use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol};
@@ -132,11 +132,11 @@ fn rotation_about(degrees: f64, px: f32, py: f32) -> Option<sk::Transform> {
     })
 }
 
-/// A shape with the Skitch finish: shadow silhouette, halo, coloured body.
+/// A shape with the Skitch finish: shadow silhouette, halo, colored body.
 struct Finish {
     shadow: Vec<Op>,
     halo: Vec<Op>,
-    /// Halo colour (own alpha); `halo` is empty when its alpha is 0.
+    /// Halo color (own alpha); `halo` is empty when its alpha is 0.
     outline: Color,
     body: Vec<(Op, Color)>,
     /// Body alpha (0..=255).
@@ -192,7 +192,7 @@ impl Finish {
         fin
     }
 
-    /// Stroked body: `w + 2o` halo stroke, then the colour stroke; optional fill first.
+    /// Stroked body: `w + 2o` halo stroke, then the color stroke; optional fill first.
     fn stroked(
         path: sk::Path,
         stroke: Option<(Color, f32)>,
@@ -678,7 +678,7 @@ fn spotlight_hole(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
         _ => return None,
     };
     let r = sk_rect(bounds)?;
-    let (cx, cy) = rect_centre(&r);
+    let (cx, cy) = rect_center(&r);
     let tf = rotation_about(*rotation, cx, cy)?;
     let path = if r.width() <= 0.0 || r.height() <= 0.0 {
         None
@@ -799,7 +799,7 @@ fn set_rotation(cv: &mut Canvas, degrees: f64, pivot: (f32, f32)) -> Option<()> 
     Some(())
 }
 
-fn rect_centre(r: &sk::Rect) -> (f32, f32) {
+fn rect_center(r: &sk::Rect) -> (f32, f32) {
     (r.x() + r.width() / 2.0, r.y() + r.height() / 2.0)
 }
 
@@ -822,12 +822,12 @@ fn draw(
             ..
         } => {
             if !*head {
-                // a plain line: the centreline stroked like a straight pen stroke
-                let Some(centre) = arrow_centreline(*start, *end, *via) else {
+                // a plain line: the centerline stroked like a straight pen stroke
+                let Some(center) = arrow_centerline(*start, *end, *via) else {
                     return Draw::Silent;
                 };
-                let pts: Vec<_> = centre.iter().filter_map(|p| pt(*p)).collect();
-                let Some(path) = (pts.len() == centre.len())
+                let pts: Vec<_> = center.iter().filter_map(|p| pt(*p)).collect();
+                let Some(path) = (pts.len() == center.len())
                     .then(|| poly(&pts, false))
                     .flatten()
                 else {
@@ -876,7 +876,7 @@ fn draw(
             let Some(r) = sk_rect(bounds) else {
                 return Draw::Skipped("invalid bounds");
             };
-            if set_rotation(cv, *rotation, rect_centre(&r)).is_none() {
+            if set_rotation(cv, *rotation, rect_center(&r)).is_none() {
                 return Draw::Skipped("invalid rotation");
             }
             let radius = f(*corner_radius).unwrap_or(0.0).max(0.0);
@@ -897,7 +897,7 @@ fn draw(
             let Some(r) = sk_rect(bounds) else {
                 return Draw::Skipped("invalid bounds");
             };
-            if set_rotation(cv, *rotation, rect_centre(&r)).is_none() {
+            if set_rotation(cv, *rotation, rect_center(&r)).is_none() {
                 return Draw::Skipped("invalid rotation");
             }
             let Some(path) = sk::PathBuilder::from_oval(r) else {
@@ -915,7 +915,7 @@ fn draw(
             let Some(r) = sk_rect(bounds) else {
                 return Draw::Skipped("invalid bounds");
             };
-            if set_rotation(cv, *rotation, rect_centre(&r)).is_none() {
+            if set_rotation(cv, *rotation, rect_center(&r)).is_none() {
                 return Draw::Skipped("invalid rotation");
             }
             cv.fill_path(&sk::PathBuilder::from_rect(r), *color);
@@ -1052,7 +1052,7 @@ fn draw(
                 return Draw::Done;
             };
             let fs = (1.1 * r).min(MAX_FONT_SIZE as f32);
-            // without a disc under it, the number takes the border's colour
+            // without a disc under it, the number takes the border's color
             let ink = if color.a == 0 && outline.a > 0 {
                 *outline
             } else {
@@ -1222,7 +1222,7 @@ fn halve(src: &sk::Pixmap, hx: bool, hy: bool) -> Option<sk::Pixmap> {
     Some(dst)
 }
 
-/// Picture stretched into `bounds`, rotated about the centre of `bounds`, at `opacity`.
+/// Picture stretched into `bounds`, rotated about the center of `bounds`, at `opacity`.
 fn draw_image(
     cv: &mut Canvas,
     bounds: &Rect,
@@ -1236,7 +1236,7 @@ fn draw_image(
     if r.width() <= 0.0 || r.height() <= 0.0 {
         return Draw::Silent;
     }
-    if set_rotation(cv, rotation.unwrap_or(0.0), rect_centre(&r)).is_none() {
+    if set_rotation(cv, rotation.unwrap_or(0.0), rect_center(&r)).is_none() {
         return Draw::Skipped("invalid rotation");
     }
     let Some(pm) = decode_data_url(src) else {
@@ -1278,7 +1278,7 @@ fn draw_image(
     Draw::Done
 }
 
-/// Emoji sticker: glyph fitted (xMidYMid meet) into the `size` box, rotated about its centre.
+/// Emoji sticker: glyph fitted (xMidYMid meet) into the `size` box, rotated about its center.
 /// Halo = glyph alpha unioned with 16 copies offset by `o` on a circle.
 fn draw_emoji(
     cv: &mut Canvas,
@@ -1392,10 +1392,10 @@ fn draw_emoji(
     Draw::Done
 }
 
-/// The glyph's alpha unioned with 16 copies offset by `o` on a circle, in `colour`.
-fn halo_silhouette(glyph: &sk::Pixmap, colour: Color, o: f32) -> sk::Pixmap {
+/// The glyph's alpha unioned with 16 copies offset by `o` on a circle, in `color`.
+fn halo_silhouette(glyph: &sk::Pixmap, color: Color, o: f32) -> sk::Pixmap {
     let mut tinted = glyph.clone();
-    let (r, g, b) = (colour.r as u32, colour.g as u32, colour.b as u32);
+    let (r, g, b) = (color.r as u32, color.g as u32, color.b as u32);
     for px in tinted.pixels_mut() {
         let a = px.alpha() as u32;
         *px = sk::PremultipliedColorU8::from_rgba(
@@ -1452,7 +1452,7 @@ fn finish_shape(
     cv.finish(&Finish::stroked(path, st, fill, outline, o, s));
 }
 
-/// Glyphs in `ink`, centred horizontally on `cx` with the given baseline.
+/// Glyphs in `ink`, centered horizontally on `cx` with the given baseline.
 fn glyphs_centered(
     cv: &mut Canvas,
     font: &ab_glyph::FontArc,
@@ -1635,7 +1635,7 @@ fn redact(
 ) -> Draw {
     let solid = matches!(method, RedactionMethod::Solid);
     let (x, y, bw, bh) = normalize(bounds);
-    // Round pixelation: only pixels whose centre lies in the inscribed ellipse change.
+    // Round pixelation: only pixels whose center lies in the inscribed ellipse change.
     let (ecx, ecy, erx, ery) = (x + bw / 2.0, y + bh / 2.0, bw / 2.0, bh / 2.0);
     let inside = |px: usize, py: usize| {
         let dx = (px as f64 + 0.5 - ecx) / erx;
@@ -1769,7 +1769,7 @@ fn mix(a: Px, b: Px, t: f32) -> Px {
     [0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * t)
 }
 
-/// Writes a blended pixel (premultiplied: colour never above alpha).
+/// Writes a blended pixel (premultiplied: color never above alpha).
 fn put_px(data: &mut [u8], o: usize, v: Px) {
     let px = v.map(|c| c.round().clamp(0.0, 255.0) as u8);
     data[o..o + 4].copy_from_slice(&[px[0].min(px[3]), px[1].min(px[3]), px[2].min(px[3]), px[3]]);
@@ -1843,7 +1843,7 @@ fn coons_patch(
     out
 }
 
-/// Replaces the area with a Coons patch of the colours around it (a smooth gradient from every side). Near each side
+/// Replaces the area with a Coons patch of the colors around it (a smooth gradient from every side). Near each side
 /// the fill uses the exact pixels next to it, so the area has no visible edge. Sides outside the image are
 /// interpolated from their corners, so the hidden pixels are never used. Mirrors `eraseFill` in the UI.
 fn erase_fill(
@@ -1879,9 +1879,9 @@ fn erase_fill(
     }
 }
 
-/// Round "remove": fills the ellipse (centre `cx`, `cy`, radii `rx`, `ry`; a pixel belongs to it when its centre
-/// does) with a gradient from the pixels just outside its edge to their mean at the centre. The edge itself takes the
-/// exact pixels around it; samples outside the image take the colours of the nearest ones. Mirrors `eraseFillRound`.
+/// Round "remove": fills the ellipse (center `cx`, `cy`, radii `rx`, `ry`; a pixel belongs to it when its center
+/// does) with a gradient from the pixels just outside its edge to their mean at the center. The edge itself takes the
+/// exact pixels around it; samples outside the image take the colors of the nearest ones. Mirrors `eraseFillRound`.
 fn erase_fill_round(
     data: &mut [u8],
     stride: usize,
@@ -1941,10 +1941,10 @@ fn erase_fill_round(
             acc.map(|v| v / (2 * r + 1) as f32)
         })
         .collect();
-    let mut centre = [0f32; 4];
+    let mut center = [0f32; 4];
     for p in &raw {
         for k in 0..4 {
-            centre[k] += p[k] / n as f32;
+            center[k] += p[k] / n as f32;
         }
     }
     let feather = feather_of(2.0 * rx as f32, 2.0 * ry as f32);
@@ -1970,7 +1970,7 @@ fn erase_fill_round(
                 mix(raw[k0], raw[k1], fr),
                 f,
             );
-            put_px(data, y * stride + x * 4, mix(centre, edge, rho as f32));
+            put_px(data, y * stride + x * 4, mix(center, edge, rho as f32));
         }
     }
 }

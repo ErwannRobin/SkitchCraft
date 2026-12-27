@@ -50,14 +50,14 @@ describe('adjustPixel', () => {
     }
   });
 
-  it('saturation -100 gives grey at the luma', () => {
+  it('saturation -100 gives gray at the luma', () => {
     const px: [number, number, number, number] = [200, 40, 90, 255];
     const g = adjustPixel(px, only('saturation', -100));
     expect(g[0]).toBe(g[1]); expect(g[1]).toBe(g[2]);
     expect(Math.abs(g[0] - lum(px))).toBeLessThanOrEqual(1);
   });
 
-  it('saturation is monotonic in colourfulness', () => {
+  it('saturation is monotonic in colorfulness', () => {
     const px: [number, number, number, number] = [200, 40, 90, 255];
     let prev = -1;
     for (let v = -100; v <= 100; v += 25) {

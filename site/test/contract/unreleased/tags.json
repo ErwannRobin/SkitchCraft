@@ -1,5 +1,5 @@
 {
-  "about": "The tag commands of cloud_library.rs: list, rename, recolour, delete; names percent-encoded in the path.",
+  "about": "The tag commands of cloud_library.rs: list, rename, recolor, delete; names percent-encoded in the path.",
   "steps": [
     {
       "name": "a device never seen: no tag",
@@ -137,7 +137,7 @@
       }
     },
     {
-      "name": "rename and recolour",
+      "name": "rename and recolor",
       "request": {
         "method": "PATCH",
         "path": "/api/share/tags/Client%20work",

@@ -53,8 +53,8 @@ export interface LinkNote {
 /**
  * Annotation model v3 (contract: docs/phase0/prototype-architecture.md, "sc-annotate").
  * - `rotation`: degrees, clockwise on screen, around the kind's pivot (absent = 0).
- * - `outline`: halo ("border") colour; absent = opaque white; alpha 0 = no halo.
- * - arrow `via`: point the centreline passes through at t = 0.5 (absent/null = straight).
+ * - `outline`: halo ("border") color; absent = opaque white; alpha 0 = no halo.
+ * - arrow `via`: point the centerline passes through at t = 0.5 (absent/null = straight).
  * - arrow `head`: absent/true = a tapered arrow; false = a plain line of constant width (the Line shape), same handles and bend.
  * - rect, ellipse `spotlight`: everything outside the shape is darkened, 0..1 = the opacity of the black layer; absent = no spotlight.
  *   The spotlights of a picture share ONE dim layer with a hole each (annotate/spotlight.ts): it sits just under the first of them.
@@ -77,7 +77,7 @@ export type Annotation =
   | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' | 'erase'; /** pixelate / erase; default rect */ shape?: 'rect' | 'ellipse' }
   | { kind: 'pen'; id: string; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color }
   /** A pasted or lifted picture drawn over the base image, stretched to `bounds`. `src` is a `data:image/png;base64,` URL.
-   * `opacity` 0..1 (absent = 1). Pivot: centre of `bounds`. See docs/layers-selection.md. */
+   * `opacity` 0..1 (absent = 1). Pivot: center of `bounds`. See docs/layers-selection.md. */
   | { kind: 'image'; id: string; bounds: Rect; src: string; rotation?: number; opacity?: number; outline?: Color };
 export type AnnotationKind = Annotation['kind'];
 export interface CopyReport { width: number; height: number; renderMs: number; redactionsVerified: boolean; warnings: string[] }
@@ -88,8 +88,8 @@ export interface CopyReport { width: number; height: number; renderMs: number; r
 export type Quad = [Point, Point, Point, Point];
 export interface RedEye { x: number; y: number; radius: number }
 export type RemoveBackgroundMethod = 'auto' | 'vision' | 'flat';
-/** Where "make a colour transparent" applies: every pixel of that colour, or only the area it fills around the point. */
-export type ColourScope = 'all' | 'connected';
+/** Where "make a color transparent" applies: every pixel of that color, or only the area it fills around the point. */
+export type ColorScope = 'all' | 'connected';
 /** One destructive image operation. The result is a new derived document; annotations are mapped by the UI. */
 export type EditOp =
   | { op: 'rotate'; quarterTurns: 1 | 2 | 3 }                     // clockwise
@@ -106,8 +106,8 @@ export type EditOp =
   | ({ op: 'adjust' } & Adjustments)                                // each value -100..100
   // docs/layers-selection.md: makes the pixels transparent (with an edit region: only those pixels)
   | { op: 'clear' }
-  // the colour under `point` becomes transparent; tolerance 0..100
-  | { op: 'makeTransparent'; point: Point; tolerance: number; scope: ColourScope };
+  // the color under `point` becomes transparent; tolerance 0..100
+  | { op: 'makeTransparent'; point: Point; tolerance: number; scope: ColorScope };
 export interface EditResult {
   summary: ImageSummary;
   /** Human-readable notes (method used, "no red-eye found", quality caveats). */
@@ -126,7 +126,7 @@ export interface EditProgress { fraction: number; stage: string }
 
 /** `rotateAngle`: crop to image pixels (keeps the aspect ratio) or expand with transparent corners. */
 export type AngleFill = 'crop' | 'expand';
-/** Colour adjustments, each -100..100, 0 = unchanged. Formulas: docs/p0-completion.md "Adjustments". */
+/** Color adjustments, each -100..100, 0 = unchanged. Formulas: docs/p0-completion.md "Adjustments". */
 export interface Adjustments { exposure: number; temperature: number; brightness: number; contrast: number; saturation: number }
 
 /** PNG pixels for an image annotation (docs/layers-selection.md). */
@@ -134,7 +134,7 @@ export interface ImageLayerData { dataUrl: string; width: number; height: number
 /** An edit of an image annotation's pixels. */
 export interface LayerEditResult { layer: ImageLayerData; notes: string[] }
 /** Transparent pixels added around the base image before annotations are drawn (canvas grown by annotations). */
-/** What fills a backdrop: one colour, or a gradient as CSS `linear-gradient(<angle>deg, from, to)` (0 runs to the top, 90 to the right). */
+/** What fills a backdrop: one color, or a gradient as CSS `linear-gradient(<angle>deg, from, to)` (0 runs to the top, 90 to the right). */
 export type BackdropFill = { kind: 'color'; color: Color } | { kind: 'gradient'; from: Color; to: Color; angle: number };
 /**
  * The backdrop of a document: the picture (as it is after the crop and with the canvas grown by annotations) set on a
@@ -150,7 +150,7 @@ export interface Backdrop { fill: BackdropFill; padding: number; radius: number;
 export interface Padding { left: number; top: number; right: number; bottom: number; backdrop?: Backdrop | null }
 
 export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp' | 'ora';
-/** `quality` 1..100 applies to jpeg and lossy webp; `lossless` applies to webp only; `compress` (at most 256 colours, like TinyPNG) to png only. */
+/** `quality` 1..100 applies to jpeg and lossy webp; `lossless` applies to webp only; `compress` (at most 256 colors, like TinyPNG) to png only. */
 export interface ExportOptions { format: ExportFormatId; quality?: number; lossless?: boolean; compress?: boolean }
 
 export type CaptureMode = 'screen' | 'window' | 'region';
@@ -311,7 +311,7 @@ export interface MediaProbe {
 }
 /** A word of text found in a picture (document px, top-left origin). */
 export interface TextWord { text: string; x: number; y: number; w: number; h: number }
-/** A line of text recognised on a picture. */
+/** A line of text recognized on a picture. */
 export interface TextLine { text: string; x: number; y: number; w: number; h: number; words: TextWord[] }
 /** A QR code or barcode read in a picture: what it says, its kind ("QR code", "EAN-13"…) and where it is (document px). */
 export interface CodeHit { text: string; format: string; x: number; y: number; w: number; h: number }

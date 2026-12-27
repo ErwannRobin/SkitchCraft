@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { flushSync } from 'react-dom';
 import type { Backend } from '../lib/backend';
 import type { Backdrop, ImageSummary, Point, Adjustments, Color, Rect } from '../lib/types';
-import { backdropLayout, colourOnBackdrop, showsFill, type BackdropLayout } from '../backdrop/backdrop';
+import { backdropLayout, colorOnBackdrop, showsFill, type BackdropLayout } from '../backdrop/backdrop';
 import { BackdropUnderlay } from '../backdrop/BackdropUnderlay';
 import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type RenderStats, type SampleResult } from './renderer';
@@ -18,7 +18,7 @@ export interface CanvasHandle {
   fit(): void; actual(): void; zoomStep(dir: 1 | -1): void;
   /** Fits the whole picture between `top` and `bottom` CSS px of the viewport kept free (for a bar over it). */
   fitBetween(top: number, bottom: number): void;
-  /** Zoom to p% (100% = 1 image px per device px), keeping the viewport centre fixed. */
+  /** Zoom to p% (100% = 1 image px per device px), keeping the viewport center fixed. */
   zoomToPercent(p: number): void;
   /** Self-test only: null when WebGL2 is unavailable. */
   renderStats(): RenderStats | null;
@@ -26,17 +26,17 @@ export interface CanvasHandle {
   drawNow(): void;
   /** Self-test only: force a draw and sample an n x n grid inside the image's on-screen rect. */
   drawAndSample(n: number): SampleResult | null;
-  /** The colour the picture shows under a client position (the pipette), or null outside the picture. */
+  /** The color the picture shows under a client position (the pipette), or null outside the picture. */
   samplePixel(clientX: number, clientY: number): Color | null;
   /** Document point under a client position, or null without a document. */
   clientToDoc(clientX: number, clientY: number): Point | null;
   /** Client position of a document point, or null without a document. */
   docToClient(p: Point): { x: number; y: number } | null;
-  /** Document point at the centre of the viewport. */
+  /** Document point at the center of the viewport. */
   viewCenter(): Point | null;
-  /** Current view independent of image size (zoom = scale / fit scale; fx, fy = centre as fractions), or null without a document. */
+  /** Current view independent of image size (zoom = scale / fit scale; fx, fy = center as fractions), or null without a document. */
   getView(): NormView | null;
-  /** Apply a normalised view (clamped). Programmatic: never calls `onViewChange`. */
+  /** Apply a normalized view (clamped). Programmatic: never calls `onViewChange`. */
   setView(v: NormView): void;
   /** Pans (zoom kept) so the document rect is in sight; nothing happens when it already is. */
   reveal(rect: { x: number; y: number; width: number; height: number }): void;
@@ -87,7 +87,7 @@ interface Props {
    * in (-180, 180] (multiples of 30° or 45°). */
   onViewRotate?(degrees: number): void;
   onContextMenu?(info: ContextMenuInfo): void;
-  /** P0: live colour-adjustment preview applied by the tile shader (null = none). Formulas: docs/p0-completion.md. */
+  /** P0: live color-adjustment preview applied by the tile shader (null = none). Formulas: docs/p0-completion.md. */
   adjust?: Adjustments | null;
   /** P0: live rotate-by-angle preview in degrees, clockwise (0 = none); shown like the rotation gesture. */
   previewRotation?: number;
@@ -114,7 +114,7 @@ const ROTATION_SETTLE_MS = 3000;
 const NO_PICTURE = { visibility: 'hidden' } as const;
 /** Angle difference folded into (-180, 180]. */
 const normalizeDelta = (d: number) => { const r = ((((d + 180) % 360) + 360) % 360) - 180; return r === -180 ? 180 : r; };
-/** The colour of an animation's frame at image pixel `px`: the animation plays in an element above the canvas. */
+/** The color of an animation's frame at image pixel `px`: the animation plays in an element above the canvas. */
 function sampleUnderlay(el: HTMLElement | null, px: Point, img: { width: number; height: number }): Color | null {
   try {
     const nw = el instanceof HTMLCanvasElement ? el.width : el instanceof HTMLImageElement ? el.naturalWidth : 0;
@@ -243,17 +243,17 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   }, [zoomTo, drawPending]);
 
   const rectOf = () => wrap.current!.getBoundingClientRect();
-  /** Colour under a point of the viewport (CSS px): from the GL canvas, or from the animation element playing above it. */
+  /** Color under a point of the viewport (CSS px): from the GL canvas, or from the animation element playing above it. */
   const samplePoint = useCallback((x: number, y: number): Color | null => {
     const d = docR.current, r = rend.current; if (!d) return null;
     if (r && !cb.current.hideImage) {
       const f = framedR.current, fill = cb.current.backdrop?.fill;
       if (!f || !fill) return r.samplePixel(viewR.current, vpR.current, dprR.current, x, y);
-      // On a backdrop the colour picked is the one on screen: the fill on the padding, on a grown canvas' margin and in
+      // On a backdrop the color picked is the one on screen: the fill on the padding, on a grown canvas' margin and in
       // the cut corners (the canvas has no pixel there, or a hidden one), and a see-through pixel over the fill behind
-      // it, not the pixel's own colour darkened by its alpha.
+      // it, not the pixel's own color darkened by its alpha.
       const at = screenToImage(viewR.current, vpR.current, { x, y });
-      return colourOnBackdrop(f, fill, at.x, at.y, showsFill(f, at.x, at.y) ? null : r.samplePixel(viewR.current, vpR.current, dprR.current, x, y));
+      return colorOnBackdrop(f, fill, at.x, at.y, showsFill(f, at.x, at.y) ? null : r.samplePixel(viewR.current, vpR.current, dprR.current, x, y));
     }
     const px = imagePixelAt(viewR.current, vpR.current, d, { x, y });
     return px ? sampleUnderlay(wrap.current?.querySelector<HTMLElement>('.anim-underlay') ?? null, px, d) : null;
@@ -268,7 +268,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       const d = bounds(), vp = vpR.current; if (!d) return;
       const room = { width: vp.width, height: Math.max(40, vp.height - top - bottom) };
       const v = fitView(d, room);
-      // the picture's centre goes to the middle of the free band
+      // the picture's center goes to the middle of the free band
       const target = top + room.height / 2;
       stopZoomAnim(); fitMode.current = false;
       viewR.current = { scale: v.scale, cx: (d.x ?? 0) + d.width / 2, cy: (d.y ?? 0) + d.height / 2 - (target - vp.height / 2) / v.scale };
@@ -329,7 +329,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
 
   useEffect(() => { if (rend.current) { rend.current.hideImage = !!props.hideImage; schedule(); } }, [props.hideImage, schedule]);
 
-  // live colour-adjustment preview
+  // live color-adjustment preview
   useEffect(() => { rend.current?.setAdjust(props.adjust ?? null); }, [props.adjust, backend]);
 
   // document change

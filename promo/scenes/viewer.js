@@ -30,8 +30,8 @@ export default function viewer(root, ctx) {
   const { wrap, cam, base } = mount(root, layout, win.el, WIN.w, WIN.h);
   const ptr = pointer(win.el, { size: 30 });
   const figs = [...body.querySelectorAll('.tile')], cmp = body.querySelector('.compare'), arts = [...body.querySelectorAll('.cmp-art svg')], grid = body.querySelector('.grid');
-  const centre = (el) => { let x = el.offsetWidth / 2, y = el.offsetHeight / 2; for (let n = el; n && n !== win.el; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } return [x, y]; };
-  const at = figs.map(centre);
+  const center = (el) => { let x = el.offsetWidth / 2, y = el.offsetHeight / 2; for (let n = el; n && n !== win.el; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } return [x, y]; };
+  const at = figs.map(center);
   const hops = [1, 4, 6];
 
   const plan = (d) => {

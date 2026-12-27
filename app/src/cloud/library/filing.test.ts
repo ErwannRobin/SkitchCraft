@@ -20,7 +20,7 @@ describe('arrange by', () => {
     expect(g.flatMap((x) => x.pictures.map((p) => p.id)).sort()).toEqual(pics.map((p) => p.id).sort());
     expect(g[g.length - 1].pictures).toEqual(inFolder(null));
   });
-  it('by tag: under the first tag, with its colour', () => {
+  it('by tag: under the first tag, with its color', () => {
     const g = groupPictures(pics, 'tag', folders, fakeTags(), 'en');
     expect(g.find((x) => x.key === 'bug')!.color).toBe('#e5484d');
     expect(g[g.length - 1].label).toBe('No tag');

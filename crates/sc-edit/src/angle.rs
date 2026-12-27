@@ -104,7 +104,7 @@ pub(crate) fn rotate_angle(
     })
 }
 
-/// Bilinear sample at texel coordinates `(u, v)` (texel centres at integers).
+/// Bilinear sample at texel coordinates `(u, v)` (texel centers at integers).
 fn sample(src: &[[u8; 4]], (w, h): (usize, usize), u: f64, v: f64, clamp_edges: bool) -> [u8; 4] {
     let (u0, v0) = (u.floor(), v.floor());
     let (fu, fv) = ((u - u0) as f32, (v - v0) as f32);
@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn expand_has_transparent_corners_and_opaque_centre() {
+    fn expand_has_transparent_corners_and_opaque_center() {
         let out = run(&opaque(100, 100), 30.0, AngleFill::Expand).unwrap();
         assert_eq!(out.get_pixel(0, 0)[3], 0);
         let (cx, cy) = (out.width() / 2, out.height() / 2);
@@ -230,7 +230,7 @@ mod tests {
 
     #[test]
     fn rotates_clockwise_on_screen() {
-        // Bright mark at the top-centre of the source moves to the right after a positive angle.
+        // Bright mark at the top-center of the source moves to the right after a positive angle.
         let mut img = RgbaImage::from_pixel(101, 101, Rgba([0, 0, 0, 255]));
         for y in 2..8 {
             for x in 48..53 {

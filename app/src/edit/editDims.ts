@@ -46,7 +46,7 @@ function computeDims(op: EditOp, w: number, h: number) {
 
 /**
  * Output size of `rotateAngle` (normative, mirrored by sc-edit): `expand` = the rotated bounding box (ceil);
- * `crop` = the largest centred rectangle with the source aspect ratio inside the rotated image (floor, at least 1).
+ * `crop` = the largest centered rectangle with the source aspect ratio inside the rotated image (floor, at least 1).
  */
 export function rotateAngleDims(w: number, h: number, degrees: number, fill: 'crop' | 'expand'): { width: number; height: number } {
   // whole quarter turns swap the sides; the rest (-45..45) tilts

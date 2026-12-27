@@ -1,5 +1,5 @@
 // The redact demo of the Annotate section: the app's two ways to hide a part of a picture (pixelate, or a blend of the
-// colours around), each as a rectangle or a circle, on a small sample picture drawn here.
+// colors around), each as a rectangle or a circle, on a small sample picture drawn here.
 import { glyph } from './icons.js';
 import { t } from './i18n.js';
 import { clamp, FONT, redactCanvas } from './ink.js';

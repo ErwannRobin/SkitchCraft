@@ -48,7 +48,7 @@ export interface FilingOptions {
   known(): Publication[];
   /** Changes the pictures shown here and in the copy kept on this device. */
   patch(m: ReadonlyMap<string, Patch>): void;
-  /** Folders and tags are read again (counts, colours). */
+  /** Folders and tags are read again (counts, colors). */
   reload(): void;
   /** Everything is read again. */
   refresh(): void;
@@ -347,14 +347,14 @@ export function useFiling(options: FilingOptions) {
         return {
           label: pop.name, entries: [
             { label: t('Rename'), icon: <PencilIcon />, kbd: 'F2', ...off, run: () => startNaming(what, 'side') },
-            { label: t('Colour'), dot: options.tags.find((x) => tagKey(x.name) === tagKey(pop.name))?.color ?? null, more: true, ...off, run: sub({ kind: 'color', name: pop.name }) }, '-',
+            { label: t('Color'), dot: options.tags.find((x) => tagKey(x.name) === tagKey(pop.name))?.color ?? null, more: true, ...off, run: sub({ kind: 'color', name: pop.name }) }, '-',
             { label: t('Delete tag…'), icon: <TrashIcon />, danger: true, ...off, run: () => askDelete(what) },
           ],
         };
       }
       case 'color': {
         const cur = options.tags.find((x) => tagKey(x.name) === tagKey(pop.name))?.color?.toLowerCase() ?? null;
-        return { label: t('Colour'), entries: tagColors().map((c) => ({ label: c.label, dot: c.color, radio: true, check: c.color === cur, run: () => colorTag(pop.name, c.color) })) };
+        return { label: t('Color'), entries: tagColors().map((c) => ({ label: c.label, dot: c.color, radio: true, check: c.color === cur, run: () => colorTag(pop.name, c.color) })) };
       }
       case 'move': {
         const ps = pictures(pop.items);

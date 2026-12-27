@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { placeBar } from './ContextBar';
 
 describe('placeBar', () => {
-  it('stays at the top centre when that hides nothing', () => {
+  it('stays at the top center when that hides nothing', () => {
     expect(placeBar(1000, 700, 400, 40, { x: 300, y: 400, width: 100, height: 100 })).toEqual({ x: 300, y: 10 });
   });
   it('moves off the content it applies to', () => {

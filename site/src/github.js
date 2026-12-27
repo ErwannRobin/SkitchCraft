@@ -2,7 +2,7 @@
 // (`env.GITHUB_REPO`, "owner/name", a public repository), made with the Worker secret `env.GITHUB_TOKEN`. The issue
 // never shows the sender's e-mail: when they gave one, the message is also kept in Workers KV for the admin page, and
 // the issue and that copy link to each other (src/feedback.js). Each issue is
-// labelled with its kind, the system and the app version, so they can be filtered on GitHub. GitHub creates a label the
+// labeled with its kind, the system and the app version, so they can be filtered on GitHub. GitHub creates a label the
 // first time it is used. Screenshots stay in Workers KV: the issue shows them, folded, from their public address
 // (SCREENSHOT_PATH in src/shared.js), which GitHub fetches through its image proxy.
 // Praise and "other" stay in KV only (src/feedback.js).

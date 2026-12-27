@@ -230,7 +230,7 @@ jobs:
           for f in "$b"/dmg/*.dmg "$b"/macos/*.app.tar.gz* "$b"/nsis/*-setup.exe* "$b"/appimage/*.AppImage* "$b"/deb/*.deb* "$b"/rpm/*.rpm* "$b"/flatpak/*.flatpak; do
             cp "$f" "$out/"
           done
-          # the source code of the ffmpeg in the installer, offered next to it as its licence asks
+          # the source code of the ffmpeg in the installer, offered next to it as its license asks
           if [ "$RUNNER_OS" = Windows ]; then cp target/ffmpeg-windows/dist/source/*-source.tar "$out/"; fi
           ls -la "$out"
           [ -n "$(ls -A "$out")" ] || { echo "::error::no installer was built"; exit 1; }

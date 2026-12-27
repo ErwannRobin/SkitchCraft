@@ -464,13 +464,13 @@ pub(crate) fn slurp(
     Ok(parse_geometry(ok, &text))
 }
 
-/// slurp's `X,Y WxH` line, or `None` when it was cancelled.
+/// slurp's `X,Y WxH` line, or `None` when it was canceled.
 pub(crate) fn parse_geometry(exited_ok: bool, stdout: &str) -> Option<String> {
     let g = stdout.trim();
     (exited_ok && !g.is_empty()).then(|| g.to_owned())
 }
 
-/// A missing or empty file after an interactive run means the user cancelled.
+/// A missing or empty file after an interactive run means the user canceled.
 fn read_output(
     mode: CaptureMode,
     exited_ok: bool,

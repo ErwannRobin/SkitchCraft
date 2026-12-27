@@ -5,7 +5,7 @@ use sc_annotate::{
     render,
 };
 
-const GREY: u8 = 200;
+const GRAY: u8 = 200;
 
 #[derive(Debug, Clone, Copy)]
 enum SpotlightShape {
@@ -14,7 +14,7 @@ enum SpotlightShape {
 }
 
 fn canvas(w: u32, h: u32) -> Vec<u8> {
-    [GREY, GREY, GREY, 255].repeat((w * h) as usize)
+    [GRAY, GRAY, GRAY, 255].repeat((w * h) as usize)
 }
 fn px(buf: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
     let i = ((y * w + x) * 4) as usize;
@@ -83,7 +83,7 @@ fn red_box(id: &str, bounds: Rect) -> Annotation {
 fn run(w: u32, h: u32, buf: &mut [u8], a: &[Annotation]) -> RenderReport {
     render(w, h, buf, a, &FontSet::empty()).unwrap()
 }
-const BRIGHT: [u8; 4] = [GREY, GREY, GREY, 255];
+const BRIGHT: [u8; 4] = [GRAY, GRAY, GRAY, 255];
 const HALF: [u8; 4] = [100, 100, 100, 255];
 
 #[test]
@@ -165,12 +165,12 @@ fn inside_is_unchanged_and_outside_is_darkened_by_the_dim() {
 fn the_dim_strength_is_the_opacity_of_black() {
     let (w, h) = (20u32, 20u32);
     for (dim, expected) in [
-        (0.0, GREY),
+        (0.0, GRAY),
         (0.25, 150),
         (0.55, 90),
         (1.0, 0),
         (7.0, 0),
-        (-1.0, GREY),
+        (-1.0, GRAY),
     ] {
         let mut b = canvas(w, h);
         run(
@@ -238,7 +238,7 @@ fn an_ellipse_keeps_only_its_inside_bright() {
 }
 
 #[test]
-fn a_rotated_spotlight_turns_about_its_centre() {
+fn a_rotated_spotlight_turns_about_its_center() {
     let (w, h) = (60u32, 60u32);
     let mut b = canvas(w, h);
     run(
@@ -407,7 +407,7 @@ fn redaction(method: RedactionMethod, shape: RedactionShape) -> Annotation {
         shape,
     }
 }
-/// A picture with something to hide: a different colour for every pixel.
+/// A picture with something to hide: a different color for every pixel.
 fn busy(w: u32, h: u32) -> Vec<u8> {
     (0..h)
         .flat_map(|y| {

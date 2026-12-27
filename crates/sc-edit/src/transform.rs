@@ -83,7 +83,7 @@ pub(crate) fn flip(
     Ok(output(out))
 }
 
-/// Crop to `rect` (negative width/height are normalised), snapped outward to whole pixels and clipped.
+/// Crop to `rect` (negative width/height are normalized), snapped outward to whole pixels and clipped.
 pub(crate) fn crop(img: &RgbaImage, rect: Rect, max_pixels: u64) -> Result<EditOutput, EditError> {
     let (w, h) = img.dimensions();
     if ![rect.x, rect.y, rect.width, rect.height]
@@ -92,7 +92,7 @@ pub(crate) fn crop(img: &RgbaImage, rect: Rect, max_pixels: u64) -> Result<EditO
     {
         return Err(EditError::Invalid("crop rectangle is not finite".into()));
     }
-    // Negative extents mean the rectangle was dragged backwards: normalise before snapping.
+    // Negative extents mean the rectangle was dragged backwards: normalize before snapping.
     let (rx, rw) = if rect.width < 0.0 {
         (rect.x + rect.width, -rect.width)
     } else {

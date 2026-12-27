@@ -11,7 +11,7 @@ pub enum RegionShape {
     /// Every pixel of the rectangle.
     #[default]
     Rect,
-    /// The pixels whose centre lies inside the inscribed ellipse.
+    /// The pixels whose center lies inside the inscribed ellipse.
     Ellipse,
 }
 
@@ -45,7 +45,7 @@ pub fn mask_to_shape(pixels: &mut [u8], w: u32, h: u32, shape: RegionShape) {
     }
 }
 
-/// Snaps `rect` (document px, negative extents normalised) outward to whole pixels and clips it
+/// Snaps `rect` (document px, negative extents normalized) outward to whole pixels and clips it
 /// to a `width`x`height` image. Returns `(x, y, w, h)`; [`EditError::Invalid`] when empty or not finite.
 pub fn snap_region(width: u32, height: u32, rect: Rect) -> Result<(u32, u32, u32, u32), EditError> {
     if ![rect.x, rect.y, rect.width, rect.height]
@@ -257,7 +257,7 @@ mod tests {
         )
         .unwrap()
         .image;
-        assert_eq!(out.get_pixel(5, 4)[3], 0, "centre is cleared");
+        assert_eq!(out.get_pixel(5, 4)[3], 0, "center is cleared");
         assert_eq!(out.get_pixel(0, 0), img.get_pixel(0, 0), "corner is kept");
         assert_eq!(out.get_pixel(9, 7), img.get_pixel(9, 7), "corner is kept");
     }
@@ -267,8 +267,8 @@ mod tests {
         let mut px = vec![255u8; 6 * 4 * 4];
         mask_to_shape(&mut px, 6, 4, RegionShape::Ellipse);
         assert_eq!(px[3], 0, "corner is transparent");
-        let centre = (2 * 6 + 3) * 4;
-        assert_eq!(px[centre + 3], 255, "centre is kept");
+        let center = (2 * 6 + 3) * 4;
+        assert_eq!(px[center + 3], 255, "center is kept");
         let mut all = vec![255u8; 16];
         mask_to_shape(&mut all, 2, 2, RegionShape::Rect);
         assert!(all.iter().all(|&v| v == 255));

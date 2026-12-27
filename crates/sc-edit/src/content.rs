@@ -1,5 +1,5 @@
 //! "Crop to content": the box around what differs from the picture's background, which is either transparency or
-//! the plain colour its corners share (a screenshot's margin, a scan's white paper).
+//! the plain color its corners share (a screenshot's margin, a scan's white paper).
 
 use image::RgbaImage;
 use rayon::prelude::*;
@@ -10,20 +10,20 @@ use crate::raster::{Px, px};
 
 /// Alpha below which a pixel counts as transparent.
 const CLEAR_ALPHA: u8 = 16;
-/// Colour distance (Euclidean RGB) within which a pixel is still the background: absorbs JPEG noise and dithering.
+/// Color distance (Euclidean RGB) within which a pixel is still the background: absorbs JPEG noise and dithering.
 const TOLERANCE: f32 = 30.0;
 
 #[derive(Clone, Copy)]
 enum Background {
     Clear,
-    Colour(Px),
+    Color(Px),
 }
 
 impl Background {
     fn is(self, p: Px) -> bool {
         match self {
             Background::Clear => p[3] < CLEAR_ALPHA,
-            Background::Colour(c) => {
+            Background::Color(c) => {
                 p[3] >= CLEAR_ALPHA
                     && p[3].abs_diff(c[3]) <= 32
                     && distance([p[0], p[1], p[2]], [c[0], c[1], c[2]]) <= TOLERANCE
@@ -32,7 +32,7 @@ impl Background {
     }
 }
 
-/// The background: transparency when two corners or more are transparent, else the colour that most corners share
+/// The background: transparency when two corners or more are transparent, else the color that most corners share
 /// (at least two); None when the corners have nothing in common.
 fn background(src: &[Px], w: usize, h: usize) -> Option<Background> {
     let corners = [src[0], src[w - 1], src[(h - 1) * w], src[h * w - 1]];
@@ -42,7 +42,7 @@ fn background(src: &[Px], w: usize, h: usize) -> Option<Background> {
     corners
         .iter()
         .map(|&c| {
-            let bg = Background::Colour(c);
+            let bg = Background::Color(c);
             (corners.iter().filter(|&&o| bg.is(o)).count(), bg)
         })
         .filter(|(n, _)| *n >= 2)
@@ -140,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn the_colour_most_corners_share_is_the_background() {
+    fn the_color_most_corners_share_is_the_background() {
         // a dark mark in the top-left corner is content, not background
         let img = image_of(20, 20, |x, y| {
             if x < 2 && y < 2 {

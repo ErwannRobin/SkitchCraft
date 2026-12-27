@@ -12,10 +12,10 @@ from [the cloud glossary](../i18n/cloud-glossary.md). The rest of the app follow
 | App (Tauri + React, `app/src/`) | First-share sheet, result popover, shared chip, cloud library (sidebar, three views, preview pane), account panel, plan sheet, banners and moments |
 | Site, served by the Worker (`site/src/`) | Share page and its viewer, 404/410/429/503 pages, web library, account pages (sign-in, done) |
 | Site, static (`site/public/`) | `/cloud`, `/pricing` |
-| Mail | Uses the colours and type of this file where mail clients allow (inline styles, no custom properties) |
+| Mail | Uses the colors and type of this file where mail clients allow (inline styles, no custom properties) |
 
 **The rule: one set of tokens.** App cloud surfaces and site cloud pages read the same `--sc-*` custom properties
-from one CSS file (section 3). No cloud surface writes a raw colour, size or duration. The editor chrome (tool strip,
+from one CSS file (section 3). No cloud surface writes a raw color, size or duration. The editor chrome (tool strip,
 bezel buttons, canvas) keeps its own look and its own variables; a cloud surface inside the app sits on top of it like
 a sheet or a popover.
 
@@ -27,7 +27,7 @@ another, and the app a third. The same action looks different in each place.
 Values were taken from the app (`app/src/styles.css`) first, then from `share.css`. All contrast ratios below are
 WCAG 2.2 ratios computed from the sRGB values (text needs 4.5:1, large text and UI parts 3:1).
 
-### 2.1 Colour
+### 2.1 Color
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -161,14 +161,14 @@ control use 1–2, between controls 2–3, inside cards 4, between sections 5–
 | `--sc-shadow-2` | `0 8px 26px rgba(0,0,0,.22), 0 0 0 1px rgba(0,0,0,.08)` | `0 8px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.25)` | Popovers, menus |
 | `--sc-shadow-3` | `0 24px 64px rgba(0,0,0,.3), 0 0 0 1px rgba(0,0,0,.1)` | `0 24px 64px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.3)` | Sheets, the viewer |
 
-All four shadows are the app's (`--shadow-1`, `--shadow`, `--shadow-3`). In dark, raise a surface by its colour too
+All four shadows are the app's (`--shadow-1`, `--shadow`, `--shadow-3`). In dark, raise a surface by its color too
 (`--sc-surface-raised`), not only by its shadow.
 
 ### 2.6 Motion
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--sc-dur-fast` | 150 ms | Hover, press, colour changes, "Copied" |
+| `--sc-dur-fast` | 150 ms | Hover, press, color changes, "Copied" |
 | `--sc-dur` | 200 ms | Popover and menu open, banner in, row insert |
 | `--sc-dur-slow` | 250 ms | Sheet open, progress turning into a check mark |
 | `--sc-dur-move` | 200 ms (0 s with reduced motion) | Transforms and size changes |
@@ -193,7 +193,7 @@ and opacity with `--sc-dur-fast`, which stays. So components need no extra code.
 - **Themes:** light in `:root`, dark in `:root[data-theme="dark"]` (the app and the site always set `data-theme`),
   and the same dark values in `@media (prefers-color-scheme: dark) { :root:not([data-theme]) }` for the share page,
   which has no script. `prefers-contrast: more` darkens `--sc-text-2` and `--sc-border` as the app does today.
-  `forced-colors: active`: components use `ButtonText`, `Highlight` and real borders, never colour alone.
+  `forced-colors: active`: components use `ButtonText`, `Highlight` and real borders, never color alone.
 - `share.css` then keeps only layout and reads `--sc-*`. Its old names (`--bg`, `--fg`…) go away in the same change.
 
 ## 4. Components
@@ -227,15 +227,15 @@ never primary against quiet.
 A group with a title: plan card, account blocks, storage breakdown. `--sc-surface` (or `--sc-bg` on a surface),
 `--sc-border`, `--sc-radius-l`, padding `--sc-space-4`, no shadow unless it floats. A clickable card is a link or
 button covering the card with one visible label; no nested buttons inside an all-card link. States: hover lifts to
-`--sc-shadow-1`; selected uses a 2 px `--sc-accent` edge plus a check icon (not colour alone).
+`--sc-shadow-1`; selected uses a 2 px `--sc-accent` edge plus a check icon (not color alone).
 
 ### 4.3 Chip
 
 Small pill: the shared chip in the top bar, the Pro chip, filters, tags. Height 24 px (28 px on web), radius pill,
 `--sc-type-label` at 12 px. Variants: neutral (`--sc-surface`), accent (`--sc-accent-text` on `--sc-bg` with accent
-edge), warning (`--sc-warning` on `--sc-warning-bg`), tag (a 8 px dot in the tag's colour, then the name in
-`--sc-text`, so contrast never depends on the tag colour). A chip that acts is a button; a filter chip is
-`aria-pressed`; a removable tag has a separate remove button labelled "Remove tag {name}".
+edge), warning (`--sc-warning` on `--sc-warning-bg`), tag (a 8 px dot in the tag's color, then the name in
+`--sc-text`, so contrast never depends on the tag color). A chip that acts is a button; a filter chip is
+`aria-pressed`; a removable tag has a separate remove button labeled "Remove tag {name}".
 
 ### 4.4 Storage meter
 
@@ -255,7 +255,7 @@ Shown after 150 ms only (no flash for fast answers). The container has `aria-bus
 
 ### 4.6 Empty state
 
-Centred: an illustration or icon (48–96 px, decorative, `alt=""`), a title, one or two lines, one primary action.
+Centered: an illustration or icon (48–96 px, decorative, `alt=""`), a title, one or two lines, one primary action.
 Cloud library: "Share your first picture" with the three facts of 3.2. A filtered view: "Nothing matches" with
 "Clear filters". Never a blank area. The title is a heading of the right level.
 
@@ -263,8 +263,8 @@ Cloud library: "Share your first picture" with the three facts of 3.2. A filtere
 
 A message across the top of a surface: offline, `past_due` "Update your card", grace period, service notice.
 Anatomy: icon, text (one sentence, may hold a figure from the service), optional action (quiet button), optional
-close. Tones: info (`--sc-surface`), success, warning, danger (their `-bg` tokens and text colours of 2.1). The icon
-differs by tone, so colour is never the only signal. `role="status"` for info and success, `role="alert"` only for
+close. Tones: info (`--sc-surface`), success, warning, danger (their `-bg` tokens and text colors of 2.1). The icon
+differs by tone, so color is never the only signal. `role="status"` for info and success, `role="alert"` only for
 errors the user must act on now. Closing moves focus to the next logical element. Text wraps; the action goes under
 the text on narrow widths.
 
@@ -300,7 +300,7 @@ digits and other scripts' digits are converted to ASCII before checking.
 
 | Piece | Anatomy | States and keyboard | A11y and RTL |
 | --- | --- | --- | --- |
-| Sidebar item | Icon, label, optional count; folders have a disclosure chevron; tags a colour dot | Hover, selected (accent-tinted `--sc-surface-raised`, bold), drop target (2 px accent outline), renaming. Arrows move, Right/Left open/close | `role="tree"` / `treeitem` with `aria-expanded`, `aria-selected`. Chevron and indent mirror in RTL |
+| Sidebar item | Icon, label, optional count; folders have a disclosure chevron; tags a color dot | Hover, selected (accent-tinted `--sc-surface-raised`, bold), drop target (2 px accent outline), renaming. Arrows move, Right/Left open/close | `role="tree"` / `treeitem` with `aria-expanded`, `aria-selected`. Chevron and indent mirror in RTL |
 | Path bar | Ancestors as quiet buttons, separated by chevrons; the last is plain text | Long paths collapse the middle into "…" (a menu). Each part is a drop target | `<nav aria-label="Path">` with an ordered list; last part `aria-current="page"`. Chevrons mirror |
 | View switch | Three icon buttons: List, Details, Preview | One pressed. Arrows move within it | Radio group (`role="radiogroup"`) with labels; icons are not mirrored |
 | List row | 16 px icon or thumbnail, title, date; 28 px high (app), 44 px (touch) | Hover, selected, focused, renaming (inline field), dragging, pending delete (struck, with Undo) | `role="grid"` with rows (or `listbox` when single column). Date aligns to the inline end |
@@ -309,7 +309,7 @@ digits and other scripts' digits are converted to ASCII before checking.
 | Preview pane | Large preview, link, views (page, file), dates, expiry countdown, strip, folder, tags, "Open to edit" | Can be hidden (remembered). Shows the selection count for many | `<aside aria-label>`; its fields are a `<dl>`. Placed at the inline end, so on the left in RTL |
 | Selection | Accent tint for selected, focus ring for the current item; count in the status line | Click, Shift, Cmd/Ctrl, select all; Space previews; F2 renames; Delete waits 5 s with Undo | `aria-multiselectable`; the count and "Deleted, Undo" go to a polite live region |
 
-Selection colour: `--sc-accent` at 14 % mixed into the background, plus the check mark or edge. Never colour alone.
+Selection color: `--sc-accent` at 14 % mixed into the background, plus the check mark or edge. Never color alone.
 
 ## 5. The states rule
 

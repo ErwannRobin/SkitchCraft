@@ -224,7 +224,7 @@ fn thumbnail_fits_256_and_never_upscales() {
     let exact = noisy(256, 256, 10);
     assert_eq!(thumbnail(&exact), exact);
 
-    // Uniform colour stays uniform; transparent pixels do not darken edges.
+    // Uniform color stays uniform; transparent pixels do not darken edges.
     let mut img = solid(600, 600, [200, 100, 50, 255]);
     for y in 0..600 {
         for x in 301..600 {
@@ -313,14 +313,14 @@ fn blend_modes_match_hand_computed_pixels() {
         two_layer(Blend::Multiply, 0.5, src, dst).get_pixel(0, 0).0,
         [139, 89, 40, 255]
     );
-    // Source over a transparent backdrop keeps its colour; opacity scales alpha.
+    // Source over a transparent backdrop keeps its color; opacity scales alpha.
     assert_eq!(
         two_layer(Blend::Multiply, 0.5, src, [0, 0, 0, 0])
             .get_pixel(0, 0)
             .0,
         [100, 200, 150, 128]
     );
-    // Both half transparent (alpha 0.5 each): ar = 0.75, colour of normal src-over.
+    // Both half transparent (alpha 0.5 each): ar = 0.75, color of normal src-over.
     // co' = 0.5*(0.5*cb) + 0.5*cs*... -> straight (0.25*cb + 0.5*cs)/0.75.
     let r = two_layer(Blend::Normal, 1.0, [255, 0, 0, 128], [0, 0, 255, 128]);
     let p = r.get_pixel(0, 0).0;

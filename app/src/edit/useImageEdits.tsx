@@ -3,7 +3,7 @@ import { editPointMap, normDeg, withRotation } from '../annotate/transform';
 import { t } from '../i18n';
 import type { AnnotatorApi, ImageEditExtra, PointMap } from '../annotate/toolState';
 import { errorMessage, type Backend } from '../lib/backend';
-import type { Adjustments, Annotation, AngleFill, ColourScope, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, Rect, RedEye, RegionShape } from '../lib/types';
+import type { Adjustments, Annotation, AngleFill, ColorScope, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, Rect, RedEye, RegionShape } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
@@ -86,9 +86,9 @@ function opTitle(op: EditOp): { title: string; running: string } {
     case 'removeBackground': return { title: 'Background removed', running: 'Removing background…' };
     case 'rotateAngle': return { title: `Rotated ${op.degrees > 0 ? '+' : ''}${op.degrees}°`, running: 'Rotating…' };
     case 'resize': return { title: `Resized to ${op.width}×${op.height}`, running: 'Resizing…' };
-    case 'adjust': return { title: 'Colours adjusted', running: 'Adjusting colours…' };
+    case 'adjust': return { title: 'Colors adjusted', running: 'Adjusting colors…' };
     case 'clear': return { title: 'Pixels cleared', running: 'Clearing…' };
-    case 'makeTransparent': return { title: 'Colour made transparent', running: 'Making the colour transparent…' };
+    case 'makeTransparent': return { title: 'Color made transparent', running: 'Making the color transparent…' };
   }
 }
 
@@ -118,8 +118,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const [angle, setAngle] = useState(0);
   const [fill, setFill] = useState<AngleFill>('crop');
   const [adj, setAdj] = useState<Adjustments>(ZERO_ADJUSTMENTS);
-  // make a colour transparent: kept between uses
-  const [pickScope, setPickScope] = useState<ColourScope>('connected');
+  // make a color transparent: kept between uses
+  const [pickScope, setPickScope] = useState<ColorScope>('connected');
   const [tolerance, setTolerance] = useState(10);
   // with image layers selected, the commands that can edit them do (not the picture): the open mode's layers, else null
   const [layerIds, setLayerIds] = useState<string[] | null>(null);
@@ -153,7 +153,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
 
   const reportFailure = useCallback((e: unknown, what: string) => {
     const { code, message } = errorMessage(e);
-    if (code === 'cancelled') latest.current.notify('edit', 'Edit cancelled');
+    if (code === 'cancelled') latest.current.notify('edit', 'Edit canceled');
     else latest.current.notify('error', what, message);
   }, []);
 
@@ -244,7 +244,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, guarded, reportFailure]);
 
-  /** Turns each image layer of `ids` about its own centre (clockwise degrees), one undo step. */
+  /** Turns each image layer of `ids` about its own center (clockwise degrees), one undo step. */
   const rotateLayers = useCallback((ids: readonly string[], deg: number) => {
     latest.current.annotator.updateAnnotations(ids, (a) => (a.kind === 'image' ? withRotation(a, normDeg((a.rotation ?? 0) + deg)) : a));
   }, []);
@@ -332,8 +332,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       case 'extend': return startMode('extend');
       case 'straighten': return startMode('straighten');
       case 'redEye': return startMode('redEye');
-      case 'transparentArea': case 'transparentColour': {
-        const scope: ColourScope = cmd === 'transparentArea' ? 'connected' : 'all';
+      case 'transparentArea': case 'transparentColor': {
+        const scope: ColorScope = cmd === 'transparentArea' ? 'connected' : 'all';
         // picking the open one again puts it down, like a tool
         if (mode === 'makeTransparent' && pickScope === scope) return setMode(null);
         setPickScope(scope);
@@ -379,7 +379,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     else if (mode === 'adjust' && !adjustIssue) runEdit({ op: 'adjust', ...adj });
   }, [mode, layerIds, extendIssue, extendMargins, quad, quadIssue, eyes, angleIssue, clampedAngle, fill, adjustIssue, adj, runEdit, runLayers, rotateLayers]);
 
-  /** A click in the transparency pick on layers: the colour under it goes in the topmost selected layer there. */
+  /** A click in the transparency pick on layers: the color under it goes in the topmost selected layer there. */
   const pickInLayers = useCallback(async (p: Point) => {
     if (!layerIds) return;
     try {
@@ -483,7 +483,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const previewRotation = mode === 'rotateAngle' && !layerIds && !job ? clampedAngle : 0;
   const preview = useMemo(() => ({ adjust: previewAdjust, rotation: previewRotation }), [previewAdjust, previewRotation]);
 
-  // colours of the layers being adjusted: drawn off screen while the sliders move (each new set replaces the last)
+  // colors of the layers being adjusted: drawn off screen while the sliders move (each new set replaces the last)
   const [adjustSrcs, setAdjustSrcs] = useState<Record<string, string> | null>(null);
   const shownUrls = useRef<string[]>([]);
   const adjustLayers = mode === 'adjust' && layerIds && !isIdentityAdjust(adj) ? layerIds : null;

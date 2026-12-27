@@ -163,10 +163,10 @@ export function canDrop(items: readonly string[], d: Drop, pictureById: (id: str
 // ---------- Tags ----------
 
 export const hasTag = (p: Publication, name: string) => (p.tags ?? []).some((x) => tagKey(x) === tagKey(name));
-/** The colours a tag can have: the service's own eight (site/src/share-folders.js). */
+/** The colors a tag can have: the service's own eight (site/src/share-folders.js). */
 export const tagColors = (): { color: string; label: string }[] => [
   { color: '#d42a62', label: t('Pink') }, { color: '#e8590c', label: t('Orange') }, { color: '#e0a100', label: t('Yellow') }, { color: '#2f9e44', label: t('Green') },
-  { color: '#0c8599', label: t('Teal') }, { color: '#1c7ed6', label: t('Blue') }, { color: '#7048e8', label: t('Purple') }, { color: '#868e96', label: t('Grey') },
+  { color: '#0c8599', label: t('Teal') }, { color: '#1c7ed6', label: t('Blue') }, { color: '#7048e8', label: t('Purple') }, { color: '#868e96', label: t('Gray') },
 ];
 /** On every picture (true), on some ("mixed") or on none (false). */
 export function tagState(ps: readonly Publication[], name: string): boolean | 'mixed' {

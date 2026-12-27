@@ -12,7 +12,7 @@
 //! 1. between two grabs, the rows that did not change at the top and at the bottom are fixed bars (a header, a
 //!    footer) and are left out of the matching, as are the columns that did not change (a sidebar, the margins);
 //! 2. the other columns are cut in [`STRIPS`]; each row of each strip gets a hash; the shift that lines up the most
-//!    hashes is how far the content moved. Plain ones (one colour) are not counted, they match anywhere. A strip that
+//!    hashes is how far the content moved. Plain ones (one color) are not counted, they match anywhere. A strip that
 //!    changes by itself (an animation) spoils only its own hashes;
 //! 3. the grabs are joined in the middle of the rows they share: what floats over the content near the top or the
 //!    bottom (a see-through header, a chat button) is in the picture once, not at every step.
@@ -277,7 +277,7 @@ fn moving_columns(
     (!ranges.is_empty()).then_some(ranges)
 }
 
-/// The hashes of a row, one per strip; 0 for a plain one (one colour there).
+/// The hashes of a row, one per strip; 0 for a plain one (one color there).
 type Cells = [u64; STRIPS];
 
 /// The cells of `rows`: the column ranges cut in [`STRIPS`] of about the same width.

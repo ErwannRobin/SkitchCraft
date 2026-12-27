@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 /**
- * Modal behaviour shared by the palette, sheets and menus: moves focus into `root`, traps Tab inside it, closes on Esc
+ * Modal behavior shared by the palette, sheets and menus: moves focus into `root`, traps Tab inside it, closes on Esc
  * (capture phase, so nothing underneath sees the key) and returns focus to whatever had it before.
  * `onKey` may consume further keys by returning true.
  */

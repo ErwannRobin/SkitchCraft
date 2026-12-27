@@ -112,7 +112,7 @@ export function dayText(iso: string, lang = currentLang()): string {
   try { return new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(ms)); } catch { return new Date(ms).toDateString(); }
 }
 
-/** The state of a paid plan, under the title: renews, ends (after cancelling) or a failed payment. Null on Free. */
+/** The state of a paid plan, under the title: renews, ends (after canceling) or a failed payment. Null on Free. */
 export type PlanStatus = { kind: 'renews'; date: string } | { kind: 'ends'; date: string } | { kind: 'past_due' } | null;
 export function planStatus(a: CloudAccount): PlanStatus {
   if (a.planRank === 0 || !a.subscription) return null;
@@ -126,7 +126,7 @@ export function planStatus(a: CloudAccount): PlanStatus {
 export interface LeavingStep { when: string; what: string | null }
 
 /**
- * After cancelling, one timeline, as the mail says it (site/src/mails.js): the plan until the end of the period, then
+ * After canceling, one timeline, as the mail says it (site/src/mails.js): the plan until the end of the period, then
  * the strip on new pictures (when the free plan has it), then the time to go under the free storage (only when more is
  * used), and nothing deleted. Null when the plan does not end.
  */

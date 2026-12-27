@@ -461,7 +461,7 @@ const REPO = "https://github.com/ErwannRobin/SkitchCraft";
 /** A list of links that open in a new tab, so the admin page stays. */
 const links = (list) => `<ul>${list.map(([href, text]) => `<li><a href="${href}" target="_blank" rel="noopener">${text} <span aria-hidden="true">↗</span></a></li>`).join("")}</ul>`;
 
-/** Line icons (24×24, drawn with the text colour) for the header. */
+/** Line icons (24×24, drawn with the text color) for the header. */
 const ICONS = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',

@@ -5,7 +5,7 @@
 use crate::commands::blocking;
 use crate::error::CmdError;
 
-/// Shows the Open panel as a sheet of `window` and returns the chosen files and folders ([] when cancelled).
+/// Shows the Open panel as a sheet of `window` and returns the chosen files and folders ([] when canceled).
 /// `extensions` are the file extensions (no dot) the panel enables; folders stay selectable whatever they are.
 /// macOS only: elsewhere it fails with the code "unavailable" and the UI falls back to the plugin's panels.
 #[tauri::command]
@@ -34,7 +34,7 @@ pub async fn pick_open_paths(
 }
 
 /// Asks the user to allow access to `folder` (Mac App Store sandbox): an Open panel for folders only, showing that
-/// folder, with `message` above the list and `prompt` on the button. Returns the folder chosen (null when cancelled),
+/// folder, with `message` above the list and `prompt` on the button. Returns the folder chosen (null when canceled),
 /// which the app may then list until it quits; record it as a recent folder to keep the access after a restart.
 /// macOS only: elsewhere it fails with the code "unavailable".
 #[tauri::command]
@@ -96,7 +96,7 @@ mod mac {
         if !extensions.is_empty() {
             let types: Vec<_> = extensions.iter().map(|e| NSString::from_str(e)).collect();
             let refs: Vec<&NSString> = types.iter().map(|s| &**s).collect();
-            // The path-extension filter only greys out files; folders remain choosable and enterable.
+            // The path-extension filter only grays out files; folders remain choosable and enterable.
             #[allow(deprecated)]
             panel.setAllowedFileTypes(Some(&NSArray::from_slice(&refs)));
         }

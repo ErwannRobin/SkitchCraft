@@ -138,7 +138,7 @@ export function parseNotes(notes) {
   return items;
 }
 
-const dates = (lang) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const dates = (lang) => new Intl.DateTimeFormat(lang === "en" ? "en-US" : lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** The English words, for a page without a <template id="cl-words">. */
 const WORDS = {

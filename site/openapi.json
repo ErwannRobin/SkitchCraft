@@ -4,7 +4,7 @@
     "title": "SkitchCraft Cloud API",
     "version": "1",
     "summary": "The contract between released SkitchCraft apps and the service (skitchcraft.com).",
-    "description": "The reference of the cloud contract (issue #287, 5.3 L). The prose rules are in docs/cloud-compatibility.md; this file describes every route of /api/share, /api/account, /api/health and /api/status as site/src implements it. site/test/openapi.test.js checks that it parses, that every route the Worker answers is here and nothing more, and that the answers of the service match the schemas below.\n\nRules for every client (C1 to C6):\n- Tolerant reading: an answer may carry fields that are not described here (every object allows additional properties). A client ignores them.\n- Every `enum` of an answer is open: a later service may send another value. The client uses the value's `x-fallback` (the fallback table of docs/cloud-compatibility.md, section 4). An `enum` of a request is closed: the service answers 400 bad_request to another value.\n- Only `id` of a publication is an identity; every other field of an answer has a default in the app.\n- Errors are `{error, message?, action?, retry_after?, docs_url?}` (schema Error). Show `message` when there is one, honour `Retry-After` and `action`.\n- The app builds no address beyond the paths of this file: it uses the addresses the service returns.\n\nRules for the service (S1 to S8): additive changes only. No field removed, renamed or retyped; no new required request field; a request without the newer fields behaves as it did (S3). A change that cannot be additive is a new path next to the old one (S5).\n\nEvery request of the app carries `User-Agent: SkitchCraft/<version> (<system>; <arch>; <channel>)` and `Accept-Language` (the interface language). An app at least as new as 0.3.0 that is older than `min_app_version` gets `426 upgrade_required` on every route of /api/share and /api/account except the configuration.",
+    "description": "The reference of the cloud contract (issue #287, 5.3 L). The prose rules are in docs/cloud-compatibility.md; this file describes every route of /api/share, /api/account, /api/health and /api/status as site/src implements it. site/test/openapi.test.js checks that it parses, that every route the Worker answers is here and nothing more, and that the answers of the service match the schemas below.\n\nRules for every client (C1 to C6):\n- Tolerant reading: an answer may carry fields that are not described here (every object allows additional properties). A client ignores them.\n- Every `enum` of an answer is open: a later service may send another value. The client uses the value's `x-fallback` (the fallback table of docs/cloud-compatibility.md, section 4). An `enum` of a request is closed: the service answers 400 bad_request to another value.\n- Only `id` of a publication is an identity; every other field of an answer has a default in the app.\n- Errors are `{error, message?, action?, retry_after?, docs_url?}` (schema Error). Show `message` when there is one, honor `Retry-After` and `action`.\n- The app builds no address beyond the paths of this file: it uses the addresses the service returns.\n\nRules for the service (S1 to S8): additive changes only. No field removed, renamed or retyped; no new required request field; a request without the newer fields behaves as it did (S3). A change that cannot be additive is a new path next to the old one (S5).\n\nEvery request of the app carries `User-Agent: SkitchCraft/<version> (<system>; <arch>; <channel>)` and `Accept-Language` (the interface language). An app at least as new as 0.3.0 that is older than `min_app_version` gets `426 upgrade_required` on every route of /api/share and /api/account except the configuration.",
     "license": { "name": "MIT" }
   },
   "servers": [{ "url": "https://skitchcraft.com" }],
@@ -380,7 +380,7 @@
       "patch": {
         "tags": ["folders and tags"],
         "operationId": "changeTag",
-        "summary": "Rename (onto an existing name: merge) or recolour a tag on every picture",
+        "summary": "Rename (onto an existing name: merge) or recolor a tag on every picture",
         "security": [{ "deviceKey": [] }],
         "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TagChange" } } } },
@@ -477,7 +477,7 @@
         "tags": ["account"],
         "operationId": "deleteAccount",
         "summary": "Delete the account and everything in it",
-        "description": "The subscription is cancelled first (if Stripe fails, nothing is deleted: 503). Afterwards every key of the account answers 401 key_revoked.",
+        "description": "The subscription is canceled first (if Stripe fails, nothing is deleted: 503). Afterwards every key of the account answers 401 key_revoked.",
         "security": [{ "deviceKey": [] }],
         "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
         "responses": {
@@ -542,7 +542,7 @@
         "security": [{ "deviceKey": [] }],
         "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
         "responses": {
-          "204": { "description": "Cancelled." },
+          "204": { "description": "Canceled." },
           "401": { "$ref": "#/components/responses/Error" },
           "404": { "$ref": "#/components/responses/Error" },
           "426": { "$ref": "#/components/responses/Error" },
@@ -805,7 +805,7 @@
               "invalid_name", "method_not_allowed", "unavailable", "invalid_email", "already_signed_in", "not_signed_in", "sign_in_required", "already_pro",
               "no_subscription", "plan_unavailable", "mail_failed", "wrong_code", "expired"
             ],
-            "x-fallback": "show `message` when there is one, else the text of the status class (4xx: \"SkitchCraft Cloud could not do this.\", 5xx: \"Sharing failed. Try again later.\"); honour Retry-After and action"
+            "x-fallback": "show `message` when there is one, else the text of the status class (4xx: \"SkitchCraft Cloud could not do this.\", 5xx: \"Sharing failed. Try again later.\"); honor Retry-After and action"
           },
           "message": { "type": "string", "description": "A sentence a person can read, in the language asked for when the site has it." },
           "action": { "$ref": "#/components/schemas/Action" },
@@ -894,7 +894,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "kind": { "type": "string", "enum": ["arrow", "rect", "ellipse", "text", "marker", "stamp", "emoji", "highlight", "redaction", "pen", "highlighter", "image"], "x-fallback": "read as {kind: \"generic\", original_kind} with its place, colour and text" }
+                "kind": { "type": "string", "enum": ["arrow", "rect", "ellipse", "text", "marker", "stamp", "emoji", "highlight", "redaction", "pen", "highlighter", "image"], "x-fallback": "read as {kind: \"generic\", original_kind} with its place, color and text" }
               }
             }
           }

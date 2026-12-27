@@ -126,7 +126,7 @@ xcrun notarytool log <submission-id> --keychain-profile skitchcraft   # why it i
 The Release workflow and `make release-windows` build `ffmpeg.exe` from source (`scripts/release/ffmpeg-windows.sh`,
 decision D25), a few minutes the first time. On a Mac, run `make release-windows-setup` again once: it installs the
 compiler (`mingw-w64`, `nasm`). On Windows, Git Bash has no compiler: see the top of the script. The release uploads
-ffmpeg's source code next to the installer, as its licence asks: do not delete it from the bucket while the installer is
+ffmpeg's source code next to the installer, as its license asks: do not delete it from the bucket while the installer is
 there.
 
 ### 5. Windows signing (recommended for the public beta)
@@ -299,7 +299,7 @@ make release-windows-setup             # once: NSIS, LLVM, LLD (Homebrew), the R
 PUBLISH=0 make release-windows         # build only: target/release-windows/<version>/
 ```
 
-The first build downloads Microsoft's CRT and Windows SDK (cargo-xwin accepts Microsoft's licence for them). The
+The first build downloads Microsoft's CRT and Windows SDK (cargo-xwin accepts Microsoft's license for them). The
 updater key password comes from the keychain when `make release-mac-setup` saved it. Install and start the installer
 on a real Windows PC or VM before publishing it.
 
@@ -356,7 +356,7 @@ All of it is in `app/src/support/` and `app/src-tauri/src/support.rs`.
   caught.
 - **Failed update check or release notes**: the window shows the network error with its causes (DNS, certificate, refused
   connection, timeout), and the failure is kept in the log and as an error notification. **Report this error** (in the
-  window, the popup and the notification centre) opens a bug report that quotes it. A certificate refused
+  window, the popup and the notification center) opens a bug report that quotes it. A certificate refused
   as expired or not valid yet is shown as a wrong date on the computer, its usual cause.
 - **Log file**: `skitchcraft.log` in the app's log folder (2 MB, one old file kept). **Show log file** and
   **Copy diagnostics** in the command palette. Interface errors are logged too. Diagnostics replace the home folder

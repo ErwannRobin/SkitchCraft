@@ -98,7 +98,7 @@ describe('revealView', () => {
   it('leaves the view alone when the rect is in sight', () => {
     expect(revealView(v, vp, { x: 380, y: 290, width: 40, height: 20 })).toBeNull();
   });
-  it('centres a rect that is out of sight or under the top edge, keeping the zoom', () => {
+  it('centers a rect that is out of sight or under the top edge, keeping the zoom', () => {
     const r = revealView(v, vp, { x: 900, y: 700, width: 50, height: 20 })!;
     expect(r).toEqual({ scale: 2, cx: 925, cy: 710 });
     expect(revealView(v, vp, { x: 380, y: 160, width: 40, height: 10 })).not.toBeNull();

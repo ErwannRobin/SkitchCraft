@@ -48,7 +48,7 @@ describe('eraseFill edges', () => {
 });
 
 describe('eraseFillRound', () => {
-  it('goes from the colours around its edge to their mean at the centre', () => {
+  it('goes from the colors around its edge to their mean at the center', () => {
     const red: [number, number, number, number] = [200, 0, 0, 255], blue: [number, number, number, number] = [0, 0, 200, 255];
     const out = eraseFillRound(40, 40, 20, 20, 20, 20, (_x, y) => (y < 20 ? red : blue));
     const at = (x: number, y: number) => Array.from(out.slice((y * 40 + x) * 4, (y * 40 + x) * 4 + 4));

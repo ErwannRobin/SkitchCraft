@@ -1,4 +1,4 @@
-// The studio's server: its API against a local stand-in of ElevenLabs. Needs ffmpeg; the synthesised music also needs
+// The studio's server: its API against a local stand-in of ElevenLabs. Needs ffmpeg; the synthesized music also needs
 // Chrome (skipped without it).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -88,7 +88,7 @@ test('the soundtrack says what is not made yet, and why ElevenLabs refused it', 
   assert.match(made.body.problems[0], /^No music: ElevenLabs \/music: The API key you used is missing the permission music_generation .* \(HTTP 401\)$/);
 });
 
-test('the synthesised music follows the timeline, for free', { skip: !chrome && 'no Chrome' }, async () => {
+test('the synthesized music follows the timeline, for free', { skip: !chrome && 'no Chrome' }, async () => {
   const o = options({ lang: 'fr', length: 15 });
   const { plan } = await studio.pipeline.prepare(o, { offline: true });
   const before = calls.length;

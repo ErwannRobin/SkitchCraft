@@ -28,7 +28,7 @@ export function keyLabel(spec, platform = 'mac') {
 /** The key badge's time on screen, and its fade out (s). */
 const BADGE = { show: 1, fade: 0.3 };
 
-/** Finds a target in the page: its centre in CSS pixels, or throws with what was looked for. Runs in the page. */
+/** Finds a target in the page: its center in CSS pixels, or throws with what was looked for. Runs in the page. */
 function locate(target) {
   const visible = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
   const label = (e) => `${e.getAttribute('aria-label') ?? ''}\n${e.title || e.dataset?.demoTitle || ''}\n${(e.textContent ?? '').trim()}`;

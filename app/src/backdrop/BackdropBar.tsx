@@ -1,4 +1,4 @@
-// The Backdrop panel: presets, background (a colour or a gradient), padding, corner radius and shadow, shown live on
+// The Backdrop panel: presets, background (a color or a gradient), padding, corner radius and shadow, shown live on
 // the picture while it is open. Apply makes it the document's backdrop (one undo step); Remove takes it off.
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
@@ -11,8 +11,8 @@ import { BACKDROP_PRESETS, PADDING_SLIDER_MAX, RADIUS_SLIDER_MAX, cssColor, fill
 import '../edit/edit.css';
 import './backdrop.css';
 
-/** A colour shown as a round swatch; a click opens the colour picker. */
-function ColourWell({ label, value, onPick }: { label: string; value: Color; onPick(c: Color): void }) {
+/** A color shown as a round swatch; a click opens the color picker. */
+function ColorWell({ label, value, onPick }: { label: string; value: Color; onPick(c: Color): void }) {
   const pop = usePopover(true); // Tab moves between the picker's controls
   const hex = formatHex(value).toUpperCase();
   return (
@@ -58,14 +58,14 @@ export function BackdropBar({ value, size, canRemove, onChange, onApply, onCance
   }, []);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const on = e.target as HTMLElement;
-    if (e.defaultPrevented || on.closest('.cp-pop')) return; // the colour picker has its own Enter and Esc
+    if (e.defaultPrevented || on.closest('.cp-pop')) return; // the color picker has its own Enter and Esc
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
     // Enter on a button presses it, but for the preset in use: pressing it changes nothing, so Enter applies there too
     else if (e.key === 'Enter' && (!(on instanceof HTMLButtonElement) || on.matches('.backdrop-preset[aria-pressed="true"]'))) { e.preventDefault(); e.stopPropagation(); onApply(); }
   };
   const fill = value.fill;
   const setFill = (f: BackdropFill) => onChange({ ...value, fill: f });
-  const toColour = () => { if (fill.kind === 'gradient') setFill({ kind: 'color', color: fill.from }); };
+  const toColor = () => { if (fill.kind === 'gradient') setFill({ kind: 'color', color: fill.from }); };
   const toGradient = () => { if (fill.kind === 'color') setFill({ kind: 'gradient', from: fill.color, to: GRADIENT_END, angle: 135 }); };
   return (
     <div className="edit-bar backdrop-bar" role="toolbar" aria-label={t('Backdrop')} ref={root} onKeyDown={onKey}>
@@ -79,14 +79,14 @@ export function BackdropBar({ value, size, canRemove, onChange, onApply, onCance
         ))}
       </span>
       <span className="edit-group" role="group" aria-label={t('Background')}>
-        <button type="button" aria-pressed={fill.kind === 'color'} onClick={toColour}>{t('Colour')}</button>
+        <button type="button" aria-pressed={fill.kind === 'color'} onClick={toColor}>{t('Color')}</button>
         <button type="button" aria-pressed={fill.kind === 'gradient'} onClick={toGradient}>{t('Gradient')}</button>
         {fill.kind === 'color'
-          ? <ColourWell label={t('Background colour')} value={fill.color} onPick={(color) => setFill({ kind: 'color', color })} />
+          ? <ColorWell label={t('Background color')} value={fill.color} onPick={(color) => setFill({ kind: 'color', color })} />
           : (
             <>
-              <ColourWell label={t('Start colour')} value={fill.from} onPick={(from) => setFill({ ...fill, from })} />
-              <ColourWell label={t('End colour')} value={fill.to} onPick={(to) => setFill({ ...fill, to })} />
+              <ColorWell label={t('Start color')} value={fill.from} onPick={(from) => setFill({ ...fill, from })} />
+              <ColorWell label={t('End color')} value={fill.to} onPick={(to) => setFill({ ...fill, to })} />
               <label className="edit-adjust-row">
                 <span>{t('Direction')}<output>{Math.round(fill.angle)}°</output></span>
                 <input type="range" min={0} max={360} step={15} value={fill.angle} aria-label={t('Gradient direction in degrees')}

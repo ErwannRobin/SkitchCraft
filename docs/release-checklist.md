@@ -56,7 +56,7 @@ and goes through every step below.
 - [ ] Stripe allows one subscription per customer (a setting of Checkout in the Stripe dashboard: find it there, the name
       may differ). Two payment pages open at once could otherwise make two.
 - [ ] Someone reads the `refund_due` events (admin page, Cloud log): a payment made after its account was deleted. The
-      subscription is cancelled by the service; the money is given back by hand in Stripe.
+      subscription is canceled by the service; the money is given back by hand in Stripe.
 - [ ] Pro switched on from the service (Stripe prices set, `features.purchases` true), with no new app release.
 
 ## 7. Announcement

@@ -38,7 +38,7 @@ const DotsIcon = () => <Icon><circle cx="4" cy="8" r=".9" /><circle cx="8" cy="8
 /** Where the picture is filed: a folder and tags, both optional (5.3 R; limits from the configuration). */
 export interface Filing {
   folders: CloudFolder[];
-  /** The account's tags (suggestions and colours). */
+  /** The account's tags (suggestions and colors). */
   known: CloudTag[];
   folderId: string | null;
   tags: string[];
@@ -126,7 +126,7 @@ export function folderLabels(folders: CloudFolder[]): { id: string; label: strin
 function FilingFields({ f }: { f: Filing }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
-  const colour = (name: string) => f.known.find((k) => tagKey(k.name) === tagKey(name))?.color ?? null;
+  const color = (name: string) => f.known.find((k) => tagKey(k.name) === tagKey(name))?.color ?? null;
   const add = () => {
     const name = text.trim();
     if (name) f.onTags(withTag(f.tags, name));
@@ -143,7 +143,7 @@ function FilingFields({ f }: { f: Filing }) {
       <span className="sc-file-key" id="sc-result-tags"><TagIcon /><span>{t('Tags')}</span></span>
       <span className="sc-tags" role="group" aria-labelledby="sc-result-tags">
         {f.tags.map((name) => (
-          <span key={name} className="sc-chip tag" style={{ '--c': colour(name) ?? undefined } as CSSProperties}>
+          <span key={name} className="sc-chip tag" style={{ '--c': color(name) ?? undefined } as CSSProperties}>
             <span className="dot" aria-hidden="true" /><span dir="auto">{name}</span>
             <button type="button" className="x" aria-label={t('Remove the tag {name}', { name })} onClick={() => f.onTags(f.tags.filter((x) => x !== name))}><CloseIcon size={10} /></button>
           </span>
@@ -387,9 +387,9 @@ export function ResultPopover(p: ResultPopoverProps) {
       const a = props.current.anchor()?.getBoundingClientRect();
       const vw = window.innerWidth;
       const width = Math.min(WIDTH, vw - 16);
-      const centre = a ? a.left + a.width / 2 : vw / 2;
-      const left = Math.max(8, Math.min(vw - width - 8, centre - width / 2));
-      setPlace({ top: (a ? a.bottom : 40) + GAP, left, arrow: Math.max(14, Math.min(width - 14, centre - left)) });
+      const center = a ? a.left + a.width / 2 : vw / 2;
+      const left = Math.max(8, Math.min(vw - width - 8, center - width / 2));
+      setPlace({ top: (a ? a.bottom : 40) + GAP, left, arrow: Math.max(14, Math.min(width - 14, center - left)) });
     };
     measure();
     window.addEventListener('resize', measure);

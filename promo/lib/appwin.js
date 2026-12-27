@@ -64,8 +64,8 @@ export function appWindow({ name = 'Dashboard.skitchcraft', src = dashboardSrc()
       inkNow = markup;
       svg.innerHTML = markup;
     },
-    /** Window pixels of an element of the window (its centre). */
-    centre(sel) {
+    /** Window pixels of an element of the window (its center). */
+    center(sel) {
       const n = el.querySelector(sel);
       let x = n.offsetLeft + n.offsetWidth / 2, y = n.offsetTop + n.offsetHeight / 2;
       for (let p = n.offsetParent; p && p !== el && el.contains(p); p = p.offsetParent) { x += p.offsetLeft; y += p.offsetTop; }

@@ -127,7 +127,7 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
       body.innerHTML = `${head(tr('Action history'))}<ul class="side-list">${states.map((s, i) => `<li class="hist-row${i === cur ? ' current' : i > cur ? ' undone' : ''}"><button type="button" class="hist-go" data-go="${i}"><span class="hist-dot"></span>${s.name}</button></li>`).reverse().join('')}</ul>`;
     } else if (panel === 'info') {
       const row = (a, b) => `<div class="insp-row"><dt>${a}</dt><dd>${b}</dd></div>`;
-      body.innerHTML = `${head(tr('Info'))}<div class="insp"><section class="insp-sec"><h3>${tr('File')}</h3><dl>${row(tr('Name'), 'Dashboard.png')}${row(tr('Format'), 'PNG')}${row(tr('Pixel size'), `${W} × ${H} px`)}${row(tr('Colour profile'), 'sRGB IEC61966-2.1')}${row(tr('Bit depth'), tr('8-bit'))}${row(tr('Alpha'), tr('No'))}</dl></section><p class="insp-empty">${tr('This file has no camera or EXIF metadata.')}</p></div>`;
+      body.innerHTML = `${head(tr('Info'))}<div class="insp"><section class="insp-sec"><h3>${tr('File')}</h3><dl>${row(tr('Name'), 'Dashboard.png')}${row(tr('Format'), 'PNG')}${row(tr('Pixel size'), `${W} × ${H} px`)}${row(tr('Color profile'), 'sRGB IEC61966-2.1')}${row(tr('Bit depth'), tr('8-bit'))}${row(tr('Alpha'), tr('No'))}</dl></section><p class="insp-empty">${tr('This file has no camera or EXIF metadata.')}</p></div>`;
     } else body.innerHTML = `${head(tr('Notifications'))}<p class="side-empty">${tr('Nothing new.')}</p>`;
   }
   function paintHint() {
@@ -320,7 +320,7 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
   // html-to-image copies each element's computed style into an SVG; it is loaded on the first use.
   let shooting = false;
   // What html-to-image misses, changed while the picture is made: the icons are <use> of the page's sprite, outside
-  // the window, so they are copied in; SVG colour attributes that name a CSS variable get their value.
+  // the window, so they are copied in; SVG color attributes that name a CSS variable get their value.
   function prepareShot() {
     const back = [], css = { fill: 'fill', stroke: 'stroke', 'stop-color': 'stopColor' };
     root.querySelectorAll('[fill^="var("], [stroke^="var("], [stop-color^="var("]').forEach((el) => {

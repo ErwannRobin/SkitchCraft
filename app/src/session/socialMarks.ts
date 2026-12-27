@@ -1,4 +1,4 @@
-// Brand marks of the social sites in the share tiles: the 24x24 SVG path of each logo, drawn white on the brand colour.
+// Brand marks of the social sites in the share tiles: the 24x24 SVG path of each logo, drawn white on the brand color.
 // Paths are copied from Simple Icons (https://github.com/simple-icons/simple-icons, v13.21.0), released under CC0 1.0.
 // LinkedIn is not in Simple Icons any more, so its tile keeps a monogram.
 

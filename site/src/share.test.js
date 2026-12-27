@@ -400,11 +400,11 @@ test("an annotation of a kind the service does not know is stored, and read back
 });
 
 test("readers upgrade an old sidecar step by step and never throw", () => {
-  const upgrades = { 1: (d) => ({ ...d, annotations: d.annotations.map((a) => ({ ...a, colour_space: "srgb" })) }), 2: (d) => ({ ...d, note: "v3" }) };
+  const upgrades = { 1: (d) => ({ ...d, annotations: d.annotations.map((a) => ({ ...a, color_space: "srgb" })) }), 2: (d) => ({ ...d, note: "v3" }) };
   const read = readSidecar({ schema_version: 1, image: { width: 4, height: 3 }, annotations: [{ kind: "rect", x: 0, y: 0 }] }, { current: 3, upgrades });
   assert.equal(read.schema_version, 3);
   assert.equal(read.note, "v3");
-  assert.equal(read.annotations[0].colour_space, "srgb");
+  assert.equal(read.annotations[0].color_space, "srgb");
   // No number: a file from before versioning, read as version 1.
   assert.equal(readSidecar({ image: { width: 1, height: 1 }, annotations: [] }).schema_version, 1);
   // A newer file (after a rollback) is read as far as it can be; its unknown kinds become generic.
@@ -493,7 +493,7 @@ test("JPEG: only the allowed segments stay, between scans too, and nothing after
   const out = Buffer.from(inspectImage(jpeg).bytes);
   assert.ok(!out.includes("GPS"), "no metadata left");
   assert.ok(!out.includes("THUMB"), "no thumbnail");
-  assert.ok(out.includes("ICC_PROFILE") && out.includes("JFIF"), "colour profile and JFIF kept");
+  assert.ok(out.includes("ICC_PROFILE") && out.includes("JFIF"), "color profile and JFIF kept");
   assert.equal(out.indexOf(data), out.lastIndexOf(data) - data.length - sos.length, "both scans kept whole");
   assert.deepEqual([...out.subarray(-2)], [0xff, 0xd9]);
   assert.deepEqual([inspectImage(jpeg).width, inspectImage(jpeg).height], [48, 32]);

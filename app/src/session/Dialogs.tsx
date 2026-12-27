@@ -47,9 +47,9 @@ type Req =
 export interface Dialogs {
   /** Resolves with the id of the chosen button. */
   confirm(spec: ConfirmSpec): Promise<string>;
-  /** The Save As or the Export sheet (`spec.mode`). Resolves with the chosen options, or null when cancelled. */
+  /** The Save As or the Export sheet (`spec.mode`). Resolves with the chosen options, or null when canceled. */
   exportSheet(spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>): Promise<ExportChoice | null>;
-  /** Asks for a PDF's password; resolves with it, or null when cancelled. */
+  /** Asks for a PDF's password; resolves with it, or null when canceled. */
   askPassword(name: string, wrong: boolean): Promise<string | null>;
   /** Render once at the app root. */
   ui: ReactNode;

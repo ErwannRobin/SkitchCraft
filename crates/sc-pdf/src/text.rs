@@ -5,7 +5,7 @@
 //! (same baseline, inside the line's box, text inside the original) and emptied, and the new text is drawn after the
 //! page as real PDF text: in the page's own font when it has every letter, else in the standard font that looks most
 //! like it. What cannot be done is reported, never fatal: a line whose old text could not be found in the page's
-//! content (it lives in a form, or the font cannot be read) is covered with its paper colour instead.
+//! content (it lives in a form, or the font cannot be read) is covered with its paper color instead.
 
 use std::collections::{HashMap, HashSet};
 

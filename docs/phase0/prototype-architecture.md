@@ -97,7 +97,7 @@ pub fn encode(raster: &Raster, format: ExportFormat) -> Result<Vec<u8>, EngineEr
 
 ## sc-annotate
 
-The JSON shape is shared by Rust (`#[serde(tag = "kind", rename_all = "camelCase")]`) and TypeScript (`app/src/lib/types.ts`). The visual style is the Skitch-style finish described in [docs/ui/skitch-style.md](../ui/skitch-style.md). **Model v3** adds rotation, a border (halo) colour, bent arrows and emoji stickers; v2 JSON still parses.
+The JSON shape is shared by Rust (`#[serde(tag = "kind", rename_all = "camelCase")]`) and TypeScript (`app/src/lib/types.ts`). The visual style is the Skitch-style finish described in [docs/ui/skitch-style.md](../ui/skitch-style.md). **Model v3** adds rotation, a border (halo) color, bent arrows and emoji stickers; v2 JSON still parses.
 
 ```ts
 type Point = { x: number; y: number };                                // document px
@@ -126,24 +126,24 @@ Both renderers follow these rules, so the screen matches the export. All lengths
 
 **Render order.** First the redactions, applied to the base image only: every `pixelate` (array order), then every `solid` (array order), then the solids are verified. Then every other annotation, in array order. Solid always wins over pixelate. A redaction therefore never alters an annotation, whatever its position in the array; on screen, redaction previews are drawn below all other annotations.
 
-**Spotlight** (rect, ellipse; `spotlight` = strength 0..1, absent = off). All the spotlights of a picture share **one** dim layer: black at that opacity, over the whole canvas, with one hole per spotlight (its shape with its corner radius, rotated around its centre). The holes are cut from a single mask, so two spotlights never darken the picture twice. The layer is drawn just under the first spotlight of the list and takes its strength (clamped; the app keeps every spotlight at the same value): the picture and the annotations before it are darkened, that shape and those after it stay bright. Edited lines of a PDF page's own text are page content: always under the layer. Non-finite bounds, rotation or strength, or a negative size: that shape is no hole and is neither the place nor the strength of the layer (`dimLayer` in `spotlight.ts`, `dim_layer_at` in `raster.rs`). An older app ignores the field and draws the plain shape, so the `.skitchcraft` version stays 1.
+**Spotlight** (rect, ellipse; `spotlight` = strength 0..1, absent = off). All the spotlights of a picture share **one** dim layer: black at that opacity, over the whole canvas, with one hole per spotlight (its shape with its corner radius, rotated around its center). The holes are cut from a single mask, so two spotlights never darken the picture twice. The layer is drawn just under the first spotlight of the list and takes its strength (clamped; the app keeps every spotlight at the same value): the picture and the annotations before it are darkened, that shape and those after it stay bright. Edited lines of a PDF page's own text are page content: always under the layer. Non-finite bounds, rotation or strength, or a negative size: that shape is no hole and is neither the place nor the strength of the layer (`dimLayer` in `spotlight.ts`, `dim_layer_at` in `raster.rs`). An older app ignores the field and draws the plain shape, so the `.skitchcraft` version stays 1.
 
 **Rotation** (rect, ellipse, highlight, text, marker, stamp, emoji). `rotation` is in degrees, clockwise on screen (y points down), the same convention as SVG `rotate(θ px py)` and tiny-skia `Transform::from_rotate_at(θ, px, py)`. Pivots, from model data only:
 
 | Kind | Pivot |
 |---|---|
-| rect, ellipse, highlight | centre of `bounds` |
+| rect, ellipse, highlight | center of `bounds` |
 | text | `position` (top-left of the first line box) |
-| marker, stamp | `position` (disc centre; a stamp label rotates with its disc) |
+| marker, stamp | `position` (disc center; a stamp label rotates with its disc) |
 | emoji | `center` |
 
 Arrows and pens have no `rotation`: rotating them moves their points (`start`, `end`, `via`, `points`). Redactions are never rotated. A non-finite rotation is invalid geometry (skipped with a warning). The shadow is computed from the rotated silhouette and keeps falling straight down (offset (0, s) in document axes). SVG: the shadow filter sits on an outer, unrotated group; the rotation on an inner group.
 
 **Finish.** Arrow, rect, ellipse, pen (except highlighter), text, marker, stamp and emoji get a halo and a soft drop shadow. Draw order: shadow, then halo, then body.
 
-- **Halo colour** = `outline` (default opaque white). Alpha 0 means no halo. The halo is drawn with the outline's own alpha.
+- **Halo color** = `outline` (default opaque white). Alpha 0 means no halo. The halo is drawn with the outline's own alpha.
   - Filled bodies (arrow polygon, circles, label pill, text glyphs) are stroked with width 2·o under the fill.
-  - Stroked bodies (rect, ellipse, pen) are stroked first in the outline colour with width w + 2·o, then in colour with width w.
+  - Stroked bodies (rect, ellipse, pen) are stroked first in the outline color with width w + 2·o, then in color with width w.
   - Joins and caps are round.
 - **Halo width o:**
   - stroked shapes: max(1, 0.18·w)
@@ -155,11 +155,11 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
   - s = max(1, 0.12·w) for strokes and arrows, 0.06·size for text, 0.08·r for marker and stamp, 0.04·size for emoji.
   - SVG: `feDropShadow dx=0 dy=s stdDeviation=s/2`.
   - Rust: three box-blur passes approximating σ, computed only inside the annotation's bounds padded by 3·s. A shadow whose mask would exceed 16 MP is skipped with a warning; it is cosmetic.
-- **Translucent colours:** when the body alpha is below 255, halo and body are rendered with an opaque body and composited together at the body alpha (SVG: group `opacity`). The halo never shows through the body.
+- **Translucent colors:** when the body alpha is below 255, halo and body are rendered with an opaque body and composited together at the body alpha (SVG: group `opacity`). The halo never shows through the body.
 
 **Arrow (v3: curved, tapered).** Every length below is in document px; w = stroke width.
 
-- **Centreline.** Quadratic Bézier B(t) from P0 = `start` to P2 = `end`. Control point C = 2·via − (P0 + P2)/2 when `via` is set (the curve passes through `via` at t = 0.5), else C = (P0 + P2)/2 (a straight line).
+- **Centerline.** Quadratic Bézier B(t) from P0 = `start` to P2 = `end`. Control point C = 2·via − (P0 + P2)/2 when `via` is set (the curve passes through `via` at t = 0.5), else C = (P0 + P2)/2 (a straight line).
 - **Arc length.** Sample B at t_k = k/64, k = 0..64. ℓ_0 = 0, ℓ_k = ℓ_{k−1} + |B(t_k) − B(t_{k−1})|, L = ℓ_64. Draw nothing if L < 1 or any input is not finite.
 - **Frame at arc length s** (0 ≤ s ≤ L): find k with ℓ_k ≤ s ≤ ℓ_{k+1} (the first such k); t = t_k + (s − ℓ_k)/(ℓ_{k+1} − ℓ_k)/64 (t = t_k when the segment is empty). Point B(t). Unit tangent T = B′(t)/|B′(t)| with B′(t) = 2(1−t)(C − P0) + 2t(P2 − C); when |B′(t)| < 1e−9 use (P2 − P0)/|P2 − P0|. Normal N = (−T.y, T.x). For s < 0 use B(0) + s·T(0) (extension along the start tangent).
 - **Mapping.** M(s, d) = B(t(s)) + d·N(s). The outline is defined in (s, d) space and mapped point by point.
@@ -173,34 +173,34 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
   - Total: 2·(33 + 8 + 7) + 1 + 5 = 102 points.
 - Rust: `arrow_outline(start, end, via, width) -> Option<Vec<Point>>`. TS: `arrowOutline(start, end, via, width): Point[] | null`. Parity fixture: `crates/sc-annotate/tests/fixtures/arrow_outline.json` (written by the Rust test with `UPDATE_FIXTURES=1`, checked by both test suites, tolerance 1e−6 px).
 
-**Rect.** Rounded rectangle with corner radius min(cornerRadius, width/2, height/2). Fill first (if any), then the stroke, centred on the outline.
+**Rect.** Rounded rectangle with corner radius min(cornerRadius, width/2, height/2). Fill first (if any), then the stroke, centered on the outline.
 
 **Ellipse.** Inscribed in the bounds. Fill first, then stroke.
 
 **Highlight.** Filled rect, normal source-over at `color.a`. No halo, no shadow.
 
-**Pen.** Polyline through the points, width w, round joins and caps. With `highlighter: true`, the colour keeps its own alpha and there is no halo and no shadow.
+**Pen.** Polyline through the points, width w, round joins and caps. With `highlighter: true`, the color keeps its own alpha and there is no halo and no shadow.
 
 **Text.**
 
 - Bold face. Font stack: Arial Rounded MT Bold, then Helvetica Neue, Segoe UI, Arial, DejaVu Sans, then any bold sans-serif. Fall back to regular only if no bold face exists.
 - Lines split on `\n`, line height 1.25·size, left-aligned at position.x. The first baseline is at position.y + 0.8·size.
-- Glyphs are filled with the colour over the halo (outlines stroked at width 2·o).
+- Glyphs are filled with the color over the halo (outlines stroked at width 2·o).
 - Optional background: a rounded rect (radius 0.25·size) at (x − 0.2·size, y − 0.2·size, maxLineWidth + 0.4·size, lines·1.25·size + 0.4·size), drawn before the text.
 
-**Marker.** Filled circle of radius r with the finish. The number is white bold, font size 1.1·r, centred horizontally, baseline at position.y + 0.38·(1.1·r).
+**Marker.** Filled circle of radius r with the finish. The number is white bold, font size 1.1·r, centered horizontally, baseline at position.y + 0.38·(1.1·r).
 
-**Stamp.** Filled circle of radius r at position with the finish, then a white symbol. Symbol coordinates are unit coordinates, scaled by r and centred on position (y down):
+**Stamp.** Filled circle of radius r at position with the finish, then a white symbol. Symbol coordinates are unit coordinates, scaled by r and centered on position (y down):
 
 - `check`: stroked polyline (−0.42, 0.02) → (−0.12, 0.32) → (0.44, −0.30), width 0.2·r, round caps and joins.
 - `cross`: stroked lines (−0.32, −0.32) → (0.32, 0.32) and (−0.32, 0.32) → (0.32, −0.32), width 0.2·r, round caps.
 - `heart`: filled path `M 0 0.42 C -0.1 0.34 -0.52 0.08 -0.52 -0.14 C -0.52 -0.38 -0.22 -0.48 0 -0.24 C 0.22 -0.48 0.52 -0.38 0.52 -0.14 C 0.52 0.08 0.1 0.34 0 0.42 Z`.
 - `star`: filled 5-point star, outer radius 0.5, inner radius 0.21, first point straight up.
-- `question` and `exclamation`: glyph `?` or `!`, white bold, font size 1.25·r, centred horizontally, baseline at position.y + 0.43·(1.25·r).
+- `question` and `exclamation`: glyph `?` or `!`, white bold, font size 1.25·r, centered horizontally, baseline at position.y + 0.43·(1.25·r).
 
 **Stamp icon** (optional `icon`, issue #282). The name of a bundled icon, drawn instead of `symbol`: one of the Fluent UI System Icons, Filled, 24 px, in `assets/icons/fluent-filled-24.json` (see `assets/icons/README.md` for the format, the upstream commit and what is left out). No version bump: a reader that does not know the field, or the name, draws `symbol`, which every stamp keeps.
 
-- The icon's 24 × 24 grid is mapped to the square of side 1.2·r centred on position (`STAMP_ICON_BOX` in `app/src/annotate/geometry.ts`, `BOX` in `crates/sc-annotate/src/icons.rs`), and rotates with the stamp.
+- The icon's 24 × 24 grid is mapped to the square of side 1.2·r centered on position (`STAMP_ICON_BOX` in `app/src/annotate/geometry.ts`, `BOX` in `crates/sc-annotate/src/icons.rs`), and rotates with the stamp.
 - Each part of the icon's path data (parts are separated by `|`) is filled on its own in white with the non-zero rule. The path data only uses absolute `M L H V C Z`.
 - The interface loads the file on demand and draws nothing in the disc while it loads; the Rust renderer embeds the paths and reports `<id>: unknown icon <name>, built-in symbol drawn` when it falls back.
 - An `icon` that is not a string (a file edited by hand) is no icon on both sides: the interface ignores it (`iconOf`), and the Rust model reads it as absent instead of refusing the annotation list.
@@ -209,7 +209,7 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
 **Stamp label.** When `label` is non-null, it is drawn before the circle.
 
 - Text: size ts = 0.62·r, white bold. Padding pad = 0.45·r.
-- Pill: height 1.15·r, vertically centred on position.y, corner radius = height/2.
+- Pill: height 1.15·r, vertically centered on position.y, corner radius = height/2.
 - Pill edges: the right edge is at position.x (the circle covers it). The left edge is at position.x − r − pad − textWidth − pad.
 - The text starts at the pill's left edge + pad, with its baseline at position.y + 0.36·ts.
 - The pill is filled (24, 24, 24, 255).
@@ -219,8 +219,8 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
 **Emoji** (v3).
 
 - `glyph` is an id from `assets/emoji/manifest.json` (lowercase hex code points joined by `-`, without `fe0f`); the artwork is `assets/emoji/<glyph>.svg` (Microsoft Fluent Emoji Flat, MIT). Rust embeds the same files at build time. An unknown glyph is skipped with a warning.
-- The SVG's viewBox is fitted (`xMidYMid meet`) into the square of side `size` centred on `center`, then rotated by `rotation` around `center`. `size` must be finite and > 0.
-- Halo: the union of the emoji's alpha mask and 16 copies translated by o·(cos 2πk/16, sin 2πk/16), k = 0..15, filled with the outline colour (no halo when outline alpha is 0). Implementations may round the offsets to the nearest device pixel.
+- The SVG's viewBox is fitted (`xMidYMid meet`) into the square of side `size` centered on `center`, then rotated by `rotation` around `center`. `size` must be finite and > 0.
+- Halo: the union of the emoji's alpha mask and 16 copies translated by o·(cos 2πk/16, sin 2πk/16), k = 0..15, filled with the outline color (no halo when outline alpha is 0). Implementations may round the offsets to the nearest device pixel.
 - Shadow: from the halo ∪ emoji silhouette, as above (s = 0.04·size).
 
 **Redaction.**
@@ -262,7 +262,7 @@ pub fn emoji_ids() -> impl Iterator<Item = &'static str>;
 
 Destructive image operations for the advanced commands (UI v2 top bar). Pure functions over `image::RgbaImage` (sRGB, straight alpha, orientation applied). Everything runs on-device; nothing is uploaded (see D11).
 
-| Op | Behaviour |
+| Op | Behavior |
 |---|---|
 | `rotate { quarterTurns }` | Exact pixel rotation by 90·q degrees clockwise |
 | `flip { axis }` | Exact mirror |
@@ -271,10 +271,10 @@ Destructive image operations for the advanced commands (UI v2 top bar). Pure fun
 | `upscale { factor }` | 2× or 4×: Lanczos3 on premultiplied alpha, then a mild unsharp mask. Not an ML model (see D11) |
 | `perspective { quad }` | Maps the convex quad (TL, TR, BR, BL) to a rectangle of width max(|TR−TL|, |BR−BL|) and height max(|BL−TL|, |BR−TR|) (rounded), bicubic or bilinear sampling. Non-convex or degenerate → `invalid` |
 | `redEye { eyes }` | At most 64 circles, each clamped to the image. Inside each circle, pixels whose red dominates (R clearly above max(G, B)) get R replaced by mean(G, B) and are darkened a little, with a feathered mask edge. Pixels outside the circles are untouched |
-| `removeBackground { method }` | `vision`: Apple Vision foreground instance mask (macOS 14+), alpha × mask. `flat`: background colour estimated from the border, flood fill from the border within an adaptive tolerance, 1–2 px feathered edge (works on plain backgrounds; notes a caveat otherwise). `auto`: vision when available, else flat. Unsupported method → `unavailable` |
+| `removeBackground { method }` | `vision`: Apple Vision foreground instance mask (macOS 14+), alpha × mask. `flat`: background color estimated from the border, flood fill from the border within an adaptive tolerance, 1–2 px feathered edge (works on plain backgrounds; notes a caveat otherwise). `auto`: vision when available, else flat. Unsupported method → `unavailable` |
 
 - `detect_document(image) -> Option<(Quad, confidence)>`: on a downscaled copy (≤ 1024 px), edges + contours; the largest convex quadrilateral covering ≥ 20% of the image, corners in full-resolution px ordered TL, TR, BR, BL.
-- Long operations (extend, upscale, perspective, removeBackground) take a progress callback and a cancel flag; cancelling returns `Cancelled`.
+- Long operations (extend, upscale, perspective, removeBackground) take a progress callback and a cancel flag; canceling returns `Cancelled`.
 - An output above the engine's `max_pixels` is `too_large`.
 - Results are registered with `ImageStore::insert_derived` (sc-engine): the pixels are written losslessly to a session temp file in a private (0700) per-process directory, deleted on close, on app exit, and at the next launch if the app crashed, the pyramid is built from memory, and the LRU may evict and re-open it like any file. `ImageSummary.derived = true`, `path` = the temp file, `fileName` = the source document's file name.
 
@@ -379,7 +379,7 @@ Automated end-to-end proof that the real app opens an image, serves tiles over `
 
 - **Enable:** set env `SC_SELFTEST=<output.json>` and pass an image path, for example `SC_SELFTEST=out.json skitchcraft photo.jpg`. A watchdog writes `{"ok":false,"error":"timeout"}` and exits with code 2 after 90 s.
 - **Commands:** `selftest_enabled() -> bool`, `selftest_report({report})`. The report command writes the pretty JSON, then exits with 0 if `report.ok` is true, else 1.
-- **Flow:** once the initial open yields an `ImageSummary`, `app/src/selftest.ts` runs a transport probe (`fetchTile`, concurrency 6, every coarsest-level tile plus up to 16 level-0 tiles around the centre, body length must equal w·h·4), then a render probe when WebGL2 exists (wait up to 20 s for the loader to go idle, force a draw, `readPixels` a 4×4 grid in the same task). Then an edit probe: `edit_image` with a quarter turn, check the derived document's size and fetch one of its tiles, then close it.
+- **Flow:** once the initial open yields an `ImageSummary`, `app/src/selftest.ts` runs a transport probe (`fetchTile`, concurrency 6, every coarsest-level tile plus up to 16 level-0 tiles around the center, body length must equal w·h·4), then a render probe when WebGL2 exists (wait up to 20 s for the loader to go idle, force a draw, `readPixels` a 4×4 grid in the same task). Then an edit probe: `edit_image` with a quarter turn, check the derived document's size and fetch one of its tiles, then close it.
 - **Report:** `ok`, `platform`, `webgl2`, `renderer`, `image`, `openMs`, `engineTimings`, `transport`, `render` (null without WebGL2), `edit` (`ms`, `width`, `height`, `derived`, `tileBytes`), `engineStats`, `errors`.
 - **`ok`:** transport has 0 failures and more than 0 tiles, either WebGL2 is missing (reported, not a failure) or `render.nonBackgroundRatio` ≥ 0.9, and the edit probe produced a derived document with a non-empty tile.
 - **Mock:** `?selftest=1` enables it in the browser; the report is shown in `<pre id="selftest">`.

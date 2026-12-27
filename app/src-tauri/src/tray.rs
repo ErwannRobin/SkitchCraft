@@ -211,7 +211,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 }
 
 fn icon(app: &AppHandle) -> Option<tauri::image::Image<'static>> {
-    // macOS: a template picture (black and clear), drawn in the menu bar's colour
+    // macOS: a template picture (black and clear), drawn in the menu bar's color
     #[cfg(target_os = "macos")]
     {
         let _ = app;

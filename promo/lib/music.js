@@ -1,5 +1,5 @@
-// The music: synthesised in the page, not sampled or downloaded, and rendered through an OfflineAudioContext, so it
-// costs nothing, needs no licence and is the same in every export. It follows the timeline: the tonic under the
+// The music: synthesized in the page, not sampled or downloaded, and rendered through an OfflineAudioContext, so it
+// costs nothing, needs no license and is the same in every export. It follows the timeline: the tonic under the
 // intro, a new chord at each scene, a beat from the first feature on, a lift into the call to action, and the tonic
 // again to close. The instruments are those of Voxal's promo score (its docs/promo.html), by the same author.
 // No DOM here: Node imports MUSIC_VERSION from this file.

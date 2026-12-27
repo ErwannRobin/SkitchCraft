@@ -44,7 +44,7 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
   const left = (ed.at.x - view.cx) * s + vp.width / 2;
   const top = (ed.at.y - view.cy) * s + vp.height / 2 - lead;
   const halo = ed.outline.a > 0 ? rgba(ed.outline) : 'transparent';
-  // a transparent colour: the letters are typed as their border, with the caret in its colour
+  // a transparent color: the letters are typed as their border, with the caret in its color
   const clear = ed.color.a === 0 && !line;
   const ink = clear ? 'transparent' : rgba({ ...ed.color, a: 255 });
   const shadow = `0 ${shadowText(size) * s}px ${shadowText(size) * s}px rgba(0,0,0,.35)`;

@@ -7,7 +7,7 @@
 # formula since Homebrew's LLVM 20) with Homebrew, MinGW-w64 and nasm (which build the ffmpeg.exe that ships with the
 # app, scripts/release/ffmpeg-windows.sh), the
 # Rust target x86_64-pc-windows-msvc, and cargo-xwin, which downloads Microsoft's CRT and Windows SDK on the first
-# build (accepting Microsoft's licence for them) and runs cargo with them.
+# build (accepting Microsoft's license for them) and runs cargo with them.
 #
 # Then `make release-windows` builds (and publishes) the Windows release on the Mac; `PUBLISH=0 make release-windows`
 # builds only.

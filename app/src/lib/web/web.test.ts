@@ -45,7 +45,7 @@ describe('zip', () => {
 });
 
 describe('pixels', () => {
-  it('makes a colour transparent everywhere, or only where it is connected', () => {
+  it('makes a color transparent everywhere, or only where it is connected', () => {
     const split = () => fill(fill(raster(9, 3), [255, 255, 255, 255]), [255, 0, 0, 255], 4, 0, 5, 3);
     const all = split();
     makeTransparent(all, { x: 0, y: 0 }, 10, 'all');

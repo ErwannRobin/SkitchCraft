@@ -16,7 +16,7 @@ import { LENGTHS as APP_LENGTHS, PLATFORMS, RESOLUTIONS as APP_RESOLUTIONS, VIEW
 import { STORYBOARDS, scenes as appScenes } from './app-demo/scenes.js';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
-/** The music the studio offers: none, synthesised in the page (free), or made by ElevenLabs (paid plans). */
+/** The music the studio offers: none, synthesized in the page (free), or made by ElevenLabs (paid plans). */
 const MUSIC = ['none', 'synth', 'eleven'];
 /** What the page needs, by URL prefix: the site's modules and pictures, the sample marks, the promo itself. */
 export const ROOTS = { 'site/': at('../site/public'), 'scripts/': at('../scripts'), '': at('.') };

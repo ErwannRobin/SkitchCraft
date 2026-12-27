@@ -1,4 +1,4 @@
-// Notifications of this session, sorted by type: one section per type of the catalogue that has entries, in catalogue
+// Notifications of this session, sorted by type: one section per type of the catalog that has entries, in catalog
 // order. A section shows its icon, name and count, then its entries (newest first) on a vertical timeline. Time is
 // printed only on the first entry and after a gap (see notifyTimeline.ts). The per-type Show / Mute / Hide icon
 // buttons appear when the section is hovered or focused. Each error has a Report button that

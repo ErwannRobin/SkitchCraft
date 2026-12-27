@@ -22,7 +22,7 @@ const MAX_DELAY_SECS: u32 = 60;
 /// How often a timed capture's wait checks for a cancel.
 const DELAY_POLL: Duration = Duration::from_millis(50);
 
-/// Waits `delay` unless the capture is cancelled first, calling `tick` meanwhile; true when the time ran out.
+/// Waits `delay` unless the capture is canceled first, calling `tick` meanwhile; true when the time ran out.
 fn wait_unless_cancelled(delay: Duration, cancel: &AtomicBool, mut tick: impl FnMut()) -> bool {
     let end = Instant::now() + delay;
     while Instant::now() < end {
@@ -35,7 +35,7 @@ fn wait_unless_cancelled(delay: Duration, cancel: &AtomicBool, mut tick: impl Fn
     true
 }
 
-/// Waits for the end of a timed capture's countdown and takes it off the screen; an error when it was cancelled.
+/// Waits for the end of a timed capture's countdown and takes it off the screen; an error when it was canceled.
 /// `area`: where the picked area is now, for its outline (`None`: it stays where it is).
 fn run_countdown(
     mut countdown: Countdown,
@@ -302,7 +302,7 @@ pub struct ScrollCapture {
 
 /// Scrolling capture: the user drags the area that scrolls on the region overlays, then the app scrolls
 /// it to its end and grabs it (`crate::scroll`; the user can take over, and Done in the panel ends it). The tall picture
-/// becomes a derived document. `Ok(None)`: the picker was dismissed or the capture cancelled (Cancel or Esc).
+/// becomes a derived document. `Ok(None)`: the picker was dismissed or the capture canceled (Cancel or Esc).
 #[tauri::command]
 pub async fn capture_scrolling(
     app: AppHandle,

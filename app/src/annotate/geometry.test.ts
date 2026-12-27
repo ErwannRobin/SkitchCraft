@@ -26,7 +26,7 @@ describe('arrowOutline', () => {
     const short = arrowOutline(O, { x: 10, y: 0 }, null, 10)!; // h = 0.6 L = 6
     expect(short[40].x).toBeCloseTo(4);
   });
-  it('a bend passes the centreline through via', () => {
+  it('a bend passes the centerline through via', () => {
     const via = { x: 50, y: -40 };
     const bent = arrowOutline(O, { x: 100, y: 0 }, via, 6)!;
     const straight = arrowOutline(O, { x: 100, y: 0 }, null, 6)!;
@@ -57,7 +57,7 @@ describe('arrowOutline', () => {
 describe('rotation', () => {
   const rect = { kind: 'rect' as const, id: 'r', bounds: { x: 0, y: 0, width: 100, height: 20 }, stroke: null, fill: { r: 1, g: 2, b: 3, a: 255 }, cornerRadius: 0, rotation: 90 };
   it('hit-testing and bounds follow the rotation around the pivot', () => {
-    // centre (50,10); rotated 90 deg clockwise it is 20 wide, 100 tall
+    // center (50,10); rotated 90 deg clockwise it is 20 wide, 100 tall
     expect(hitTest(rect, { x: 50, y: 55 }, 0)).toBe(true);
     expect(hitTest(rect, { x: 90, y: 10 }, 0)).toBe(false);
     const b = annotationBounds(rect);
@@ -67,7 +67,7 @@ describe('rotation', () => {
     const q = rotatePoint({ x: 1, y: 0 }, { x: 0, y: 0 }, 90);
     expect(q.x).toBeCloseTo(0); expect(q.y).toBeCloseTo(1);
   });
-  it('text pivots on its position, emoji on its centre', () => {
+  it('text pivots on its position, emoji on its center', () => {
     const t = { kind: 'text' as const, id: 't', position: { x: 10, y: 10 }, content: 'x', color: rect.fill, size: 10, background: null, rotation: 180 };
     expect(pivotOf(t)).toEqual({ x: 10, y: 10 });
     const e = { kind: 'emoji' as const, id: 'e', center: { x: 50, y: 50 }, size: 20, glyph: '1f600', rotation: 90 };
@@ -183,7 +183,7 @@ describe('hit testing and editing', () => {
 
 describe('line (arrow with head: false)', () => {
   const line: Annotation = { kind: 'arrow', id: 'l', start: { x: 10, y: 20 }, end: { x: 110, y: 20 }, stroke: { color: { r: 0, g: 0, b: 0, a: 255 }, width: 6 }, head: false };
-  it('body box is the centreline padded by half the width', () => {
+  it('body box is the centerline padded by half the width', () => {
     expect(bodyBox(line)).toEqual({ x: 7, y: 17, width: 106, height: 6 });
   });
   it('hits within half the width plus tolerance, not an arrow\'s 0.75', () => {
@@ -218,12 +218,12 @@ describe('misc', () => {
 
 describe('image annotation', () => {
   const img: Annotation = { kind: 'image', id: 'i', bounds: { x: 100, y: 100, width: 80, height: 40 }, src: 'data:image/png;base64,AAAA' };
-  it('its body is exactly its bounds and it pivots on the centre', () => {
+  it('its body is exactly its bounds and it pivots on the center', () => {
     expect(bodyBox(img)).toEqual({ x: 100, y: 100, width: 80, height: 40 });
     expect(pivotOf(img)).toEqual({ x: 140, y: 120 });
     expect(annotationBounds({ ...img, rotation: 90 } as Annotation)).toMatchObject({ x: 120, y: 80, width: 40, height: 80 });
   });
-  it('anything inside the box hits, like a filled rectangle, and it honours rotation', () => {
+  it('anything inside the box hits, like a filled rectangle, and it honors rotation', () => {
     expect(hitTest(img, { x: 140, y: 120 }, 0)).toBe(true);
     expect(hitTest(img, { x: 99, y: 120 }, 0)).toBe(false);
     expect(hitTest(img, { x: 97, y: 120 }, 4)).toBe(true);

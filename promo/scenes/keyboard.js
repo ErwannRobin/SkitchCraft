@@ -13,7 +13,7 @@ export default function keyboard(root, ctx) {
   win.measure();
   // the typing demo's text stays on the picture
   win.ink(drawTyped(ctx.typed));
-  const CMDS = [['removebg', key('Remove background')], ['upscale', key('Upscale')], ['straighten', key('Straighten')], ['adjust', key('Adjust colours…')], ['resize', key('Resize…')], ['rotl', key('Rotate image left')], ['redeye', key('Fix red eyes')]]
+  const CMDS = [['removebg', key('Remove background')], ['upscale', key('Upscale')], ['straighten', key('Straighten')], ['adjust', key('Adjust colors…')], ['resize', key('Resize…')], ['rotl', key('Rotate image left')], ['redeye', key('Fix red eyes')]]
     .map(([id, label]) => [id, t(label)]);
   const query = [...new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(CMDS[0][1])].map((g) => g.segment).slice(0, 3);
   const box = h('div', 'cmdk', `<div class="cmdk-search">${icon('search', 20)}<span class="cmdk-q"></span><i class="caret"></i></div><ul>${CMDS.map(([id, label]) => `<li>${icon(id, 20)}<span>${esc(label)}</span></li>`).join('')}</ul>`);

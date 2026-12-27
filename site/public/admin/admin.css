@@ -1,4 +1,4 @@
-/* The admin page (src/admin.js serves it at /admin/, behind the password). Colours: the site's, plus the chart blue. */
+/* The admin page (src/admin.js serves it at /admin/, behind the password). Colors: the site's, plus the chart blue. */
 :root {
   color-scheme: light;
   --page: #f4f4f6; --card: #fff; --fg: #1d1d1f; --fg-2: #5c5c63; --rule: rgba(0, 0, 0, .1); --line: rgba(0, 0, 0, .24);

@@ -70,7 +70,7 @@ and thresholds: "Rating the app" in [beta.md](beta.md)). It is the only build th
 - **`APP_STORE_ID` is empty today**: the app has no App Store Connect record in this repository yet. Once the app is
   created (One-time setup, step 4), copy its "Apple ID" (App Store Connect, App Information: a number such as
   `1234567890`) into the constant `APP_STORE_ID` of `store_review.rs`. A test refuses anything but digits.
-- **The API.** `SKStoreReviewController` exists since macOS 10.14 and is deprecated since macOS 15 in favour of
+- **The API.** `SKStoreReviewController` exists since macOS 10.14 and is deprecated since macOS 15 in favor of
   `AppStore.requestReview(in:)` (macOS 13+), which exists in Swift only: Rust cannot call it without a Swift shim.
   The Objective-C call still works (checked on macOS 27.2: the class and `+requestReview` are there); the code looks
   both up at run time, so a system without them gets no prompt instead of a crash. No crate was added: `objc2` sends

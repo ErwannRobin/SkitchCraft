@@ -84,11 +84,11 @@ pub(crate) fn decode(path: &Path, max_pixels: u64) -> Result<OsImage, OsCodecErr
         CGImageAlphaInfo::None | CGImageAlphaInfo::NoneSkipLast | CGImageAlphaInfo::NoneSkipFirst
     );
 
-    // Drawing into an sRGB bitmap context makes Quartz convert the colours (ICC, wide gamut, HDR headroom clipped).
+    // Drawing into an sRGB bitmap context makes Quartz convert the colors (ICC, wide gamut, HDR headroom clipped).
     let mut pixels = vec![0u8; width * height * 4];
     // SAFETY: a constant of CoreGraphics.
     let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
-        .ok_or_else(|| OsCodecError::Decode("no sRGB colour space".into()))?;
+        .ok_or_else(|| OsCodecError::Decode("no sRGB color space".into()))?;
     // SAFETY: `pixels` holds `height` rows of `width * 4` bytes and outlives the context.
     let ctx = unsafe {
         CGBitmapContextCreate(

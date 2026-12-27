@@ -140,7 +140,7 @@ fn capture(
     stop: &AtomicBool,
     ready: &Sender<Result<RawFormat, String>>,
 ) -> Result<u64, String> {
-    // SAFETY: COM is initialised for this thread and every interface is used on it only.
+    // SAFETY: COM is initialized for this thread and every interface is used on it only.
     unsafe {
         if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
             let _ = ready.send(Err("COM did not start".into()));
@@ -157,7 +157,7 @@ fn capture(
 }
 
 /// # Safety
-/// COM must be initialised on this thread.
+/// COM must be initialized on this thread.
 unsafe fn run(
     path: &Path,
     stop: &AtomicBool,

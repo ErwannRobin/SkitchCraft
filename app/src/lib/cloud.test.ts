@@ -536,7 +536,7 @@ describe('future answers (C1, C6)', () => {
   });
   it('folders and tags of a later shape are read, and odd entries left out', () => {
     expect(foldersFromWire([{ id: 'f_1', name: 'A', parentId: null, count: 2, updatedAt: null, color: 'red' }, { name: 'no id' }, 3]).map((f) => f.id)).toEqual(['f_1']);
-    expect(tagsFromWire([{ name: 'work', color: 'not-a-colour', count: 'x', icon: 'star' }, {}])).toEqual([{ name: 'work', color: null, count: 0 }]);
+    expect(tagsFromWire([{ name: 'work', color: 'not-a-color', count: 'x', icon: 'star' }, {}])).toEqual([{ name: 'work', color: null, count: 0 }]);
   });
 });
 

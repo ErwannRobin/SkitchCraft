@@ -51,7 +51,7 @@ describe('sameRect / toScreen', () => {
 
 describe('placePixelBar', () => {
   const sel = { x: 300, y: 200, width: 100, height: 80 };
-  it('goes just below the selection, centred', () => {
+  it('goes just below the selection, centered', () => {
     expect(placePixelBar(1000, 700, 200, 36, sel)).toEqual({ x: 250, y: 288 });
   });
   it('goes above when there is no room below', () => {

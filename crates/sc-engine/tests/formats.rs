@@ -107,7 +107,7 @@ fn opens_the_flattened_image_of_a_psd() {
 }
 
 #[test]
-fn opens_a_greyscale_psd() {
+fn opens_a_grayscale_psd() {
     let (r, info, _) =
         decode_file(&fixture("imagemagick-grey.psd"), &DecodeOptions::default()).unwrap();
     assert_eq!((r.width, r.height), (4, 2));
@@ -127,7 +127,7 @@ fn psd(w: u32, h: u32, depth: u16, mode: u16, rgb: [u8; 3]) -> Vec<u8> {
     b.extend_from_slice(&w.to_be_bytes());
     b.extend_from_slice(&depth.to_be_bytes());
     b.extend_from_slice(&mode.to_be_bytes());
-    b.extend_from_slice(&0u32.to_be_bytes()); // colour mode data
+    b.extend_from_slice(&0u32.to_be_bytes()); // color mode data
     b.extend_from_slice(&0u32.to_be_bytes()); // image resources
     b.extend_from_slice(&0u32.to_be_bytes()); // layers and masks
     b.extend_from_slice(&0u16.to_be_bytes()); // raw image data

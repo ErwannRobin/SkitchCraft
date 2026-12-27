@@ -108,7 +108,7 @@ export const fillCss = (f: BackdropFill): string =>
   (f.kind === 'color' ? cssColor(f.color) : `linear-gradient(${f.angle}deg, ${cssColor(f.from)}, ${cssColor(f.to)})`);
 
 /**
- * The colour of the fill at the point `(x, y)` of a frame of `width` x `height` (px, from its top left corner), with
+ * The color of the fill at the point `(x, y)` of a frame of `width` x `height` (px, from its top left corner), with
  * its alpha: what `fillCss` shows there. `Fill::at` in crates/sc-annotate/src/backdrop.rs.
  */
 export function fillAt(f: BackdropFill, width: number, height: number, x: number, y: number): Color {
@@ -116,7 +116,7 @@ export function fillAt(f: BackdropFill, width: number, height: number, x: number
   const rad = (f.angle * Math.PI) / 180, dx = Math.sin(rad), dy = -Math.cos(rad);
   const len = Math.abs(width * dx) + Math.abs(height * dy);
   const t = len > 0 ? Math.min(1, Math.max(0, ((x - width / 2) * dx + (y - height / 2) * dy) / len + 0.5)) : 0;
-  // as CSS: the colours are mixed with their alpha applied
+  // as CSS: the colors are mixed with their alpha applied
   const a = f.from.a + (f.to.a - f.from.a) * t;
   if (a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
   const mix = (from: number, to: number) => Math.round((from * f.from.a + (to * f.to.a - from * f.from.a) * t) / a);
@@ -124,7 +124,7 @@ export function fillAt(f: BackdropFill, width: number, height: number, x: number
 }
 
 /**
- * What shows where a see-through pixel of the picture lies on the backdrop: `pixel` (its colour already multiplied by
+ * What shows where a see-through pixel of the picture lies on the backdrop: `pixel` (its color already multiplied by
  * its alpha, as the viewer draws it on a backdrop) over `under` (the fill there). Opaque; null when nothing shows.
  */
 export function overFill(pixel: Color, under: Color): Color | null {
@@ -150,11 +150,11 @@ export function showsFill(layout: BackdropLayout, x: number, y: number): boolean
 }
 
 /**
- * The colour on screen at the document point `(x, y)` of a backdrop: its fill there where the fill shows (`showsFill`),
- * else `pixel`, what the viewer drew of the picture (its colour multiplied by its alpha; null outside the picture),
+ * The color on screen at the document point `(x, y)` of a backdrop: its fill there where the fill shows (`showsFill`),
+ * else `pixel`, what the viewer drew of the picture (its color multiplied by its alpha; null outside the picture),
  * over the fill. Opaque; null when nothing shows. What the pipette picks on a backdrop.
  */
-export function colourOnBackdrop(layout: BackdropLayout, fill: BackdropFill, x: number, y: number, pixel: Color | null): Color | null {
+export function colorOnBackdrop(layout: BackdropLayout, fill: BackdropFill, x: number, y: number, pixel: Color | null): Color | null {
   const f = layout.frame, under = fillAt(fill, f.width, f.height, x - f.x, y - f.y);
   if (showsFill(layout, x, y)) return overFill({ r: 0, g: 0, b: 0, a: 0 }, under);
   return pixel && pixel.a < 255 ? overFill(pixel, under) : pixel;
@@ -205,7 +205,7 @@ export function normalizeBackdrop(value: unknown): Backdrop | null {
 
 /**
  * The backdrop of a document being opened: null without one (no key, or null). One that cannot be read (a fill of a kind
- * this app does not know, a colour that is not one) refuses the document with the error of a newer version, like
+ * this app does not know, a color that is not one) refuses the document with the error of a newer version, like
  * `open_document_impl` in app/src-tauri/src/commands.rs: opened without it, the next save would write the document
  * without its backdrop. So a new kind of fill needs a higher document version.
  */

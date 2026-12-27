@@ -1,4 +1,4 @@
-// Links in a picture: its QR codes and barcodes, and the web and mail addresses in its recognised text. With no tool
+// Links in a picture: its QR codes and barcodes, and the web and mail addresses in its recognized text. With no tool
 // picked the pointer turns into a hand over them, and a click offers to open or copy them.
 import type { CodeHit, TextLine } from '../lib/types';
 import { safeLinkUrl } from './pdfLinks';
@@ -23,7 +23,7 @@ const TLDS = new Set(('com net org io dev app co ai me info biz edu gov int mil 
 
 const EDGE = /^[("'“‘«<[{]+|[)"'”’»>\]},.;:!?]+$/g;
 
-/** The address a word of recognised text stands for, or null: `https://…`, `www.…`, `example.com/…` (known endings
+/** The address a word of recognized text stands for, or null: `https://…`, `www.…`, `example.com/…` (known endings
  * only), `name@example.com` (as mailto). */
 export function wordUrl(word: string): string | null {
   const w = word.replace(EDGE, '');

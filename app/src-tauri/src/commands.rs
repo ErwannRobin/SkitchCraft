@@ -384,7 +384,7 @@ pub struct ExportOptions {
     pub quality: Option<u8>,
     /// WebP only: lossless instead of quality-based.
     pub lossless: Option<bool>,
-    /// PNG only: at most 256 colours in a palette, for a much smaller file (like TinyPNG).
+    /// PNG only: at most 256 colors in a palette, for a much smaller file (like TinyPNG).
     pub compress: Option<bool>,
 }
 
@@ -849,7 +849,7 @@ pub(crate) fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError
     {
         return Err(newer());
     }
-    // A backdrop this app cannot read (a fill of a kind it does not know, a colour that is not one) is not dropped:
+    // A backdrop this app cannot read (a fill of a kind it does not know, a color that is not one) is not dropped:
     // the document would open without it and the next save would write it without it. Refused like a newer version.
     let backdrop = match &v["backdrop"] {
         serde_json::Value::Null => None,
@@ -1445,7 +1445,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn text_in_a_picture_is_recognised() {
+    fn text_in_a_picture_is_recognized() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("words.png");
         let state = AppState::new(64 << 20);
@@ -1468,7 +1468,7 @@ mod tests {
             .map(|l| l.text.clone())
             .collect::<Vec<_>>()
             .join(" ");
-        assert!(all.to_uppercase().contains("HELLO"), "recognised: {all:?}");
+        assert!(all.to_uppercase().contains("HELLO"), "recognized: {all:?}");
         let w = lines
             .iter()
             .flat_map(|l| &l.words)
@@ -1564,7 +1564,7 @@ mod tests {
         );
     }
 
-    /// A backdrop of one colour: 25 % of padding (16 px around the 64 px test picture).
+    /// A backdrop of one color: 25 % of padding (16 px around the 64 px test picture).
     fn blue_backdrop(radius: f64, shadow: f64) -> Backdrop {
         serde_json::from_value(serde_json::json!({
             "fill": {"kind": "color", "color": {"r": 20, "g": 40, "b": 200, "a": 255}},
@@ -1934,7 +1934,7 @@ mod tests {
                 serde_json::json!({"fill": {"kind": "picture", "blur": 12}, "padding": 8}),
             ),
             (
-                "a colour that is not one",
+                "a color that is not one",
                 serde_json::json!({"fill": {"kind": "color", "color": {"r": 300, "g": 0, "b": 0, "a": 255}}}),
             ),
             ("no fill", serde_json::json!({"padding": 8})),
@@ -2064,8 +2064,8 @@ mod tests {
     fn cloud_documents_burn_in_the_dim_layer_with_every_spotlight() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("shot.png");
-        let grey = image::Rgba([200, 200, 200, 255]);
-        image::RgbaImage::from_pixel(40, 20, grey)
+        let gray = image::Rgba([200, 200, 200, 255]);
+        image::RgbaImage::from_pixel(40, 20, gray)
             .save(&src)
             .unwrap();
         let state = AppState::new(64 << 20);
@@ -2097,8 +2097,8 @@ mod tests {
             serde_json::json!([above, unlit]),
             "the shape above stays an object, without its spotlight"
         );
-        assert_eq!(*burned.get_pixel(4, 4), grey, "the first spotlight's area");
-        assert_eq!(*burned.get_pixel(22, 4), grey, "the second one's area");
+        assert_eq!(*burned.get_pixel(4, 4), gray, "the first spotlight's area");
+        assert_eq!(*burned.get_pixel(22, 4), gray, "the second one's area");
         assert_eq!(
             burned.get_pixel(12, 10).0,
             [100, 100, 100, 255],
@@ -2109,7 +2109,7 @@ mod tests {
         let (bytes, _) = cloud_document_bytes(&state, opened.id, &objects, None, None).unwrap();
         let (annotations, plain) = picture(&bytes);
         assert_eq!(annotations, serde_json::json!([objects[1].clone(), above]));
-        assert_eq!(*plain.get_pixel(12, 10), grey);
+        assert_eq!(*plain.get_pixel(12, 10), gray);
         // a spotlight that cannot be drawn is not the layer: alone under the redaction it burns nothing in, and the
         // layer stays an object where it is drawn (over `above`, which it darkens)
         let bad = serde_json::json!({"kind": "rect", "id": "bad", "stroke": null, "fill": null,
@@ -2118,7 +2118,7 @@ mod tests {
         let (bytes, _) = cloud_document_bytes(&state, opened.id, &objects, None, None).unwrap();
         let (annotations, plain) = picture(&bytes);
         assert_eq!(annotations, serde_json::json!([above, objects[3].clone()]));
-        assert_eq!(*plain.get_pixel(12, 10), grey);
+        assert_eq!(*plain.get_pixel(12, 10), gray);
         assert_eq!(plain.get_pixel(32, 14).0, [0, 0, 0, 255], "the redaction");
     }
 
@@ -2223,7 +2223,7 @@ mod tests {
             let p = f.buffer().get_pixel(20, 15).0;
             assert!(p[0] > 200 && p[1] < 60 && p[2] < 60, "{p:?}");
         }
-        // outside the rectangle each frame keeps its own colour
+        // outside the rectangle each frame keeps its own color
         assert!(frames[0].buffer().get_pixel(1, 1).0[2] > 200);
         assert!(frames[1].buffer().get_pixel(1, 1).0[1] > 200);
     }
@@ -3933,7 +3933,7 @@ fn export_video_impl(
         },
     );
     match result {
-        Err(_) if cancelled => Err(CmdError::new("cancelled", "saving was cancelled")),
+        Err(_) if cancelled => Err(CmdError::new("cancelled", "saving was canceled")),
         other => other.map_err(Into::into),
     }
 }
@@ -3968,7 +3968,7 @@ fn with_video_progress(
 }
 
 /// Saves an annotated copy of an animation or video (every frame), same format as `source_path`. Videos report
-/// `edit-progress` and honour `cancel_edit`.
+/// `edit-progress` and honor `cancel_edit`.
 #[tauri::command]
 pub async fn export_animated(
     window: tauri::WebviewWindow,
@@ -4552,7 +4552,7 @@ pub async fn export_pdf(
     .await
 }
 
-/// The text of a picture, recognised on device (Apple Vision): lines with their words, in pixels of the picture.
+/// The text of a picture, recognized on device (Apple Vision): lines with their words, in pixels of the picture.
 fn recognize_text_impl(
     state: &AppState,
     doc_id: u64,

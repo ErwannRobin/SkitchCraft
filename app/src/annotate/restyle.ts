@@ -12,8 +12,8 @@ const solid = (c: Color): Color => (c.a === 0 ? c : { ...c, a: 255 });
 
 type Stamp = Extract<Annotation, { kind: 'stamp' }>;
 
-// A click on a stamp kind (Approved, Rejected...: a sign and a colour together), the same rule in the options bar and
-// in the right panel. Advanced mode has an Icon section, so an icon picked there is kept: the kind sets the colour, the
+// A click on a stamp kind (Approved, Rejected...: a sign and a color together), the same rule in the options bar and
+// in the right panel. Advanced mode has an Icon section, so an icon picked there is kept: the kind sets the color, the
 // text and the symbol under the icon. Simple mode has none, so the click gives exactly what the kind shows.
 
 /** A placed stamp given the kind `id`. Text typed by hand is kept; a stamp's default text becomes the new kind's. */
@@ -28,7 +28,7 @@ export function armedOfKind(armed: PlaceItem | null, id: StampId, advanced: bool
   return { type: 'stamp', stamp: id, ...(advanced && armed?.type === 'stamp' && armed.icon ? { icon: armed.icon } : {}) };
 }
 
-/** Whether a placed stamp draws the sign of the kind `id` in its colour (false with an icon of its own). */
+/** Whether a placed stamp draws the sign of the kind `id` in its color (false with an icon of its own). */
 export function stampShowsKind(a: Stamp, id: StampId): boolean {
   const k = STAMPS[id];
   return iconOf(a) === null && a.symbol === k.symbol && sameRgb(a.color, k.color) && a.color.a === k.color.a;
@@ -50,7 +50,7 @@ export function canBeTransparent(a: Annotation): boolean {
   }
 }
 
-/** The colour an element is drawn in, when it can be transparent. */
+/** The color an element is drawn in, when it can be transparent. */
 const inkOf = (a: Annotation): Color | null => {
   switch (a.kind) {
     case 'arrow': case 'pen': return a.stroke.color;
@@ -69,11 +69,11 @@ function keepVisible(a: Annotation): Annotation {
 }
 
 /**
- * Recolour one annotation. What cannot be transparent keeps its colour when given none. Highlighter keeps its alpha; redaction and emoji are untouched. A stamp takes the symbol that goes
- * with its new colour (green = check, orange = warning...) while it still shows the symbol of its old colour: a symbol picked
+ * Recolor one annotation. What cannot be transparent keeps its color when given none. Highlighter keeps its alpha; redaction and emoji are untouched. A stamp takes the symbol that goes
+ * with its new color (green = check, orange = warning...) while it still shows the symbol of its old color: a symbol picked
  * by hand (a star on a green stamp) is kept. Its text follows too while it still shows a stamp's default text.
  */
-export function recolourAnnotation(a: Annotation, color: Color): Annotation {
+export function recolorAnnotation(a: Annotation, color: Color): Annotation {
   if (color.a === 0 && !canBeTransparent(a)) return a;
   switch (a.kind) {
     case 'arrow': return { ...a, stroke: { ...a.stroke, color } };
@@ -92,7 +92,7 @@ export function recolourAnnotation(a: Annotation, color: Color): Annotation {
   }
 }
 
-/** Set the halo ("border") colour on the kinds that have one. */
+/** Set the halo ("border") color on the kinds that have one. */
 export function outlineAnnotation(a: Annotation, outline: Color): Annotation {
   switch (a.kind) {
     case 'highlight': case 'redaction': case 'image': return a;
@@ -102,7 +102,7 @@ export function outlineAnnotation(a: Annotation, outline: Color): Annotation {
 }
 
 /**
- * Turn the fill of a rect / ellipse on (opaque, in its stroke colour; transparent with a transparent one) or off. Other kinds, and shapes without a stroke
+ * Turn the fill of a rect / ellipse on (opaque, in its stroke color; transparent with a transparent one) or off. Other kinds, and shapes without a stroke
  * (which would vanish), are untouched.
  */
 export function fillAnnotation(a: Annotation, filled: boolean): Annotation {
@@ -139,16 +139,16 @@ export function resizeAnnotation(a: Annotation, w: number): Annotation {
   }
 }
 
-/** Apply a colour, border colour, size step and/or fill to one annotation (undefined = leave that property alone). */
+/** Apply a color, border color, size step and/or fill to one annotation (undefined = leave that property alone). */
 export function restyleAnnotation(a: Annotation, color: Color | undefined, w: number | undefined, outline?: Color, filled?: boolean): Annotation {
-  let out = color ? recolourAnnotation(a, color) : a;
+  let out = color ? recolorAnnotation(a, color) : a;
   if (outline) out = outlineAnnotation(out, outline);
   if (filled !== undefined) out = fillAnnotation(out, filled);
   if (color || outline) out = keepVisible(out);
   return w === undefined ? out : resizeAnnotation(out, w);
 }
 
-/** The colour, border, size step and fill an element was drawn with (what the chrome shows while it is selected). */
+/** The color, border, size step and fill an element was drawn with (what the chrome shows while it is selected). */
 export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyle> {
   const out: Partial<ToolStyle> = {};
   let w: number | null = null;
@@ -185,7 +185,7 @@ export function stepAnnotationSize(a: Annotation, delta: number, base: number): 
   return next === size ? a : resizeAnnotation(a, base * SIZE_FACTORS[next]);
 }
 
-/** Everything a new element would take from `a`: its colour, border, size and fill, plus which shape, pen or obscure
+/** Everything a new element would take from `a`: its color, border, size and fill, plus which shape, pen or obscure
  * variant it is. Selecting an element makes these the settings for the next one drawn. */
 export function toolStyleFromAnnotation(a: Annotation, base: number): Partial<ToolStyle> {
   const out = styleOfAnnotation(a, base);
@@ -218,7 +218,7 @@ export function boxShapeOf(a: Annotation): BoxShape | null {
 }
 
 /**
- * The box `a` as another shape, same place, colour, fill, border and turn. `w` is the line width for a highlight box
+ * The box `a` as another shape, same place, color, fill, border and turn. `w` is the line width for a highlight box
  * becoming an outlined shape (a highlight box has none). Anything but a box is returned as is.
  */
 export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotation {
@@ -227,9 +227,9 @@ export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotat
   const box = a as Extract<Annotation, { kind: 'rect' | 'ellipse' | 'highlight' }>;
   const { id, bounds } = box, rotation = box.rotation;
   const turn = rotation ? { rotation } : {};
-  const colour = box.kind === 'highlight' ? { ...box.color, a: 255 } : (box.stroke?.color ?? box.fill ?? { r: 0, g: 0, b: 0, a: 255 });
-  if (to === 'highlightBox') return { kind: 'highlight', id, bounds, color: highlightInk(colour), ...turn };
-  const stroke = box.kind === 'highlight' ? { color: colour, width: w } : box.stroke;
+  const color = box.kind === 'highlight' ? { ...box.color, a: 255 } : (box.stroke?.color ?? box.fill ?? { r: 0, g: 0, b: 0, a: 255 });
+  if (to === 'highlightBox') return { kind: 'highlight', id, bounds, color: highlightInk(color), ...turn };
+  const stroke = box.kind === 'highlight' ? { color: color, width: w } : box.stroke;
   const fill = box.kind === 'highlight' ? null : box.fill;
   const outline = box.kind === 'highlight' ? undefined : box.outline;
   const halo = { ...(outline ? { outline } : {}), ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}) };

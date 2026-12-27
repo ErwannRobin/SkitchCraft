@@ -82,7 +82,7 @@ describe('plan cards', () => {
 });
 
 describe('a paid plan', () => {
-  it('renews, ends after cancelling, or has a failed payment', () => {
+  it('renews, ends after canceling, or has a failed payment', () => {
     expect(planStatus(free())).toBeNull();
     expect(planStatus(pro())).toEqual({ kind: 'renews', date: '2027-03-03T00:00:00Z' });
     expect(planStatus(pro({ cancel_at_period_end: true }))).toEqual({ kind: 'ends', date: '2027-03-03T00:00:00Z' });

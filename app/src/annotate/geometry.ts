@@ -16,24 +16,24 @@ const lerp2 = (a: Vec, c: Vec, b: Vec, t: number): Vec => {
   return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
 };
 
-/** Quadratic control point so the centreline passes through `via` at t = 0.5 (the chord midpoint when straight). */
+/** Quadratic control point so the centerline passes through `via` at t = 0.5 (the chord midpoint when straight). */
 export function arrowControl(start: Point, end: Point, via: Point | null | undefined): Point {
   return via
     ? { x: 2 * via.x - (start.x + end.x) / 2, y: 2 * via.y - (start.y + end.y) / 2 }
     : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
 }
 
-/** Arrow centreline: a point and a unit tangent for t in [0, 1]. */
-export interface ArrowCentre { at(t: number): Vec; tan(t: number): Vec }
+/** Arrow centerline: a point and a unit tangent for t in [0, 1]. */
+export interface ArrowCenter { at(t: number): Vec; tan(t: number): Vec }
 const TAU = 2 * Math.PI;
 /**
- * The arrow's centreline: straight without `via`, else the circular arc from start through `via` to end.
+ * The arrow's centerline: straight without `via`, else the circular arc from start through `via` to end.
  * An arc keeps the same curvature all along, so even an extreme bend stays smooth (a quadratic
  * curve would fold into a sharp corner). Nearly collinear points fall back to the quadratic.
  * Mirrors `Curve::new` in sc-annotate.
  */
-export function arrowCentre(start: Point, end: Point, via: Point | null | undefined): ArrowCentre {
-  const quad = (): ArrowCentre => {
+export function arrowCenter(start: Point, end: Point, via: Point | null | undefined): ArrowCenter {
+  const quad = (): ArrowCenter => {
     const C = arrowControl(start, end, via);
     const chord = Math.hypot(end.x - start.x, end.y - start.y);
     return {
@@ -62,36 +62,36 @@ export function arrowCentre(start: Point, end: Point, via: Point | null | undefi
     tan: (t) => { const th = a0 + sweep * t; return { x: -Math.sin(th) * sg, y: Math.cos(th) * sg }; },
   };
 }
-/** Centreline sample at parameter t. */
+/** Centerline sample at parameter t. */
 export function arrowPoint(start: Point, end: Point, via: Point | null | undefined, t: number): Point {
-  return arrowCentre(start, end, via).at(t);
+  return arrowCenter(start, end, via).at(t);
 }
-/** Centreline as `n` + 1 points (hit-testing, bounds). */
+/** Centerline as `n` + 1 points (hit-testing, bounds). */
 export function arrowCurve(start: Point, end: Point, via: Point | null | undefined, n = 32): Point[] {
-  const c = arrowCentre(start, end, via);
+  const c = arrowCenter(start, end, via);
   return Array.from({ length: n + 1 }, (_, k) => c.at(k / n));
 }
 
 /**
  * Curved, tapered arrow outline (geometry rules v3): one closed polygon of 102 points, or null when
- * the centreline is shorter than 1 px or an input is not finite. Mirrors `arrow_outline` in sc-annotate.
+ * the centerline is shorter than 1 px or an input is not finite. Mirrors `arrow_outline` in sc-annotate.
  */
 export function arrowOutline(start: Point, end: Point, via: Point | null | undefined, width: number): Point[] | null {
   const w = width;
   if (![start.x, start.y, end.x, end.y, w].every(Number.isFinite) || (via && !(Number.isFinite(via.x) && Number.isFinite(via.y)))) return null;
-  const centre = arrowCentre(start, end, via);
+  const center = arrowCenter(start, end, via);
   const SAMPLES = 64;
   const ell = [0];
   let prev = start;
   for (let k = 1; k <= SAMPLES; k++) {
-    const q = centre.at(k / SAMPLES);
+    const q = center.at(k / SAMPLES);
     ell.push(ell[k - 1] + Math.hypot(q.x - prev.x, q.y - prev.y));
     prev = q;
   }
   const L = ell[SAMPLES];
   if (!(L >= 1)) return null;
 
-  const tangent = centre.tan;
+  const tangent = center.tan;
   const frame = (s: number): { p: Vec; n: Vec } => {
     if (s < 0) { const T = tangent(0); return { p: { x: start.x + s * T.x, y: start.y + s * T.y }, n: { x: -T.y, y: T.x } }; }
     let k = 0;
@@ -99,7 +99,7 @@ export function arrowOutline(start: Point, end: Point, via: Point | null | undef
     const seg = ell[k + 1] - ell[k];
     const t = k / SAMPLES + (seg > 0 ? (s - ell[k]) / seg / SAMPLES : 0);
     const T = tangent(t);
-    return { p: centre.at(t), n: { x: -T.y, y: T.x } };
+    return { p: center.at(t), n: { x: -T.y, y: T.x } };
   };
   const map = (s: number, d: number): Point => { const f = frame(s); return { x: f.p.x + d * f.n.x, y: f.p.y + d * f.n.y }; };
 
@@ -129,7 +129,7 @@ export function arrowOutline(start: Point, end: Point, via: Point | null | undef
 }
 
 /**
- * Corner radius of a rounded rectangle (on the stroke's centre line), after the original: it grows with the shape, about
+ * Corner radius of a rounded rectangle (on the stroke's center line), after the original: it grows with the shape, about
  * 14% of its smaller side, and never gets tighter than the stroke so the inner corner stays round too.
  */
 export const roundedCornerRadius = (width: number, height: number, stroke: number) =>
@@ -170,7 +170,7 @@ export function starPoints(c: Point, r: number): Point[] {
   return out;
 }
 
-/** White symbol drawn on the stamp circle; coordinates are scaled by r and centred on c. */
+/** White symbol drawn on the stamp circle; coordinates are scaled by r and centered on c. */
 export function stampSymbol(symbol: StampSymbol, c: Point, r: number): SymbolShape {
   const P = (x: number, y: number): Point => ({ x: c.x + x * r, y: c.y + y * r });
   const f = (n: number) => +n.toFixed(3);
@@ -195,11 +195,11 @@ export function stampSymbol(symbol: StampSymbol, c: Point, r: number): SymbolSha
   }
 }
 
-/** Side of the square a stamp icon's 24 px grid is mapped to, in radii, centred on the disc. Fluent icons keep about
+/** Side of the square a stamp icon's 24 px grid is mapped to, in radii, centered on the disc. Fluent icons keep about
  * 2 px of margin in their grid, so the drawing is about one radius wide, like the built-in symbols. Keep in step with
  * `BOX` in crates/sc-annotate/src/icons.rs. */
 export const STAMP_ICON_BOX = 1.2;
-/** The SVG transform placing a stamp icon's 24 x 24 grid in the disc of radius `r` centred on `c`. */
+/** The SVG transform placing a stamp icon's 24 x 24 grid in the disc of radius `r` centered on `c`. */
 export function stampIconTransform(c: Point, r: number): string {
   const side = STAMP_ICON_BOX * r;
   return `translate(${c.x - side / 2} ${c.y - side / 2}) scale(${side / 24})`;
@@ -257,7 +257,7 @@ export type Measure = (line: string, size: number) => number;
 const approxMeasure: Measure = (s, size) => s.length * size * 0.58;
 
 export const padRect = (r: Rect, p: number): Rect => ({ x: r.x - p, y: r.y - p, width: r.width + 2 * p, height: r.height + 2 * p });
-export const rectCentre = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+export const rectCenter = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 const union = (a: Rect, b: Rect): Rect => {
   const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y);
   return { x: x0, y: y0, width: Math.max(a.x + a.width, b.x + b.width) - x0, height: Math.max(a.y + a.height, b.y + b.height) - y0 };
@@ -286,7 +286,7 @@ export const rotationOf = (a: Annotation): number => (isRotatable(a) ? a.rotatio
 /** Rotation pivot from model data only (null for kinds that cannot rotate). */
 export function pivotOf(a: Annotation): Point | null {
   switch (a.kind) {
-    case 'rect': case 'ellipse': case 'highlight': case 'image': return rectCentre(a.bounds);
+    case 'rect': case 'ellipse': case 'highlight': case 'image': return rectCenter(a.bounds);
     case 'text': case 'marker': case 'stamp': return a.position;
     case 'emoji': return a.center;
     default: return null;
@@ -390,7 +390,7 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
   }
 }
 
-/** Hit test with tolerance `tol` in document px (screen tolerance / scale). Honours rotation. */
+/** Hit test with tolerance `tol` in document px (screen tolerance / scale). Honors rotation. */
 export function hitTest(a: Annotation, p: Point, tol: number, measure: Measure = approxMeasure): boolean {
   if (isLinkNote(a)) return false; // a link note is not something the user sees or picks
   const rot = rotationOf(a), pv = pivotOf(a);
@@ -441,7 +441,7 @@ export function hitHandle(r: Rect, p: Point, tol: number): HandleId | null {
   for (const h of HANDLES) { const q = handlePoint(r, h); if (Math.abs(q.x - p.x) <= tol && Math.abs(q.y - p.y) <= tol) return h; }
   return null;
 }
-/** Move handle `h` of `r` to point p (rect stays normalised). */
+/** Move handle `h` of `r` to point p (rect stays normalized). */
 export function resizeRect(r: Rect, h: HandleId, p: Point): Rect {
   let x0 = r.x, y0 = r.y, x1 = r.x + r.width, y1 = r.y + r.height;
   if (h.includes('w')) x0 = p.x; if (h.includes('e')) x1 = p.x;

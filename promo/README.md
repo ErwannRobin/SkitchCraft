@@ -36,7 +36,7 @@ A page to make one video at a time: watch it, change it, export it.
   the checkbox turns it off. Before the first play, the player shows the cover.
 - **Typing demo** (off by default): right after the intro, the app's window alone fills the frame; the pointer picks
   the Text tool, clicks the picture, and your text (one line, at most 140 letters, not translated) is typed letter by
-  letter, the caret blinking twice at the end, centred at the bottom of the picture. The text then stays on the dashboard picture in
+  letter, the caret blinking twice at the end, centered at the bottom of the picture. The text then stays on the dashboard picture in
   every later scene that shows it (capture, annotate, redact, share and its chat picture, record, viewer, keyboard). It has no voice-over line, and its time (about 1.6 s plus 1 s per 22 letters) is added
   to the length, so the other scenes keep theirs. The file name gets `-typing`.
 - **Export video** queues the video: it renders on this computer (headless Chrome draws the frames, ffmpeg encodes),
@@ -71,14 +71,14 @@ your voices. `make promo-studio`, `make promo` and `npm run studio|render` in `p
   estimate; the studio says how many lines (and characters) are missing. **Generate with ElevenLabs** makes them
   (and the effects and music, when chosen); an export makes whatever it needs.
 - **Sound effects**: a click, a pop, a shutter, a swoosh…, cued by the scenes, made once for all videos.
-- **Music** (ducked under the voice): **Synth**, the default, is synthesised in the page by `lib/music.js` through
-  an OfflineAudioContext, like Voxal's promo: free, no licence to check, the same in every export, and cued to the
+- **Music** (ducked under the voice): **Synth**, the default, is synthesized in the page by `lib/music.js` through
+  an OfflineAudioContext, like Voxal's promo: free, no license to check, the same in every export, and cued to the
   timeline (a chord per scene, a beat from the first feature on, a lift into the call to action). **ElevenLabs**
   makes a track for paid plans only. `make promo ARGS="--music track.mp3"` uses a track of yours.
 - **When ElevenLabs refuses** something (a free plan for music, a key without the Music or Sound Effects permission),
   the studio says why, and the video is made without it.
 - Everything ElevenLabs returns is cached in `promo/.cache/` (git-ignored) by a hash of the request: another format,
-  theme or resolution costs nothing. Without a key, the videos have the synthesised music but no voice or effects.
+  theme or resolution costs nothing. Without a key, the videos have the synthesized music but no voice or effects.
 
 ## Batches from the command line
 

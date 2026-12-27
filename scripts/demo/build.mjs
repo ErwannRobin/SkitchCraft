@@ -134,7 +134,7 @@ const CAN = `- Open or drop pictures, PDFs, videos and \`.skitchcraft\` document
 - Annotate them: arrows, shapes, text, highlights, stickers, and the redact tools (pixelate or blend)
 - Edit, copy, save and export them (PNG, JPEG, WebP, BMP, TIFF, OpenRaster)
 - Capture or record the screen (through the browser's screen sharing), and share
-- Only the desktop app saves annotated PDFs and animations, edits videos, and recognises text in pictures`;
+- Only the desktop app saves annotated PDFs and animations, edits videos, and recognizes text in pictures`;
 writeFileSync(join(out, 'index.md'), `# ${TITLE}
 
 ${ABOUT}

@@ -31,7 +31,7 @@ pub struct CloudFolder {
     pub updated_at: Option<String>,
 }
 
-/// A tag (`GET /api/share/tags`): its name, its colour (`#rrggbb`, none when the answer has no usable one) and how
+/// A tag (`GET /api/share/tags`): its name, its color (`#rrggbb`, none when the answer has no usable one) and how
 /// many pictures have it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -381,7 +381,7 @@ pub async fn cloud_library_tags(app: AppHandle) -> Result<Vec<CloudTag>, CmdErro
     Ok(answer.map(|a| tags_from(&a)).unwrap_or_default())
 }
 
-/// Renames (onto an existing name: the two become one) or recolours a tag on every picture.
+/// Renames (onto an existing name: the two become one) or recolors a tag on every picture.
 #[tauri::command]
 pub async fn cloud_tag_update(
     app: AppHandle,
@@ -593,7 +593,7 @@ mod tests {
         let tags = tags_from(&future_sample!("tags")["answer"]);
         assert_eq!(tags.len(), 2);
         assert_eq!(tags[0].color.as_deref(), Some("#D42A62"));
-        assert_eq!(tags[1].color, None, "a colour of another form is not used");
+        assert_eq!(tags[1].color, None, "a color of another form is not used");
 
         let sample = future_sample!("batch");
         let ids: Vec<String> = serde_json::from_value(sample["ids"].clone()).unwrap();

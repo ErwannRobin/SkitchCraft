@@ -154,7 +154,7 @@ export function SizeGlyph({ glyph, size, px = 24 }: { glyph: SizeGlyphKind; size
       break;
     }
     case 'text': {
-      // a capital A on a fixed baseline, growing from the centre
+      // a capital A on a fixed baseline, growing from the center
       const s = LETTER[i], b = 21;
       const top = b - 18 * s, half = 9 * s, bar = b - 6.5 * s;
       body = <g fill="none" stroke="currentColor" strokeWidth={2.2} {...round}>

@@ -1,6 +1,6 @@
 // "Send feedback": a short message to the SkitchCraft team, with the diagnostics the person can read before sending
 // and, if they want, a screenshot of the window they annotated in SkitchCraft itself. The draft lives in useSupport,
-// so it survives while the sheet is hidden for the screenshot, and until it is sent or cancelled.
+// so it survives while the sheet is hidden for the screenshot, and until it is sent or canceled.
 import { useEffect, useRef, useState } from 'react';
 import { currentLang, t } from '../i18n';
 import { useModal } from '../ui/useModal';
@@ -62,7 +62,7 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
   // draft (onSent), so reopening starts a new message instead of the one already sent.
   const close = () => { if (state === 'sent') onSent(); else if (state !== 'sending') onClose(); };
   useModal(root, close, undefined, !behind);
-  // the caret after the text already there (an error quoted from the notification centre), to go on writing
+  // the caret after the text already there (an error quoted from the notification center), to go on writing
   const message = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const m = message.current; if (m) m.setSelectionRange(m.value.length, m.value.length); }, []);
 

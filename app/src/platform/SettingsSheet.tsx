@@ -264,7 +264,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
               </div>
             </div>
             <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />{t('WebP lossless')}</label>
-            <label className="set-check"><input type="checkbox" checked={compress} onChange={(e) => setCompressPref(e.target.checked)} />{t('Compress PNG (at most 256 colours)')}</label>
+            <label className="set-check"><input type="checkbox" checked={compress} onChange={(e) => setCompressPref(e.target.checked)} />{t('Compress PNG (at most 256 colors)')}</label>
             <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
             <label className="set-check"><input type="checkbox" checked={usedFirst} onChange={(e) => { setUsedFirst(e.target.checked); setShareUsageOn(e.target.checked); }} />{t('Put my most used share destinations first')}</label>
             <p className="set-note">{t('They become buttons next to Share and come first in the export sheet. The counts stay on this device.')}</p>

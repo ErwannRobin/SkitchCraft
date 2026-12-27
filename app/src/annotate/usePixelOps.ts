@@ -1,5 +1,5 @@
 // What the pixel selection's bar and keys do (docs/layers-selection.md §5): copy, cut, delete, lift into an image layer,
-// colour filters and pixelate over the selected region of the picture.
+// color filters and pixelate over the selected region of the picture.
 import { useMemo, useRef, type RefObject } from 'react';
 import type { Backend } from '../lib/backend';
 import type { Adjustments, EditOp, ImageSummary, Rect, RegionShape } from '../lib/types';
@@ -25,7 +25,7 @@ export interface PixelOps {
   fixRedEye(): void;
 }
 
-/** The colour presets of the Filters menu (values of the `adjust` edit, each -100..100). */
+/** The color presets of the Filters menu (values of the `adjust` edit, each -100..100). */
 export const FILTER_PRESETS: { id: string; label: string; adjust: Partial<Adjustments> }[] = [
   { id: 'brighten', label: 'Brighten', adjust: { exposure: 20, brightness: 10 } },
   { id: 'darken', label: 'Darken', adjust: { exposure: -20, brightness: -10 } },

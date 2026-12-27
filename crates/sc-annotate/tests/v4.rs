@@ -43,7 +43,7 @@ fn round_pixelate_leaves_the_corners_alone() {
     for (x, y) in [(0, 0), (79, 0), (0, 79), (79, 79)] {
         assert_eq!(px(&b, w, x, y), px(&orig, w, x, y), "corner {x},{y}");
     }
-    // inside, whole blocks share one colour
+    // inside, whole blocks share one color
     assert_eq!(px(&b, w, 40, 40), px(&b, w, 41, 41));
     assert_ne!(b, orig);
 }
@@ -165,7 +165,7 @@ fn erase_at_the_image_edge_never_reads_the_hidden_pixels() {
     for y in 0..h {
         for x in 0..w {
             let i = ((y * w + x) * 4) as usize;
-            // the content is the disc the round area covers (pixel centres in the ellipse); its box corners stay visible
+            // the content is the disc the round area covers (pixel centers in the ellipse); its box corners stay visible
             let (dx, dy) = ((x as f64 + 0.5 - 5.0) / 5.0, (y as f64 + 0.5 - 5.0) / 5.0);
             b[i..i + 4].copy_from_slice(if dx * dx + dy * dy <= 1.0 {
                 &[255, 255, 255, 255]
@@ -190,7 +190,7 @@ fn erase_at_the_image_edge_never_reads_the_hidden_pixels() {
         &FontSet::empty(),
     )
     .unwrap();
-    // centre of the round area takes the green around it, not the white inside
+    // center of the round area takes the green around it, not the white inside
     assert_eq!(px(&b, w, 5, 5)[0], 0);
 }
 
@@ -238,7 +238,7 @@ fn erase_has_no_edge() {
 }
 
 #[test]
-fn round_erase_blends_from_its_edge_to_the_centre() {
+fn round_erase_blends_from_its_edge_to_the_center() {
     // red above, blue below: the round area goes from red at its top to blue at its bottom, their mean in the middle
     let (w, h) = (60u32, 60u32);
     let mut b = vec![0u8; (w * h * 4) as usize];

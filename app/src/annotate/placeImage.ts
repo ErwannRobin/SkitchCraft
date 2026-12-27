@@ -1,13 +1,13 @@
 // Where a pasted picture goes on the image (docs/layers-selection.md §3): scaled down to fit 80 % of the picture, never up,
-// centred on the visible part of the picture.
+// centered on the visible part of the picture.
 import type { Point, Rect } from '../lib/types';
 
 /** Largest share of the picture's width and height a pasted picture may take. */
 export const PASTE_FIT = 0.8;
 
 /**
- * Bounds for a `width` x `height` picture pasted on a `doc` sized picture. `view`: the document point at the centre of the
- * viewport (null: the picture's centre). It is clamped to the picture, and the pasted picture is moved to stay inside it.
+ * Bounds for a `width` x `height` picture pasted on a `doc` sized picture. `view`: the document point at the center of the
+ * viewport (null: the picture's center). It is clamped to the picture, and the pasted picture is moved to stay inside it.
  */
 export function placeImageBounds(layer: { width: number; height: number }, doc: { width: number; height: number }, view: Point | null): Rect {
   const lw = Math.max(1, layer.width), lh = Math.max(1, layer.height);

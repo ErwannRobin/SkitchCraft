@@ -188,7 +188,7 @@ test("deleting a folder with its pictures deletes the folders inside and every p
   assert.equal(env.SHARE.objects.size, before - 2, "their files are gone");
 });
 
-test("tags: set on a picture, created on first use, compared without case and normalised, filters and search", async () => {
+test("tags: set on a picture, created on first use, compared without case and normalized, filters and search", async () => {
   const env = makeShareEnv({ SHARE_LIMITS: JSON.stringify({ tagsPerPicture: 3 }) });
   const a = await publish(env, "alpha");
   const b = await publish(env, "beta", { bytes: makePng(20, 20) });
@@ -218,7 +218,7 @@ test("tags: set on a picture, created on first use, compared without case and no
   assert.deepEqual((await tags(env)).map((t) => [t.name, t.count]), [["Café", 0], ["Work", 1]]);
 });
 
-test("tags by name in the path: percent-encoded spaces, slashes and Arabic; rename, recolour, merge, delete", async () => {
+test("tags by name in the path: percent-encoded spaces, slashes and Arabic; rename, recolor, merge, delete", async () => {
   const env = makeShareEnv();
   const a = await publish(env, "alpha");
   const b = await publish(env, "beta", { bytes: makePng(20, 20) });
@@ -237,7 +237,7 @@ test("tags by name in the path: percent-encoded spaces, slashes and Arabic; rena
   assert.deepEqual(await error(await api(env, tagPath("عمل"), { method: "PATCH", body: { name: "x" } })), [404, "tag_not_found"]);
   // A new case only.
   assert.equal((await ok(await api(env, tagPath("travail"), { method: "PATCH", body: { name: "TRAVAIL" } }))).name, "TRAVAIL");
-  // Rename onto an existing name: merged, keeping the existing tag's colour.
+  // Rename onto an existing name: merged, keeping the existing tag's color.
   const merged = await ok(await api(env, tagPath("To do"), { method: "PATCH", body: { name: "done" } }));
   assert.deepEqual([merged.name, merged.count, merged.color], ["done", 2, (await tags(env)).find((t) => t.name === "done").color]);
   assert.deepEqual((await tags(env)).map((t) => t.name), ["100%", "a/b", "done", "TRAVAIL"]);

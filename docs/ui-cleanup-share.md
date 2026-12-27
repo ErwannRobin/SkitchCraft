@@ -2,9 +2,9 @@
 
 User requests (2026-11-22):
 
-1. The left tool strip must not move whatever tool is picked. The size well is always shown, greyed out when the tool has no size.
+1. The left tool strip must not move whatever tool is picked. The size well is always shown, grayed out when the tool has no size.
 2. The size well icon must say "size": show the current tool's own icon at different sizes.
-3. With no image open, no tool is picked and none can be picked: the whole strip is greyed out.
+3. With no image open, no tool is picked and none can be picked: the whole strip is grayed out.
 4. Remove the performance HUD (status bar button, ⇧⌘H, command, overlays).
 5. Remove the top-right hamburger menu (New window / New from clipboard / Settings stay in the native menu and ⌘K).
 6. Simple mode (Advanced switch off): the header shows only the emoji/stickers panel button. Info, History and Notifications buttons only in Advanced mode.
@@ -45,8 +45,8 @@ cloudFolders?(): Promise<CloudFolder[]>;     // tauri: invoke('cloud_folders')
 
 ## B — palette
 
-- `ToolPalette({ annot, disabled })`: `disabled` (no image) → every tool button, both colour wells and the size well are `disabled` (native attribute) and greyed; no tool shows as pressed (`aria-pressed=false`); popovers can't open.
-- The size well is always rendered (fixed slot) so nothing in the strip moves. When `sizeContext(...)` is null it is disabled + greyed, title `t('Size: not for this tool')`.
+- `ToolPalette({ annot, disabled })`: `disabled` (no image) → every tool button, both color wells and the size well are `disabled` (native attribute) and grayed; no tool shows as pressed (`aria-pressed=false`); popovers can't open.
+- The size well is always rendered (fixed slot) so nothing in the strip moves. When `sizeContext(...)` is null it is disabled + grayed, title `t('Size: not for this tool')`.
 - New size icon: the well shows the current tool's own glyph twice, small and big (the "A A" convention of font-size buttons), with the current step's short letter (S, M, L, XL, XXL) as a tiny caption. The flyout shows the tool's own glyph at 5 scales (S smallest → XXL full). "The tool" = the selection's kind when there is one (arrow, line, pen, highlighter, rect/ellipse → its shape, text, marker/stamp, emoji → a smiley glyph), else the active tool + its variant. Keep `SizeGlyph`/`SizeChips` (used by the floating context bar) working.
 - Export a helper from `sizeGlyphs.tsx` that maps a `SizeContext`/subject to the glyph to draw, and unit-test it.
 
@@ -55,7 +55,7 @@ cloudFolders?(): Promise<CloudFolder[]>;     // tauri: invoke('cloud_folders')
 ```ts
 // session/sendTargets.ts
 export type SendGroup = 'copy' | 'system' | 'social' | 'cloud';
-export interface SendTarget { id: string; group: SendGroup; label: string; icon: string | null; /** brand colour for the monogram when there is no icon */ tint?: string; monogram?: string; /** why it is unavailable (disabled, shown as tooltip) */ reason?: string }
+export interface SendTarget { id: string; group: SendGroup; label: string; icon: string | null; /** brand color for the monogram when there is no icon */ tint?: string; monogram?: string; /** why it is unavailable (disabled, shown as tooltip) */ reason?: string }
 export interface SocialSite { id: string; label: string; url: string; tint: string; monogram: string }
 export const SOCIAL: SocialSite[];  // X, Facebook, Instagram, LinkedIn, Reddit, Bluesky, Threads, WhatsApp, Pinterest (compose / create pages, https only)
 /** ids: 'copy' | `system:${title}` | `social:${id}` | `cloud:${path}`; a social site whose name a system service already has (e.g. WhatsApp) is dropped */

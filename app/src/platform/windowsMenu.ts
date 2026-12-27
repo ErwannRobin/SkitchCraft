@@ -1,5 +1,5 @@
 // The menu bar of the Windows and Linux title bar (TitleBar.tsx). macOS has the native menu (app/src-tauri/src/menu.rs);
-// Windows and Linux draw the same menus in the window, so they take the window's colours. Labels are the macOS menu's English labels
+// Windows and Linux draw the same menus in the window, so they take the window's colors. Labels are the macOS menu's English labels
 // (already translated); ids are the native menu's ids, run through the same routing (`menu-command`).
 import type { Command } from '../ui/commands';
 import { displayShortcut } from '../lib/shortcuts';
@@ -23,10 +23,10 @@ const item = (id: string, label: string, shortcut?: string): MenuSpec => ({ id, 
 
 /** Image commands, in menu order. Keep in sync with `IMAGE_ITEMS` in `app/src-tauri/src/menu.rs`. */
 const IMAGE_ITEMS: [string, string, string?][] = [
-  ['removeBackground', 'Remove Background'], ['transparentArea', 'Make an Area Transparent'], ['transparentColour', 'Make a Colour Transparent'], ['upscale2', 'Upscale 2×'], ['upscale4', 'Upscale 4×'], ['replace', 'Replace Image…'],
+  ['removeBackground', 'Remove Background'], ['transparentArea', 'Make an Area Transparent'], ['transparentColor', 'Make a Color Transparent'], ['upscale2', 'Upscale 2×'], ['upscale4', 'Upscale 4×'], ['replace', 'Replace Image…'],
   ['crop', 'Crop'], ['extend', 'Extend Canvas…'], ['backdrop', 'Backdrop…'], ['straighten', 'Straighten'], ['redEye', 'Fix Red Eyes'],
   ['rotateLeft', 'Rotate Left', '⌘L'], ['rotateRight', 'Rotate Right', '⌘R'], ['flipHorizontal', 'Flip Horizontal'],
-  ['flipVertical', 'Flip Vertical'], ['rotateAngle', 'Rotate by Angle…'], ['resize', 'Resize…'], ['adjust', 'Adjust Colours…'],
+  ['flipVertical', 'Flip Vertical'], ['rotateAngle', 'Rotate by Angle…'], ['resize', 'Resize…'], ['adjust', 'Adjust Colors…'],
 ];
 
 /** The menus, in order. `recordScreenAsks`: recording the screen first asks which one ("Record screen…"). */

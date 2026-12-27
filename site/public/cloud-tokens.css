@@ -1,10 +1,10 @@
 /* SkitchCraft Cloud design tokens (docs/ui/cloud.md §2 and §3). One file for the app's cloud surfaces and the site's
    cloud pages: the site links it as it is (no build step); the app imports it through app/src/cloud/tokens.css.
    Light in :root, dark in :root[data-theme="dark"] (the app and the site set data-theme), and the same dark values for
-   pages without a theme attribute (the share page has no script). No cloud surface writes a raw colour, size or
+   pages without a theme attribute (the share page has no script). No cloud surface writes a raw color, size or
    duration: it reads these. */
 :root {
-  /* 2.1 colour */
+  /* 2.1 color */
   --sc-bg: #ffffff;
   --sc-surface: #f4f4f6;
   --sc-surface-raised: #e9e9ec;

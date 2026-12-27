@@ -61,7 +61,7 @@ export default function redact(root, ctx) {
       });
       win.ink(ink);
       const top = win.pic(col.x, col.y0), bottom = win.pic(col.x1, col.y1);
-      ptr.update(time, [[0.25, WIN.w * 0.55, WIN.h * 0.75], [T.tool, ...win.centre('[data-tool="redact"]')], [T.down - 0.05, ...top], [T.up, ...bottom], [d, bottom[0] + 30, bottom[1] + 60]],
+      ptr.update(time, [[0.25, WIN.w * 0.55, WIN.h * 0.75], [T.tool, ...win.center('[data-tool="redact"]')], [T.down - 0.05, ...top], [T.up, ...bottom], [d, bottom[0] + 30, bottom[1] + 60]],
         [T.tool, T.down], { show: [0.25, d - 0.3] });
     },
     cues(d) {

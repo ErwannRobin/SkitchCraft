@@ -23,7 +23,7 @@ function svg(size) {
   const small = size < 40;
   const tile = small ? 232 : 224; // side of the tile, from the top left corner
   const r = small ? 78 : 51; // badge radius
-  const c = 256 - r - (small ? 0 : 2); // badge centre
+  const c = 256 - r - (small ? 0 : 2); // badge center
   const gap = small ? 14 : 8; // clear ring between the tile and the badge
   const arrow = small
     ? '<path d="M0 -44V34M-34 4L0 38L34 4" stroke-width="24"/>'

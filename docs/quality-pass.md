@@ -25,7 +25,7 @@ below. Nothing else needs to be remembered.
 
 - [x] **T1 — Full screen fills the screen (macOS).**
   Cause: the macOS window is created `resizable: false`, `transparent`, `shadow: false`
-  (`app/src-tauri/tauri.macos.conf.json`, `windows.rs` builder ~l.265-280). macOS shows a non-resizable window centred
+  (`app/src-tauri/tauri.macos.conf.json`, `windows.rs` builder ~l.265-280). macOS shows a non-resizable window centered
   on black in full screen. `toggle_full_screen` (`windows.rs` ~l.495) adds the resizable mask first, but the green
   button, the Window menu's native item and Mission Control do not go through it, and the mask change can race.
   Do: on macOS observe `NSWindowWillEnterFullScreenNotification` / `NSWindowDidExitFullScreenNotification` (and
@@ -39,19 +39,19 @@ below. Nothing else needs to be remembered.
   enters full screen, waits for the transition, and asserts the window's inner size equals the monitor size (and the
   web view's `innerWidth/innerHeight` match), then leaves and asserts the old size is back. Run it.
 
-- [x] **T2 — Notification types are a fixed catalogue.**
+- [x] **T2 — Notification types are a fixed catalog.**
   Today a type is guessed from the text (`notifyType` in `app/src/ui/notifications.ts`), so Settings only lists types
-  already met and the centre groups by sentence. Replace with a catalogue in `notifications.ts`: an ordered list of
+  already met and the center groups by sentence. Replace with a catalog in `notifications.ts`: an ordered list of
   `{ id, label, description, defaultPolicy }`, about 8-10 types covering every call site, e.g. `save` (saved,
   exported), `capture`, `clipboard`, `edit` (image edits, undo offers), `file-change` (changed / moved on disk,
   recovery), `pdf`, `share`, `text` (recognition, copy), `app` (updates, permissions), `error` (anything that failed;
   cannot be hidden, only muted). Add a required `type` to `Notify` / `push` / `record` and pass it at every call site
   (`rg -n "notify\(|push\(|fail\(" app/src`); `fail()` uses `error`. Migrate or drop stored policies with unknown keys.
-  Notification centre (`NotificationCenter.tsx`): one section per catalogue type that has entries, in catalogue order,
+  Notification center (`NotificationCenter.tsx`): one section per catalog type that has entries, in catalog order,
   with icon, label, count, newest time; entries newest first with relative time; per-section clear; type filter chips
-  are not needed. Settings (`SettingsSheet.tsx` `NotificationSettings`): always list **all** catalogue types with label,
+  are not needed. Settings (`SettingsSheet.tsx` `NotificationSettings`): always list **all** catalog types with label,
   one-line description and the Show / Mute / Hide control, plus "Reset to defaults". Update `Toasts.tsx`
-  (`PolicyControl`) and the tests (`Toasts.test.ts`); add tests for the catalogue and migration.
+  (`PolicyControl`) and the tests (`Toasts.test.ts`); add tests for the catalog and migration.
 
 - [x] **T3 — PDF text: real selection.**
   Today `pageText` in `app/src/lib/pdf.ts` approximates word boxes by character count and skips turned text; selection
@@ -62,8 +62,8 @@ below. Nothing else needs to be remembered.
   on zoom. Selection is then native and glyph-exact: drag, double-click a word, triple-click a line, shift-click,
   ⌘A selects the page's text when the pointer tool is active and no annotation is selected, ⌘C copies with correct
   line breaks and spaces, right-click offers Copy / Select All, turned and RTL text work. The layer takes pointer events
-  only with the pointer (select) tool and never above annotations; selection colour follows the accent. Keep the
-  existing hand-made path for recognised (OCR) text in plain pictures. Works in the browser mock too (`npm run dev`,
+  only with the pointer (select) tool and never above annotations; selection color follows the accent. Keep the
+  existing hand-made path for recognized (OCR) text in plain pictures. Works in the browser mock too (`npm run dev`,
   mock PDF in `backend.ts` ~l.564). Add unit tests for the pure parts (layer placement maths).
 
 - [x] **T4 — PDF text: edit in place.**
@@ -95,12 +95,12 @@ below. Nothing else needs to be remembered.
   the pointer through, so a click in the field moves the caret. Fixed on the way: the drag catch-all `.pdf-text-end`
   lay over the runs (its z-index lost to the layer's child rule), so a drag never extended a selection; Select All
   then Enter found no line (the selection starts on the layer, not in a run). A PDF page with no text of its own (a
-  scan) now shows its recognised text for selecting and copying, like any picture. Checked in WebKit and Chromium.
+  scan) now shows its recognized text for selecting and copying, like any picture. Checked in WebKit and Chromium.
 
 - [x] **T7 — PDF: a PDF comes back as a PDF.**
   The image left open when the app quits is remembered to come back at the next start. For a PDF page that was the
   path of the page's picture (a temporary PNG): at the next start the folder of those pictures opened, which looks
-  like the PDF (same pages in the filmstrip) but is plain pictures: recognised text only (Copy text, no editing), no
+  like the PDF (same pages in the filmstrip) but is plain pictures: recognized text only (Copy text, no editing), no
   page field, no find. Recent files listed those pictures too. Now the PDF and its page are remembered
   (`LastImage.page`), `openPdf(path, start)` goes back to that page with its annotations, the recent file is the PDF,
   and pictures of pages are never remembered nor listed (`isPdfPagePicture`, `is_pdf_page_picture`; rows and a
@@ -110,7 +110,7 @@ below. Nothing else needs to be remembered.
   pdf.js reads a page's text with `for await` on a ReadableStream (`getTextContent`). The macOS system web view
   (WKWebView, Safari 26.6) has no async iteration of streams: every read threw `TypeError: undefined is not a function
   (near '...value of readableStream...')`, caught silently in two places. So in the app a PDF page had no text layer
-  (nothing to select or edit, find found nothing), and since T6 it passed for a scan and showed recognised text
+  (nothing to select or edit, find found nothing), and since T6 it passed for a scan and showed recognized text
   ("Copy text" only). Chrome and Playwright's newer WebKit have it, which is why every check passed. Fix:
   `lib/streamIteration.ts` adds the standard iterator when missing, before pdf.js is used; failed reads are logged.
   Tests take the iteration away (`NO_STREAM_ITER=1` in the end-to-end scripts) to match the app. Checked in the running
@@ -152,7 +152,7 @@ below. Nothing else needs to be remembered.
   as a picture; `sc-pdf` (`links.rs`, `PageEdit.links`) removes the page's Link annotations and writes these, the
   other annotations stay; a page saved as a picture keeps its links now, except those under an obscured area
   (`linksToSave`). Editing text: a line with links on it is edited piece by piece (before a link, the link's text,
-  after it: `linePieces` in `viewer/pdfLine.ts`), so each piece keeps its colour and the link stays over its text.
+  after it: `linePieces` in `viewer/pdfLine.ts`), so each piece keeps its color and the link stays over its text.
   Limits: a link's box does not follow its text when that text is made longer or shorter; a link of the PDF the app
   cannot follow (an action that is neither an address nor a page) is dropped from a page whose links are rewritten.
 
@@ -167,7 +167,7 @@ below. Nothing else needs to be remembered.
 - [x] **T6 — Polish pass.**
   (a) Context menus: right-click on the canvas, an annotation, a filmstrip item and text uses one consistent menu
   component with the same items as the command palette. (b) Accessibility: every control reachable by keyboard with a
-  visible `:focus-visible` ring, `prefers-reduced-motion` honoured by every transition, `prefers-contrast: more`
+  visible `:focus-visible` ring, `prefers-reduced-motion` honored by every transition, `prefers-contrast: more`
   supported, toasts in an `aria-live` region, dialogs trap focus and restore it. (c) Empty state: drop target, Open,
   Capture, Paste and recent files, each with its shortcut. (d) Settings sheet: grouped sections with a left list
   (General, Capture, Shortcuts, Notifications), search is not needed. (e) Shortcuts sheet matches the real bindings
@@ -177,4 +177,4 @@ below. Nothing else needs to be remembered.
 - [x] **T7 — Review and PR.**
   Review the branch diff since `220b0f5` for bugs and leftovers (dead code from the old notification typing and
   word-box text path), run the full checks (`make check`, `make test`, `make selftest`), update `README.md` where
-  behaviour changed, update PR #25's description (summary, why, details, tests, risks).
+  behavior changed, update PR #25's description (summary, why, details, tests, risks).

@@ -194,7 +194,7 @@ export function itemForTool(tool: LiveTool, style: ToolStyle): ToolItem | null {
   return TOOL_ITEMS.find((i) => itemActive(i, tool, style)) ?? TOOL_ITEMS.find((i) => i.tool === tool) ?? null;
 }
 
-/** Colour swatches of row 2: Pink, Red, Orange, Yellow, Green, Blue, White. */
+/** Color swatches of row 2: Pink, Red, Orange, Yellow, Green, Blue, White. */
 export const SWATCHES = ['Pink', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'White'].map((n) => PALETTE.find((p) => p.name === n)!);
 export const sameColor = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
 const SIZE_ORDER: SizeId[] = ['s', 'm', 'l', 'xl', 'xxl'];
@@ -220,7 +220,7 @@ export const BUBBLE_SIZES: Record<BubbleSize, number> = { S: 120, M: BUBBLE_STAR
 /** The bubble's border: `3 x` the size step's factor, in px. */
 export const borderWidth = (size: SizeId) => 3 * SIZE_FACTORS[size];
 export const clampDiameter = (d: number) => Math.min(BUBBLE_MAX, Math.max(BUBBLE_MIN, d));
-/** The window of a disc of diameter `d` (clamped) centred at (cx, cy). */
+/** The window of a disc of diameter `d` (clamped) centered at (cx, cy). */
 export function bubbleWindow(cx: number, cy: number, d: number): Box {
   const side = clampDiameter(d) + 2 * BUBBLE_SLACK;
   return { x: cx - side / 2, y: cy - side / 2, w: side, h: side };
@@ -229,11 +229,11 @@ export function bubbleWindow(cx: number, cy: number, d: number): Box {
 export const diameterOf = (win: Box) => Math.min(win.w, win.h) - 2 * BUBBLE_SLACK;
 /** The bubble's width and height (the oval in the window). */
 export const discOf = (win: Box) => ({ w: win.w - 2 * BUBBLE_SLACK, h: win.h - 2 * BUBBLE_SLACK });
-/** The window of a `w` x `h` bubble centred at (cx, cy). */
+/** The window of a `w` x `h` bubble centered at (cx, cy). */
 const ovalWindow = (cx: number, cy: number, w: number, h: number): Box =>
   ({ x: cx - w / 2 - BUBBLE_SLACK, y: cy - h / 2 - BUBBLE_SLACK, w: w + 2 * BUBBLE_SLACK, h: h + 2 * BUBBLE_SLACK });
 /**
- * The window scaled by `factor` around its centre, keeping its shape (`round`: a circle of the larger side), each side
+ * The window scaled by `factor` around its center, keeping its shape (`round`: a circle of the larger side), each side
  * staying within 96 .. 640 where the shape allows it.
  */
 export function scaleBubble(win: Box, factor: number, round = false): Box {
@@ -243,7 +243,7 @@ export function scaleBubble(win: Box, factor: number, round = false): Box {
   const f = Math.min(Math.max(factor, lo), Math.max(lo, hi));
   return ovalWindow(win.x + win.w / 2, win.y + win.h / 2, w * f, h * f);
 }
-/** Same centre and shape, the smaller side at `d`. */
+/** Same center and shape, the smaller side at `d`. */
 export const resizeBubble = (win: Box, d: number): Box => scaleBubble(win, d / diameterOf(win));
 
 /** The corners of the bubble's box, where its selection's anchors are: 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
@@ -272,7 +272,7 @@ export function startBubble(area: Box, d = BUBBLE_START): Box {
 export const SNAP_DIST = 14;
 /**
  * Snaps a bubble window being dragged inside `area`: the disc's sides to the area's sides (24 points in, like its first
- * place) and its centre to the area's vertical or horizontal centre line, each axis on its own; else it stays where it is.
+ * place) and its center to the area's vertical or horizontal center line, each axis on its own; else it stays where it is.
  */
 export function snapBubble(win: Box, area: Box, dist = SNAP_DIST): Box {
   const disc = discOf(win);
@@ -293,7 +293,7 @@ export function onRing(x: number, y: number, w: number, h: number, grab = RING_G
   if (!(rx > 0 && ry > 0)) return false;
   const dx = x - w / 2, dy = y - h / 2, d = Math.hypot(dx, dy);
   if (d < 1e-9) return Math.min(rx, ry) <= grab;
-  // the distance to the oval along the ray from its centre (exact for a circle): the edge is at d / k on that ray
+  // the distance to the oval along the ray from its center (exact for a circle): the edge is at d / k on that ray
   const k = Math.hypot(dx / rx, dy / ry);
   return Math.abs(d - d / k) <= grab;
 }
@@ -303,7 +303,7 @@ export function anchorAt(x: number, y: number, w: number, h: number, grab = RING
   const i = pts.findIndex(([cx, cy]) => Math.abs(x - cx) <= grab && Math.abs(y - cy) <= grab);
   return i < 0 ? null : (i as Corner);
 }
-/** The resize cursor for a point at angle (x, y) from the disc's centre. */
+/** The resize cursor for a point at angle (x, y) from the disc's center. */
 export function ringCursor(dx: number, dy: number): string {
   const a = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
   return a < 22.5 || a >= 157.5 ? 'ew-resize' : a < 67.5 ? 'nwse-resize' : a < 112.5 ? 'ns-resize' : 'nesw-resize';
@@ -339,7 +339,7 @@ export const BAR_TOP_INSET = /Mac/i.test(typeof navigator === 'undefined' ? '' :
 const BAR_MARGIN = 12;
 
 /**
- * Where the control bar goes (logical points, global): centred on the recorded `area`, just above it when there is room on
+ * Where the control bar goes (logical points, global): centered on the recorded `area`, just above it when there is room on
  * its `screen` (below `topInset`), else just below it, else inside it at the top (a whole screen, a full-screen app).
  */
 export function placeBar(bar: { w: number; h: number }, area: Box, screen: Box, topInset = BAR_TOP_INSET): { x: number; y: number } {

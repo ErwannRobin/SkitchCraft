@@ -181,7 +181,7 @@ html, body { margin: 0; overflow: hidden; background: var(--v-bg); }
 .osw-row.col .osw-body b { font-size: 40px; }
 /* three windows side by side on a narrow frame: their title bars at a smaller size, as on a smaller screen */
 .osw-row.col .osw-bar { zoom: .68; }
-/* macOS: a 28 pt bar the colour of the window, traffic lights on the left, the title centred */
+/* macOS: a 28 pt bar the color of the window, traffic lights on the left, the title centered */
 .osw-mac { border-radius: 18px; box-shadow: var(--v-shadow), 0 0 0 1px rgba(0, 0, 0, .14); }
 .osw-mac .osw-bar { height: 46px; padding: 0 20px; background: #ececec; border-bottom: 1px solid #d6d6d6; }
 .osw-lights { display: flex; gap: 13px; }
@@ -199,7 +199,7 @@ html, body { margin: 0; overflow: hidden; background: var(--v-bg); }
 .osw-caption svg { width: 16px; height: 16px; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .osw-caption svg * { vector-effect: non-scaling-stroke; stroke-width: 1.6px; }
 .osw-win .osw-body { background: #f9f9f9; }
-/* GNOME (libadwaita): a 46 px header bar, the title centred in bold, one round close button */
+/* GNOME (libadwaita): a 46 px header bar, the title centered in bold, one round close button */
 .osw-gnome { border-radius: 19px; box-shadow: var(--v-shadow), 0 0 0 1px rgba(0, 0, 0, .12); }
 .osw-gnome .osw-bar { height: 72px; justify-content: center; padding: 0 18px; background: #ebebeb; border-bottom: 1px solid #d6d6d6; }
 .osw-gnome .osw-title { color: #2e2e2e; font: 700 22px Cantarell, "Ubuntu", "Inter", system-ui, sans-serif; }

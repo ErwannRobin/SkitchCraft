@@ -199,7 +199,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
     setFeedbackView('sheet');
   }, []);
 
-  /** Notification centre, on an error: opens the feedback sheet on a bug report that quotes the error (added to a
+  /** Notification center, on an error: opens the feedback sheet on a bug report that quotes the error (added to a
    * report in progress). Nothing is sent before the person presses Send. */
   const reportError = useCallback((text: string, detail?: string) => {
     if (viewRef.current === 'capturing') return;
@@ -279,7 +279,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
     {surveys.render()}
     {rating.render()}
   </>); };
-  /** A report is in progress, from its start until it is sent or cancelled (the bug button shows it). */
+  /** A report is in progress, from its start until it is sent or canceled (the bug button shows it). */
   const reporting = draft != null;
   return {
     render, reportBug, sendFeedback, reportError, reporting, checkUpdates,

@@ -412,7 +412,7 @@ svg.gdot { background: none; box-shadow: none; }
   .lib-thumb { width: 96px; height: 72px; }
 }
 
-/* centred cards: sign-in, links, account deletion */
+/* centered cards: sign-in, links, account deletion */
 .lib-card-page { padding: 48px 0 72px; }
 .lib-card { max-width: 560px; margin: 0 auto; background: var(--sc-bg); display: flex; flex-direction: column; gap: 12px; }
 .lib-card p { margin: 0; }

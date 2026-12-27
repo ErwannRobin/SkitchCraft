@@ -1,7 +1,7 @@
 // Point maps for image edits, and similarity transforms (rotate / scale about a pivot) for the selection.
 import type { Annotation, EditOp, Point, Rect } from '../lib/types';
 import { measureText } from './measure';
-import { boundsOfPoints, rectCentre, rectCorners, rotatePoint, rotationOf, snapRect } from './geometry';
+import { boundsOfPoints, rectCenter, rectCorners, rotatePoint, rotationOf, snapRect } from './geometry';
 import type { PointMap } from './toolState';
 
 type Size = { width: number; height: number };
@@ -9,7 +9,7 @@ interface Jacobian { a: number; b: number; c: number; d: number } // x' = a x + 
 
 const EPS = 0.5;
 const deg = (rad: number) => (rad * 180) / Math.PI;
-/** Normalises to (-180, 180]. */
+/** Normalizes to (-180, 180]. */
 export const normDeg = (d: number) => { const r = ((((d + 180) % 360) + 360) % 360) - 180; return r === -180 ? 180 : r; };
 
 function jacobian(map: PointMap, p: Point): Jacobian {
@@ -38,9 +38,9 @@ export const withRotation = <T extends Annotation>(a: T, rotation: number): T =>
   return out;
 };
 
-/** Box kinds: recentre, resize from the local axes, and fold whole quarter turns into a width/height swap. */
+/** Box kinds: recenter, resize from the local axes, and fold whole quarter turns into a width/height swap. */
 function mapBox(b: Rect, rot: number, map: PointMap): { bounds: Rect; rotation: number; k: number } {
-  const c = rectCentre(b), c2 = map(c), j = jacobian(map, c);
+  const c = rectCenter(b), c2 = map(c), j = jacobian(map, c);
   const r = (rot * Math.PI) / 180;
   const ju = apply(j, { x: Math.cos(r), y: Math.sin(r) }), jv = apply(j, { x: -Math.sin(r), y: Math.cos(r) });
   let w = b.width * Math.hypot(ju.x, ju.y), h = b.height * Math.hypot(jv.x, jv.y);
@@ -92,7 +92,7 @@ export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
     case 'redaction': return { ...a, bounds: boundsOfPoints(rectCorners(a.bounds).map(map)) };
     case 'image': {
       // the picture is not symmetric: no quarter-turn folding into a width/height swap, the rotation carries it
-      const c = rectCentre(a.bounds), c2 = map(c), j = jacobian(map, c), r = (rotationOf(a) * Math.PI) / 180;
+      const c = rectCenter(a.bounds), c2 = map(c), j = jacobian(map, c), r = (rotationOf(a) * Math.PI) / 180;
       const ju = apply(j, { x: Math.cos(r), y: Math.sin(r) }), jv = apply(j, { x: -Math.sin(r), y: Math.cos(r) });
       const w = a.bounds.width * Math.hypot(ju.x, ju.y), h = a.bounds.height * Math.hypot(jv.x, jv.y);
       return withRotation({ ...a, bounds: { x: c2.x - w / 2, y: c2.y - h / 2, width: w, height: h } }, mappedRotation(j, rotationOf(a)));
@@ -111,7 +111,7 @@ export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
       return withRotation({ ...a, center: map(a.center), size: a.size * sizeFactor(j) }, mappedRotation(j, rotationOf(a)));
     }
     case 'pen': {
-      const c = rectCentre(boundsOfPoints(a.points));
+      const c = rectCenter(boundsOfPoints(a.points));
       return { ...a, points: a.points.map(map), stroke: { ...a.stroke, width: a.stroke.width * kAt(c) } };
     }
   }
@@ -164,7 +164,7 @@ export function editPointMap(op: EditOp, before: Size, after: Size): PointMap | 
     case 'redEye': case 'removeBackground': case 'adjust': case 'clear': case 'makeTransparent': return null;
     case 'resize': { const sx = after.width / before.width, sy = after.height / before.height; return (p) => ({ x: p.x * sx, y: p.y * sy }); }
     case 'rotateAngle': {
-      // clockwise on screen (y down), centre to centre
+      // clockwise on screen (y down), center to center
       const t = (op.degrees * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
       const cx = before.width / 2, cy = before.height / 2, ox = after.width / 2, oy = after.height / 2;
       return (p) => { const dx = p.x - cx, dy = p.y - cy; return { x: ox + c * dx - s * dy, y: oy + s * dx + c * dy }; };
@@ -172,9 +172,9 @@ export function editPointMap(op: EditOp, before: Size, after: Size): PointMap | 
   }
 }
 
-/** True when `map` preserves midpoints on the corners and centre of `r` (an affine map, not a homography). */
+/** True when `map` preserves midpoints on the corners and center of `r` (an affine map, not a homography). */
 export function isAffineOn(map: PointMap, r: Rect): boolean {
-  const [a, b, c, d] = rectCorners(r).map(map), m = map(rectCentre(r));
+  const [a, b, c, d] = rectCorners(r).map(map), m = map(rectCenter(r));
   const tol = 1e-6 * Math.max(1, Math.abs(a.x), Math.abs(a.y), Math.abs(c.x), Math.abs(c.y));
   return Math.hypot(m.x - (a.x + c.x) / 2, m.y - (a.y + c.y) / 2) < tol && Math.hypot(m.x - (b.x + d.x) / 2, m.y - (b.y + d.y) / 2) < tol;
 }
@@ -187,12 +187,12 @@ export const mapRectBounds = (r: Rect, map: PointMap): Rect => boundsOfPoints(re
 /** Rotates by `d` degrees (clockwise) around `about`. Arrows and pens move their points; redactions never move. */
 export function rotateAnnotation(a: Annotation, d: number, about: Point): Annotation {
   const rp = (p: Point) => rotatePoint(p, about, d);
-  const recentre = (b: Rect): Rect => { const c = rp(rectCentre(b)); return { ...b, x: c.x - b.width / 2, y: c.y - b.height / 2 }; };
+  const recenter = (b: Rect): Rect => { const c = rp(rectCenter(b)); return { ...b, x: c.x - b.width / 2, y: c.y - b.height / 2 }; };
   switch (a.kind) {
     case 'arrow': return { ...a, start: rp(a.start), end: rp(a.end), via: a.via ? rp(a.via) : a.via };
     case 'pen': return { ...a, points: a.points.map(rp) };
     case 'redaction': return a; // must stay on the pixels it hides
-    case 'rect': case 'ellipse': case 'highlight': case 'image': return withRotation({ ...a, bounds: recentre(a.bounds) }, normDeg(rotationOf(a) + d));
+    case 'rect': case 'ellipse': case 'highlight': case 'image': return withRotation({ ...a, bounds: recenter(a.bounds) }, normDeg(rotationOf(a) + d));
     case 'text': case 'marker': case 'stamp': return withRotation({ ...a, position: rp(a.position) }, normDeg(rotationOf(a) + d));
     case 'emoji': return withRotation({ ...a, center: rp(a.center) }, normDeg(rotationOf(a) + d));
   }
@@ -201,7 +201,7 @@ export function rotateAnnotation(a: Annotation, d: number, about: Point): Annota
 /** Scales positions and sizes by k around `about`. Stroke widths are kept; redactions never change. */
 export function scaleAnnotation(a: Annotation, k: number, about: Point): Annotation {
   const sp = (p: Point): Point => ({ x: about.x + (p.x - about.x) * k, y: about.y + (p.y - about.y) * k });
-  const sb = (b: Rect): Rect => { const c = sp(rectCentre(b)), w = b.width * k, h = b.height * k; return { x: c.x - w / 2, y: c.y - h / 2, width: w, height: h }; };
+  const sb = (b: Rect): Rect => { const c = sp(rectCenter(b)), w = b.width * k, h = b.height * k; return { x: c.x - w / 2, y: c.y - h / 2, width: w, height: h }; };
   switch (a.kind) {
     case 'arrow': return { ...a, start: sp(a.start), end: sp(a.end), via: a.via ? sp(a.via) : a.via };
     case 'pen': return { ...a, points: a.points.map(sp) };

@@ -118,7 +118,7 @@ fi
 # Only this version's installer: the folder keeps those of earlier builds.
 cp "$bundle"/nsis/*_"$version"_*-setup.exe "$bundle"/nsis/*_"$version"_*-setup.exe.sig "$out/windows/" ||
   die "no signed installer of $version in $bundle/nsis"
-# the source code of the ffmpeg inside, offered next to the installer as its licence asks
+# the source code of the ffmpeg inside, offered next to the installer as its license asks
 cp target/ffmpeg-windows/dist/source/*-source.tar "$out/windows/"
 
 # Manifest, keeping the other systems' download links of the release online now

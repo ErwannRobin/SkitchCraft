@@ -28,7 +28,7 @@ function tileBytes(doc: ImageSummary, t: TileId): number {
   return w * h * 4;
 }
 
-/** All tiles of the coarsest level plus up to 16 level-0 tiles (4x4 window) around the centre. */
+/** All tiles of the coarsest level plus up to 16 level-0 tiles (4x4 window) around the center. */
 export function probeTiles(doc: ImageSummary): TileId[] {
   const out: TileId[] = [];
   const top = doc.levels.length - 1;

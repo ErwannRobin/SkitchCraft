@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { t } from '../i18n';
 import { EMOJI, EMOJI_CATEGORIES, emojiInfo, emojiTitle, searchEmoji, useEmojiLang, type EmojiCategory } from '../lib/emoji';
-import { emojiAvailable, emojiImage, hasColourEmoji, systemDrawsEmoji } from '../lib/nativeEmoji';
+import { emojiAvailable, emojiImage, hasColorEmoji, systemDrawsEmoji } from '../lib/nativeEmoji';
 import { isStringList, loadJson, pushRecent, saveJson } from '../ui/storage';
 
 /** The stickers panel's list of recent emoji: the two pickers share it. */
@@ -17,7 +17,7 @@ const TAB_FACE: Record<EmojiCategory, string> = {
 /** An emoji as text when the system font draws it (no bitmap per cell), else its bundled artwork. */
 const Face = ({ id }: { id: string }) => {
   const info = emojiInfo(id);
-  if (info && hasColourEmoji() && systemDrawsEmoji(info.char)) return <span className="rec-emoji-char" aria-hidden="true">{info.char}</span>;
+  if (info && hasColorEmoji() && systemDrawsEmoji(info.char)) return <span className="rec-emoji-char" aria-hidden="true">{info.char}</span>;
   const src = emojiImage(id);
   return src ? <img src={src} alt="" draggable={false} /> : <span>{info?.char}</span>;
 };

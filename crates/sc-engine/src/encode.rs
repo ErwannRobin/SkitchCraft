@@ -58,8 +58,8 @@ pub struct EncodedImage {
 pub enum ExportFormat {
     /// Lossless PNG with alpha.
     Png,
-    /// Compressed PNG with alpha: at most 256 colours (exact when the picture has no more), in a palette.
-    /// Much smaller for screenshots; photos may lose fine colour shades.
+    /// Compressed PNG with alpha: at most 256 colors (exact when the picture has no more), in a palette.
+    /// Much smaller for screenshots; photos may lose fine color shades.
     PngCompressed,
     /// JPEG; alpha is flattened onto white.
     Jpeg {
@@ -182,10 +182,10 @@ fn encode_with_mime(
     Ok((out, mime))
 }
 
-/// Most colours a PNG palette holds.
+/// Most colors a PNG palette holds.
 const PALETTE_MAX: usize = 256;
 
-/// The exact colours of `px` (RGBA, alpha 0 counted as one colour), or `None` when there are more than 256.
+/// The exact colors of `px` (RGBA, alpha 0 counted as one color), or `None` when there are more than 256.
 fn exact_palette(px: &[[u8; 4]]) -> Option<Vec<[u8; 4]>> {
     let mut seen: HashMap<[u8; 4], ()> = HashMap::with_capacity(PALETTE_MAX + 1);
     let mut list = Vec::with_capacity(PALETTE_MAX);
@@ -200,7 +200,7 @@ fn exact_palette(px: &[[u8; 4]]) -> Option<Vec<[u8; 4]>> {
     Some(list)
 }
 
-/// Share of the quantization error passed on to the neighbours: less than all of it keeps flat areas quiet.
+/// Share of the quantization error passed on to the neighbors: less than all of it keeps flat areas quiet.
 const DITHER_STRENGTH: f32 = 0.75;
 
 /// Palette index of every pixel, with Floyd–Steinberg dithering so gradients show no bands. Fully transparent
@@ -242,7 +242,7 @@ fn dither_indices(
     out
 }
 
-/// Bits per index for a palette of `n` colours.
+/// Bits per index for a palette of `n` colors.
 fn palette_depth(n: usize) -> (png::BitDepth, usize) {
     match n {
         0..=2 => (png::BitDepth::One, 1),
@@ -252,11 +252,11 @@ fn palette_depth(n: usize) -> (png::BitDepth, usize) {
     }
 }
 
-/// Writes `raster` as an indexed PNG of at most 256 colours, like pngquant / TinyPNG: the exact colours when
-/// there are few enough, else a dithered NeuQuant palette (transparent pixels count as one colour).
+/// Writes `raster` as an indexed PNG of at most 256 colors, like pngquant / TinyPNG: the exact colors when
+/// there are few enough, else a dithered NeuQuant palette (transparent pixels count as one color).
 fn encode_png_palette(raster: &Raster, out: &mut Vec<u8>) -> Result<(), EngineError> {
     let (w, h) = (raster.width as usize, raster.height as usize);
-    // every fully transparent pixel is the same colour: no palette entry is spent on hidden RGB values
+    // every fully transparent pixel is the same color: no palette entry is spent on hidden RGB values
     let px: Vec<[u8; 4]> = raster
         .pixels
         .as_chunks::<4>()
@@ -432,8 +432,8 @@ mod tests {
     }
 
     #[test]
-    fn compressed_png_keeps_few_colours_exactly() {
-        // a screenshot-like picture: 3 opaque colours, half-transparent and fully transparent pixels
+    fn compressed_png_keeps_few_colors_exactly() {
+        // a screenshot-like picture: 3 opaque colors, half-transparent and fully transparent pixels
         let (w, h) = (37, 11);
         let mut pixels = Vec::new();
         for y in 0..h {
@@ -469,7 +469,7 @@ mod tests {
             .iter()
             .zip(pixels.as_chunks::<4>().0)
         {
-            // a transparent pixel may come back with other hidden colour values
+            // a transparent pixel may come back with other hidden color values
             if b[3] == 0 {
                 assert_eq!(a[3], 0);
             } else {
@@ -479,7 +479,7 @@ mod tests {
     }
 
     #[test]
-    fn compressed_png_reduces_many_colours_to_a_palette() {
+    fn compressed_png_reduces_many_colors_to_a_palette() {
         let (w, h) = (300u32, 200u32);
         let mut pixels = Vec::new();
         for y in 0..h {
@@ -521,7 +521,7 @@ mod tests {
     }
 
     #[test]
-    fn palette_depth_follows_the_colour_count() {
+    fn palette_depth_follows_the_color_count() {
         assert_eq!(palette_depth(1).1, 1);
         assert_eq!(palette_depth(4).1, 2);
         assert_eq!(palette_depth(16).1, 4);

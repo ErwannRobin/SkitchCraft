@@ -83,7 +83,7 @@ export function StraightenOverlay({ view, vp, image, quad, onMove }: Geo & { qua
 interface Press { at: Point; screen: Point }
 const CLICK_SLOP_PX = 4;
 
-/** Make a colour transparent: a click (not a drag) inside the picture picks the colour under it. */
+/** Make a color transparent: a click (not a drag) inside the picture picks the color under it. */
 /** `anywhere`: clicks past the picture's edges count too (on image layers that stick out). */
 export function PickOverlay({ view, vp, image, onPick, anywhere = false }: Geo & { onPick(p: Point): void; anywhere?: boolean }) {
   const g = { view, vp, image };
@@ -139,12 +139,12 @@ export function RedEyeOverlay({ view, vp, image, eyes, selected, onAdd, onSelect
 
 /**
  * Rotate-by-angle guides. The canvas is rotated by `angle` (preview), so this layer counter-rotates around the viewport
- * centre to stay axis-aligned: a rule-of-thirds grid over the output rectangle (centred on the image centre), and with
+ * center to stay axis-aligned: a rule-of-thirds grid over the output rectangle (centered on the image center), and with
  * Crop a dimmed outside region.
  */
 export function RotateAngleOverlay({ view, vp, image, angle, fill }: Geo & { angle: number; fill: 'crop' | 'expand' }) {
   const out = rotateAngleDims(image.width, image.height, angle, fill);
-  // where the image centre lands on screen after the canvas rotation (about the viewport centre)
+  // where the image center lands on screen after the canvas rotation (about the viewport center)
   const c0 = imageToScreen(view, vp, { x: image.width / 2, y: image.height / 2 });
   const t = (angle * Math.PI) / 180, cos = Math.cos(t), sin = Math.sin(t);
   const vx = vp.width / 2, vy = vp.height / 2, dx = c0.x - vx, dy = c0.y - vy;

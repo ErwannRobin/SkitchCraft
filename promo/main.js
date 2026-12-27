@@ -124,7 +124,7 @@ async function build() {
   }
 
   const settle = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  // the synthesised music (lib/music.js): rendered here, fetched by the pipeline in base64 pieces
+  // the synthesized music (lib/music.js): rendered here, fetched by the pipeline in base64 pieces
   let music = null;
   window.__promo = {
     ready: true, plan, W, H, cues, draw, lines: plan.scenes.map(lineOf), async seek(time) { draw(time); await settle(); },

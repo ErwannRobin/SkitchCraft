@@ -1,4 +1,4 @@
-//! Model v3: rotation, outline colour, curved arrows, emoji, render order.
+//! Model v3: rotation, outline color, curved arrows, emoji, render order.
 
 use sc_annotate::*;
 
@@ -135,7 +135,7 @@ fn non_finite_rotation_is_skipped() {
 }
 
 #[test]
-fn outline_colour_none_and_black() {
+fn outline_color_none_and_black() {
     let bounds = r(10.0, 10.0, 20.0, 20.0);
     let mut b = white(40, 40);
     run(40, 40, &mut b, &[fill_rect(bounds, 0.0, BLACK)]);

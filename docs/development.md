@@ -1,6 +1,6 @@
 # Development
 
-SkitchCraft is a [Tauri 2](https://v2.tauri.app/) app: a Rust core (decoding, colour management, tile pyramid, annotation rasterizer, PDF writer) and a React + TypeScript UI with a WebGL2 tile renderer.
+SkitchCraft is a [Tauri 2](https://v2.tauri.app/) app: a Rust core (decoding, color management, tile pyramid, annotation rasterizer, PDF writer) and a React + TypeScript UI with a WebGL2 tile renderer.
 
 Prerequisites: rustup (the pinned toolchain in `rust-toolchain.toml` installs itself), Node.js 22+, GNU make, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows, use Git Bash for `make`; WebKitGTK 4.1 and GTK 3 on Linux, see below).
 
@@ -69,7 +69,7 @@ Notes:
 ```text
 crates/sc-engine     decode, orientation, ICC→sRGB, tile pyramid, image store, thumbnails
 crates/sc-annotate   annotation model + CPU rasterizer for flattened export
-crates/sc-edit       image edits (crop, rotate, resize, colour, on-device smart commands)
+crates/sc-edit       image edits (crop, rotate, resize, color, on-device smart commands)
 crates/sc-capture    screen capture and global shortcuts
 crates/sc-ffmpeg     the ffmpeg program: finding it, its H.264 encoder
 crates/sc-folder     folder scanning, sorting, thumbnail disk cache

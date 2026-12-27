@@ -15,7 +15,7 @@ One icon = one row `[id, name, keywords, path]`:
   decimals with at most 3 digits after the point. An icon made of several upstream paths keeps them as parts separated
   by `|`: each part is filled on its own (as upstream draws them), never merged into one winding.
 
-Anything this format cannot hold exactly (colours, even-odd fills, opacity, transforms, other elements or commands) is
+Anything this format cannot hold exactly (colors, even-odd fills, opacity, transforms, other elements or commands) is
 left out and counted in the output, never approximated.
 """
 import glob
@@ -57,7 +57,7 @@ def num(v):
     return s
 
 
-def normalise(d, sx, sy, tx, ty):
+def normalize(d, sx, sy, tx, ty):
     """Canonical path data of `d` mapped by x -> x * sx + tx, y -> y * sy + ty; raises Skip for what we do not draw."""
     out, pos, cmd, last = [], 0, None, None
     d = d.strip()
@@ -116,22 +116,22 @@ def convert(svg_path):
     box = [float(v) for v in root.get("viewBox", "").replace(",", " ").split()]
     if len(box) != 4 or box[2] <= 0 or box[3] <= 0:
         raise Skip("no view box")
-    # as an SVG viewer fits a view box in a 24 x 24 area: one scale, centred
+    # as an SVG viewer fits a view box in a 24 x 24 area: one scale, centered
     s = min(24.0 / box[2], 24.0 / box[3])
     tx = (24.0 - box[2] * s) / 2 - box[0] * s
     ty = (24.0 - box[3] * s) / 2 - box[1] * s
     parts = []
     for el in root:
         if el.tag != SVG_NS + "path":
-            raise Skip("colour artwork" if el.get("fill") not in INKS | {None} else "element " + el.tag.replace(SVG_NS, ""))
+            raise Skip("color artwork" if el.get("fill") not in INKS | {None} else "element " + el.tag.replace(SVG_NS, ""))
         extra = set(el.attrib) - {"d", "fill"}
         if extra:
             raise Skip("path attribute " + sorted(extra)[0])
         if el.get("fill") not in INKS:
-            raise Skip("colour artwork")
+            raise Skip("color artwork")
         if len(el):
             raise Skip("nested element")
-        parts.append(normalise(el.get("d", ""), s, s, tx, ty))
+        parts.append(normalize(el.get("d", ""), s, s, tx, ty))
     if not parts:
         raise Skip("no path")
     return "|".join(parts), (box[2], box[3]) != (24.0, 24.0)
@@ -144,9 +144,9 @@ def words(text):
 icons, skipped, refit, multi = [], Counter(), [], 0
 for folder in sorted(os.listdir(os.path.join(SRC, "assets"))):
     base = os.path.join(SRC, "assets", folder)
-    # localised and direction-specific drawings of an icon live in sub-folders: only the default drawing is taken
+    # localized and direction-specific drawings of an icon live in sub-folders: only the default drawing is taken
     for sub in glob.glob(os.path.join(base, "*", "SVG", "*_24_filled.svg")):
-        skipped["localised variant (sub-folder)"] += 1
+        skipped["localized variant (sub-folder)"] += 1
     for svg in sorted(glob.glob(os.path.join(base, "SVG", "*_24_filled.svg"))):
         m = re.fullmatch(r"ic_fluent_([a-z0-9_]+)_24_filled\.svg", os.path.basename(svg))
         if not m:

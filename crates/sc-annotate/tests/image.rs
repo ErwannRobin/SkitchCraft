@@ -3,7 +3,7 @@
 use base64::Engine as _;
 use sc_annotate::{Annotation, FontSet, Rect, RedactionMethod, render};
 
-/// A `w`x`h` opaque PNG data URL of one colour.
+/// A `w`x`h` opaque PNG data URL of one color.
 fn data_url(w: u32, h: u32, rgba: [u8; 4]) -> String {
     let mut pm = tiny_skia::Pixmap::new(w, h).unwrap();
     pm.fill(tiny_skia::Color::from_rgba8(
@@ -65,10 +65,10 @@ fn draws_scaled_into_bounds() {
 }
 
 #[test]
-fn rotation_turns_the_box_around_its_centre() {
+fn rotation_turns_the_box_around_its_center() {
     let (w, h) = (60u32, 60u32);
     let mut b = white(w, h);
-    // a 40x10 bar centred at (30,30), rotated 90 degrees: becomes vertical
+    // a 40x10 bar centered at (30,30), rotated 90 degrees: becomes vertical
     let a = [image(
         rect(10.0, 25.0, 40.0, 10.0),
         data_url(8, 2, [0, 0, 255, 255]),
@@ -162,7 +162,7 @@ fn redaction_applies_on_top_of_image_layers() {
 
 #[test]
 fn strong_downscale_averages_instead_of_aliasing() {
-    // 64x64 checkerboard of black/white 1px cells drawn at 8x8: should read mid grey, not black or white
+    // 64x64 checkerboard of black/white 1px cells drawn at 8x8: should read mid gray, not black or white
     let mut pm = tiny_skia::Pixmap::new(64, 64).unwrap();
     for y in 0..64u32 {
         for x in 0..64u32 {

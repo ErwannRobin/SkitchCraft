@@ -1,4 +1,4 @@
-//! Colour adjustments (exposure, temperature, brightness, contrast, saturation).
+//! Color adjustments (exposure, temperature, brightness, contrast, saturation).
 //! Normative formulas: `docs/p0-completion.md`, "Adjustments".
 
 use image::RgbaImage;
@@ -213,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    fn saturation_monotonic_and_grey() {
+    fn saturation_monotonic_and_gray() {
         let img = one([200, 100, 50]);
         let spread = |p: &Rgba<u8>| i32::from(p[0]) - i32::from(p[2]);
         let mut prev = -1;
@@ -222,8 +222,8 @@ mod tests {
             assert!(s > prev, "saturation {v}");
             prev = s;
         }
-        let grey = run(&img, [0.0, 0.0, 0.0, 0.0, -100.0]);
-        let p = grey.get_pixel(0, 0);
+        let gray = run(&img, [0.0, 0.0, 0.0, 0.0, -100.0]);
+        let p = gray.get_pixel(0, 0);
         assert!(p[0].abs_diff(p[1]) <= 1 && p[1].abs_diff(p[2]) <= 1);
     }
 

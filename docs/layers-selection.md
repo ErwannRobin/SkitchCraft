@@ -11,14 +11,14 @@ TypeScript side already in place: `app/src/lib/types.ts`, `app/src/lib/backend.t
 ```
 
 - `src`: `data:image/png;base64,…` (PNG only). The picture is stretched to `bounds` (document px).
-- `rotation`: degrees clockwise around the centre of `bounds` (same convention as `rect`).
+- `rotation`: degrees clockwise around the center of `bounds` (same convention as `rect`).
 - `opacity`: 0..1, absent = 1. `outline`: optional halo like other kinds (may be ignored by Rust for images).
 - Behaves like a `rect` for hit testing (inside the box = hit), moving, rotating; corner handles scale keeping the
   aspect ratio (Shift = free), edge handles stretch.
 - Part of the picture: painted first (array order among image layers), then the redactions, then every other annotation. A redaction therefore hides what an image layer shows under it, and hit testing mirrors it (image layers are tested last).
-- Image commands on selected image layers: with image layers selected, Adjust colours, Rotate left / right, Rotate by
-  angle, Flip, Make an area / a colour transparent, Remove background and Upscale edit those layers instead of the
-  picture (each layer turns about its own centre; pixel edits go through `editLayer`, one undo step; Adjust colours and
+- Image commands on selected image layers: with image layers selected, Adjust colors, Rotate left / right, Rotate by
+  angle, Flip, Make an area / a color transparent, Remove background and Upscale edit those layers instead of the
+  picture (each layer turns about its own center; pixel edits go through `editLayer`, one undo step; Adjust colors and
   Rotate by angle preview on the layers). The other image commands (crop, extend, straighten, red eyes, resize,
   replace) wait until nothing is selected. With nothing selected, every command edits the whole picture as before.
 - Rust (`sc-annotate`, `Annotation::Image { id, bounds, src, rotation, opacity }`, serde tag `kind` = `"image"`):
@@ -47,17 +47,17 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 ## 3. Pasting
 
 - ⌘V (or the `paste` event / menu Paste) **while a picture is open** (not a PDF page, not an animation):
-  `clipboardImageLayer()` → an `image` annotation, centred in the visible part of the picture, scaled down so it fits
+  `clipboardImageLayer()` → an `image` annotation, centered in the visible part of the picture, scaled down so it fits
   within 80 % of the picture (never scaled up), inserted with `insertAnnotations([a])` (selected, pointer tool).
   No picture open → unchanged (`pasteImage()` opens it as a new document).
-- ⌘⇧V **replaces** the picture (today's paste behaviour) and shows a toast "Image replaced" with an **Undo** action
+- ⌘⇧V **replaces** the picture (today's paste behavior) and shows a toast "Image replaced" with an **Undo** action
   (same undo as today's replaced-image restore) and the hint "⌘Z to undo".
 - Text-field focus: native paste stays untouched.
 - **Copied files** are read before the clipboard image (a file copied in the Finder also puts its icon there as a
   picture). ⌘V with a picture open: each file that is a picture becomes an `image` annotation (placed like a pasted
   image, each one a step lower than the previous). No picture open, a PDF page, an animation, or any file that is not a
   picture → the files are **opened** (`openPaths`). ⌘⇧V always opens them.
-- **Drag and drop**: files dropped **on the picture** become `image` annotations centred where they were dropped (same
+- **Drag and drop**: files dropped **on the picture** become `image` annotations centered where they were dropped (same
   rules as above); dropped anywhere else, or when they cannot be layers, they are opened as before.
 
 ## 4. Growing canvas (non-destructive)
@@ -68,7 +68,7 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
   same drop shadow as the picture; zoom-to-fit and scroll limits use the extent.
 - Export / copy / drag: when the extent exceeds the picture, the UI translates annotations (and crop) by
   `(+left, +top)` and passes `pad` = how far the extent goes past each edge. Rust pads the base raster with
-  transparent pixels **before** rendering annotations. Formats without alpha keep today's behaviour (white).
+  transparent pixels **before** rendering annotations. Formats without alpha keep today's behavior (white).
 - `.skitchcraft` save keeps annotations in picture coordinates (no pad).
 - Drawing / moving annotations must not be clamped to the picture, except the masking tools: redactions (pixelate,
   erase, block) are cut to the picture when drawn or resized, slid back inside when moved, and never grow the canvas.
@@ -78,21 +78,21 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 ## 5. Pixel selection (pointer tool)
 
 - With the pointer tool, a drag that starts on the picture background (no annotation under the pointer):
-  - ends with annotations intersecting the marquee → selects them (today's behaviour);
+  - ends with annotations intersecting the marquee → selects them (today's behavior);
   - ends with none → a **pixel selection** (`Rect`, document px, clipped to the picture). ⌥-drag always makes a
     pixel selection.
   - ⇧ during the drag snaps the selection to 1:1, 4:3, 3:2, 16:9, 2:1 (either way), kept inside the picture.
   - ⌘ (Ctrl off macOS) at the press or during the drag makes an **elliptical** pixel selection (the ellipse inscribed in
     the rect; ⇧⌘ snaps it to a circle or one of the ratios). Every pixel operation takes the shape: `copyRegion`,
-    `regionImage` (corners transparent), `editImage(…, region, regionShape)` (only pixels whose centre is inside
+    `regionImage` (corners transparent), `editImage(…, region, regionShape)` (only pixels whose center is inside
     change), and Pixelate makes an elliptical redaction.
 - Advanced mode, pointer tool, nothing selected: the options bar offers **Hide annotations** (a view setting: export,
   copy and save keep them; presses cannot hit them). A drawing tool or a new annotation shows them again.
 - ⌘C / ⌘X with annotations selected copy them **as objects** (marked JSON text on the system clipboard, never the
-  picture under them); ⌘V pastes them as new annotations (slightly offset, or centred in view when they would land
+  picture under them); ⌘V pastes them as new annotations (slightly offset, or centered in view when they would land
   off the picture), into any picture of any window.
 - Shown as marching ants + a small floating bar (same look as the context bar): **Copy** (⌘C, `copyRegion`),
-  **Cut** (⌘X: `copyRegion` then `editImage(clear, region)`), **Delete** (⌫: clear), **Filters ▾** (the colour
+  **Cut** (⌘X: `copyRegion` then `editImage(clear, region)`), **Delete** (⌫: clear), **Filters ▾** (the color
   adjustments + remove background + red eye, applied with `region`), **Lift** (also by dragging inside the
   selection: `regionImage` → `editImage(clear, region)` → `insertAnnotations([image at the same bounds])`, then the
   drag moves it). Esc or a click outside drops the selection.
@@ -101,7 +101,7 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 ## 6. Small items
 
 - Advanced mode: the tool options are always pinned in the band above the image (no pin button). Simple mode keeps the
-  floating bar and its pin. With the pointer tool and nothing selected, the band shows **Hide annotations** (greyed out
+  floating bar and its pin. With the pointer tool and nothing selected, the band shows **Hide annotations** (grayed out
   when there is nothing to hide).
 - The background around the image, behind the picture, carries the **Advanced** switch (top right, simple mode) and
   **Show shortcuts** (bottom right, advanced mode) (`ui/StageCorners.tsx`). The WebGL canvas is transparent outside the

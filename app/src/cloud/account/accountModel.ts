@@ -10,7 +10,7 @@ import { dayText } from '../plans/planModel';
 export interface StorageMeter {
   percent: number | null;
   tone: 'normal' | 'warn' | 'full';
-  /** "Almost full", "Full", "Over the limit": said in words, never by the colour alone. */
+  /** "Almost full", "Full", "Over the limit": said in words, never by the color alone. */
   state: string | null;
   figures: string;
   hint: string | null;

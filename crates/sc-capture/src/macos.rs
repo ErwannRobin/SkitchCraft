@@ -184,7 +184,7 @@ fn run_tool(
     read_output(mode, ok, &out)
 }
 
-/// A missing or empty file after an interactive run means the user cancelled.
+/// A missing or empty file after an interactive run means the user canceled.
 fn read_output(
     mode: CaptureMode,
     exited_ok: bool,

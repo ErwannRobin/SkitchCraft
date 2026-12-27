@@ -62,11 +62,11 @@ const SCENES = [
   })),
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
-  // The Backdrop panel, opened from the command palette like a keyboard user does; then with a colour picker open.
+  // The Backdrop panel, opened from the command palette like a keyboard user does; then with a color picker open.
   ...['light', 'dark'].map((colorScheme) => ({
     name: `backdrop panel, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme }, act: openBackdrop,
   })),
-  { name: 'backdrop panel, colour picker', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await openBackdrop(p); await p.click('.backdrop-bar .ctx-sw'); await p.waitForSelector('.backdrop-bar .cp-pop'); } },
+  { name: 'backdrop panel, color picker', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await openBackdrop(p); await p.click('.backdrop-bar .ctx-sw'); await p.waitForSelector('.backdrop-bar .cp-pop'); } },
   { name: 'backdrop panel, Arabic', url: IMAGE, ready: '.gl-canvas', context: { locale: 'ar' }, act: openBackdrop },
   // Enter right after the panel opens applies what it shows: the focus starts where Enter does that (the preset in use,
   // else the padding slider), never on a button that would first change the look. The panel closes, the backdrop stays.
@@ -176,7 +176,7 @@ const SCENES = [
       { name: `cloud library, move to, ${how}`, url: url('details'), ready: '.lw-items', act: on(async (p) => { await p.click('.lw-items [data-index="1"]'); await p.click('.lw-folderdd .lw-factbtn'); await p.waitForSelector('.lw-pop [role="menuitemradio"]'); }) },
       { name: `cloud library, tag picker, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.click('.lw-items [data-index="1"]'); await p.click('.lw-tagsdd .lw-factbtn'); await p.waitForSelector('.lw-pop [role="menuitemcheckbox"]'); }) },
       { name: `cloud library, new tag, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.click('.lw-items [data-index="1"]'); await p.click('.lw-tagsdd .lw-factbtn'); await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.waitForSelector('.lw-dialog input'); }) },
-      { name: `cloud library, tag colours, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.click('[data-tag="bug"]', { button: 'right' }); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForSelector('.lw-pop [role="menuitemradio"]'); }) },
+      { name: `cloud library, tag colors, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.click('[data-tag="bug"]', { button: 'right' }); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForSelector('.lw-pop [role="menuitemradio"]'); }) },
       { name: `cloud library, delete a tag, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.focus('[data-tag="bug"]'); await p.keyboard.press('Delete'); await p.waitForSelector('.lw-dialog'); }) },
       { name: `cloud library, delete a folder, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.focus('[data-fid="f1"]'); await p.keyboard.press('Delete'); await p.waitForSelector('.lw-dialog'); }) },
       { name: `cloud library, delete a folder and its pictures, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.focus('[data-fid="f1"]'); await p.keyboard.press('Delete'); await p.click('.lw-choice:nth-child(2)'); await p.click('.lw-dialog .sc-btn.danger'); await p.waitForSelector('[role="alertdialog"]'); }) },

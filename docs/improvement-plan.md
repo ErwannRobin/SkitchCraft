@@ -24,7 +24,7 @@ follow it by hand), and tick the box in the pull request that completes it. One 
   and the checks under "Before committing the final history".
 - Read only what the task needs (`rg` first, then small ranges). `app/src/App.tsx`, `commands.rs` and the two
   `record.rs` files are large: never read them whole.
-- A task that moves code moves it and nothing else. No renames, no behaviour changes, no drive-by fixes.
+- A task that moves code moves it and nothing else. No renames, no behavior changes, no drive-by fixes.
 - If a task's premise turns out to be wrong (the survey was static), stop, say what you found, and update this file
   instead of forcing the change.
 
@@ -59,7 +59,7 @@ follow it by hand), and tick the box in the pull request that completes it. One 
 
 - Task 3 comes first: tasks 1, 4 and 9 add CI steps, and today the `CI` workflow only runs when started by hand.
 - Tasks 1 and 6 come before task 7: the lint rule and the component smoke test are what detect a callback or effect
-  that changed behaviour when it moved.
+  that changed behavior when it moved.
 - Task 9 comes before task 11, which needs a scenario to guard the policy.
 - In task 13, the minimum macOS decision comes before the first upload.
 - Everything else is independent. Each phase 4 task needs a product decision first.
@@ -216,9 +216,9 @@ says failed. Tick the task box and open a pull request that explains which of th
 
 **Urgency: low. Benefit: sets the scope of later work. Effort: half a day.**
 
-`docs/PRD.md` lists six P2 rows: overlay comparison, pixel inspector, favourites, contact sheets, gradients and blend
+`docs/PRD.md` lists six P2 rows: overlay comparison, pixel inspector, favorites, contact sheets, gradients and blend
 modes. The code suggests some are done or started (`CompareView.tsx` mentions overlay and opacity, the OpenRaster
-model has multiply and screen, `sc-db` and `ui/commands.ts` mention favourites). The format table in §5 also marks
+model has multiply and screen, `sc-db` and `ui/commands.ts` mention favorites). The format table in §5 also marks
 PSD, RAW, JPEG XL, ICO, TGA, QOI, EXR and HDR as P2; decision D19 says they now open.
 
 1. For each row, find the command or UI entry and the code behind it.
@@ -276,7 +276,7 @@ helper that records every call and delegates to it. Write a separate fake only i
 happy-dom, and say why. Do not read backend.ts whole: rg for `class MockBackend` and the Backend interface and read
 those ranges.
 
-Then write the tests in the order the task lists, one commit per component. Test behaviour a user can see (roles,
+Then write the tests in the order the task lists, one commit per component. Test behavior a user can see (roles,
 names, keyboard, focus), not implementation details. The App smoke test must mount the real App with the fake backend,
 open a document, trigger save through the command palette, and assert the backend calls. If App cannot mount under
 happy-dom because of canvas or WebGL, stub only that boundary and say exactly what you stubbed. Tick the task box and
@@ -314,9 +314,9 @@ This task is a series of pull requests, one extraction each. Do exactly one per 
    what is left. Do not read the file whole.
 2. Pick the next extraction in the order of the task's steps (helper components, then prefs, then one hook group, then
    the JSX containers). Name the group and list the state, refs, callbacks and effects that move.
-3. Move them with no behaviour change: same dependency lists, same order of effects relative to each other where they
+3. Move them with no behavior change: same dependency lists, same order of effects relative to each other where they
    share state. If two effects must keep their order, keep them in the same hook.
-4. Run tsc, lint, and the full vitest suite. Then launch the app and exercise the moved behaviour by hand; say what
+4. Run tsc, lint, and the full vitest suite. Then launch the app and exercise the moved behavior by hand; say what
    you checked.
 5. Open a pull request titled `refactor(app): extract <name> from App.tsx` that states the line count before and
    after and what moved.
@@ -579,7 +579,7 @@ files are refused.
 2. Smallest useful version: for files above the cap, decode at reduced size (JPEG can decode at 1/2, 1/4 or 1/8 scale)
    and open the result read-only with a banner that says it is a preview.
 3. Full version: region decoding behind the existing decode boundary, by format (tiled TIFF, JPEG restart markers) or
-   with libvips, which decision D3 deferred because of Windows packaging and licence work.
+   with libvips, which decision D3 deferred because of Windows packaging and license work.
 
 ```text
 Work on task 15 of docs/improvement-plan.md (tiled decode above the size cap). Read that task, decisions D3 and D5 in

@@ -3,7 +3,7 @@ import type { Annotation, Color } from '../lib/types';
 import { arrangeList } from './arrange';
 import { measureText } from './measure';
 import {
-  applyHandleDrag, hitSelectionHandle, marqueeIds, moveArrowEnd, selectionCentre, selectionFrame, selectionHandles, type HandleDrag,
+  applyHandleDrag, hitSelectionHandle, marqueeIds, moveArrowEnd, selectionCenter, selectionFrame, selectionHandles, type HandleDrag,
 } from './selection';
 
 const C: Color = { r: 1, g: 2, b: 3, a: 255 };
@@ -13,7 +13,7 @@ const arrow: Extract<Annotation, { kind: 'arrow' }> = { kind: 'arrow', id: 'ar',
 const text: Annotation = { kind: 'text', id: 't', position: { x: 10, y: 10 }, content: 'abc', color: C, size: 10, background: null };
 const drag = (base: Annotation[], ids: string[], shift = false): HandleDrag => {
   const sel = base.filter((a) => ids.includes(a.id));
-  return { base, ids: new Set(ids), frame: selectionFrame(sel, measureText), centre: selectionCentre(sel, measureText), start: { x: 0, y: 0 }, shift };
+  return { base, ids: new Set(ids), frame: selectionFrame(sel, measureText), center: selectionCenter(sel, measureText), start: { x: 0, y: 0 }, shift };
 };
 
 describe('arrangeList', () => {
@@ -49,7 +49,7 @@ describe('selection handles', () => {
     expect(h[2].at).toEqual({ x: 50, y: 30 });
   });
   it('handles of a rotated box sit on the rotated corners and hit tolerance is in screen px', () => {
-    const r = rect('r', 0, 90); // centre (20,10): corner nw (0,0) -> (30,-10)
+    const r = rect('r', 0, 90); // center (20,10): corner nw (0,0) -> (30,-10)
     const h = selectionHandles([r], 1, measureText);
     const nw = h.find((x) => x.kind.k === 'resize' && x.kind.h === 'nw')!;
     expect(nw.at.x).toBeCloseTo(30); expect(nw.at.y).toBeCloseTo(-10);
@@ -69,9 +69,9 @@ describe('handle drags', () => {
     expect(nw.x).toBeCloseTo(before.x); expect(nw.y).toBeCloseTo(before.y);
     expect(out[0]).toMatchObject({ rotation: 90 });
   });
-  it('scale handle with ⌥ scales sizes about the centre', () => {
-    const d = { ...drag([text], ['t']), alt: true }; d.start = { x: d.centre.x + 10, y: d.centre.y };
-    const out = applyHandleDrag({ k: 'scale', h: 'se' }, d, { x: d.centre.x + 20, y: d.centre.y })[0];
+  it('scale handle with ⌥ scales sizes about the center', () => {
+    const d = { ...drag([text], ['t']), alt: true }; d.start = { x: d.center.x + 10, y: d.center.y };
+    const out = applyHandleDrag({ k: 'scale', h: 'se' }, d, { x: d.center.x + 20, y: d.center.y })[0];
     expect(out).toMatchObject({ kind: 'text' });
     expect((out as { size: number }).size).toBeCloseTo(20);
   });
@@ -94,7 +94,7 @@ describe('handle drags', () => {
     const after = corner(out, 'nw');
     expect(after.x).toBeCloseTo(nw.x); expect(after.y).toBeCloseTo(nw.y);
   });
-  it('rotate handle rotates around the centre; shift snaps to 15 degrees', () => {
+  it('rotate handle rotates around the center; shift snaps to 15 degrees', () => {
     const r = rect('r', 0);
     const d = drag([r], ['r']); d.start = { x: 20, y: -14 };
     const free = applyHandleDrag({ k: 'rotate' }, d, { x: 34, y: 10 })[0] as { rotation: number };
@@ -150,7 +150,7 @@ describe('image handles', () => {
     expect(bounds(out)).toMatchObject({ x: 0, y: 0, width: 120, height: 40 });
   });
   it('a rotated image keeps its ratio in its own axes', () => {
-    const turned = { ...img, rotation: 90 } as Annotation; // centre (40, 20): 40 wide, 80 tall on screen
+    const turned = { ...img, rotation: 90 } as Annotation; // center (40, 20): 40 wide, 80 tall on screen
     const se = selectionHandles([turned], 1, measureText).find((x) => x.kind.k === 'resize' && (x.kind as { h?: string }).h === 'se')!.at;
     const out = applyHandleDrag({ k: 'resize', h: 'se' }, drag([turned], ['i']), { x: se.x - 40, y: se.y + 10 });
     const b = bounds(out);

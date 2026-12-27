@@ -94,7 +94,7 @@ The product owner asked for advanced commands in the top bar (remove background,
 - **Upscale:** Lanczos3 plus a mild unsharp mask. Not an ML model.
 - **Extend:** content-aware fill (PatchMatch) from the image's own pixels. Not generative.
 - **Straighten, red-eye, rotate, flip, crop, replace:** classic image processing.
-- **Open question:** true ML upscaling and generative extension need a runtime (for example ONNX Runtime with Core ML / DirectML) plus models whose licences allow commercial use (for example Real-ESRGAN, BSD-3; LaMa, Apache-2.0), downloaded on demand. The alternative is a cloud API, which conflicts with D9 and the PRD. Choosing between them is a product decision.
+- **Open question:** true ML upscaling and generative extension need a runtime (for example ONNX Runtime with Core ML / DirectML) plus models whose licenses allow commercial use (for example Real-ESRGAN, BSD-3; LaMa, Apache-2.0), downloaded on demand. The alternative is a cloud API, which conflicts with D9 and the PRD. Choosing between them is a product decision.
 
 ## D12 — Image edits produce derived documents; rotation is an edit
 
@@ -107,11 +107,11 @@ The product owner asked for advanced commands in the top bar (remove background,
 
 - macOS: `screencapture` (region, window, the display under the pointer), with the Screen Recording permission checked and requested through CoreGraphics. Windows: GDI for the screen, the system Snipping overlay for window and region, with the result read from the clipboard.
 - **Why:** the native picker handles multiple monitors, high-DPI and permissions, it feels at home (PRD §6.5), and it is far less code than our own overlay.
-- **Cost:** on Windows the overlay owns the mode choice, and cancelling is only detected by a timeout. Our own overlay (Skitch-style crosshair with a loupe) can replace it later; scrolling and delayed capture stay out of scope (PRD §4.3).
+- **Cost:** on Windows the overlay owns the mode choice, and canceling is only detected by a timeout. Our own overlay (Skitch-style crosshair with a loupe) can replace it later; scrolling and delayed capture stay out of scope (PRD §4.3).
 - **Update (issue 223), region captures:** the system pickers do not tell which area was picked, so it could not be offered again. A region is now picked on the app's own overlays, those of a region recording (`rec-region-<n>`), on macOS, Windows and Linux X11. The next region capture outlines the last area: a click on it or Enter captures exactly the same pixels again, a drag on it moves it (same size, on its screen), a drag outside it picks another. Esc takes it away, a second Esc cancels; the next capture offers the last captured area again. It is kept in memory only, and not offered when its screen is gone, moved or changed size. On Wayland, `slurp` outlines the last area and a click picks it; desktops with only their own tool (GNOME, KDE) cannot offer it. X11 without a compositor keeps the system's picker too (our transparent overlay would be black there). After the capture the app comes to the front, also with Enter, which on macOS is a global shortcut and does not activate it as a click does.
 - **Update (issue 313), every capture:** pictures and videos now share the same pickers. A window is outlined and clicked on the region overlays, and with several screens the one to capture is clicked (`rec-screen-<n>`), as for a recording. The screen stays live while picking (no frozen picture). Space goes from an area to a window and back, as in the macOS picker (screenshots only). While an area is dragged, Shift gives it the nearest common shape (1:1, 4:3, 3:2, 16:9, 2:1, either way round, in whole pixels, the shapes of the crop tool) and Space held moves it; both work for a recording too. On macOS a picked window is captured alone, without its shadow, even behind others (`screencapture -l`); elsewhere the picture is that part of the screen. Settings ▸ Capture ▸ "Choose what to capture with the system's own tool" (`capture.systemPicker`, off) brings the system's pickers back; it is a fallback to remove once the overlays have proved themselves. Wayland and X11 without a compositor keep the system's picker.
 - **Update (issue 222), timed captures:** they use the app's pickers too, before the countdown: pick the area, the window or the screen, then open the menu or the tooltip while the countdown runs (picking after it would close them). The countdown shows in the middle of what was picked, circled in pink (at the top of the screen when the system's picker comes after it), with an outline around what will be captured (it follows a window that moves, and is not in the picture), and Esc or a click on it cancels. A window is then captured as that part of the screen, where the window is at the end of the countdown, on macOS too: its menus and tooltips are windows of their own, which `screencapture -l` leaves out. Where only the system's picker works, or when the setting asks for it, the countdown still comes first, because that tool picks and captures in one go.
-- **Update, "Capture sized window" and "Record sized window":** the window is clicked on the same picker, which shows the size next to the window's name: names repeat, and a window is easier to recognise on screen. The sheet keeps a list of the windows by name, for one that others cover (it cannot be clicked); "Click it on the screen" is its first choice. Only windows that can be resized are offered, and Space does not go to an area. Where the overlays cannot be used (X11 without a compositor), the list is the only way.
+- **Update, "Capture sized window" and "Record sized window":** the window is clicked on the same picker, which shows the size next to the window's name: names repeat, and a window is easier to recognize on screen. The sheet keeps a list of the windows by name, for one that others cover (it cannot be clicked); "Click it on the screen" is its first choice. Only windows that can be resized are offered, and Space does not go to an area. Where the overlays cannot be used (X11 without a compositor), the list is the only way.
 
 ## D14 — Saving flat images is exporting; recovery snapshots protect unsaved work
 
@@ -129,7 +129,7 @@ The product owner asked for advanced commands in the top bar (remove background,
 - WebKit gives key equivalents to the page first and only passes a key to the menu when the page did not handle it (`preventDefault`). So JS shortcuts and menu accelerators never both fire.
 - Windows and Linux have no system frame: the app draws its own title bar with the same menus (`TitleBar.tsx`, `windowsMenu.ts`), whose items run through the same routing.
 
-## D17 — Colour adjustments are destructive edits with a GPU preview
+## D17 — Color adjustments are destructive edits with a GPU preview
 
 Brightness, contrast, saturation, exposure and temperature produce a derived document like every other edit (D12). The canvas previews them live in the tile shader. The formulas are normative and shared by Rust and the shader ([p0-completion.md](p0-completion.md#adjustments-normative)). Adjustment layers stay out of scope (PRD §3.1).
 
@@ -141,11 +141,11 @@ Each window (`main`, `w<N>`) has its own document, folder listing, undo history 
 
 - **Pure Rust, every system:** ICO, TGA, OpenEXR, Radiance HDR and QOI through the `image` crate; JPEG XL through
   `jxl-oxide` (MIT / Apache-2.0, rendered in sRGB with `lcms2`); Photoshop through `psd` (MIT / Apache-2.0).
-- **PSD is open-only and flattened:** the composite stored in the file ("Maximize compatibility"), 8-bit RGB or grey.
+- **PSD is open-only and flattened:** the composite stored in the file ("Maximize compatibility"), 8-bit RGB or gray.
   CMYK, Lab, 16/32-bit and `.psb` give a clear "unsupported" message. Layers are not imported.
 - **GIMP's XCF is open-only and flattened, by our own reader** (`crates/sc-engine/src/xcf.rs`): the file keeps no
   flattened copy, so the visible layers are stacked like GIMP does (masks, groups, pass-through, opacity, most modes;
-  GIMP 2.10's modes in linear light, the legacy ones in sRGB). Every version, colour model and precision is read. The
+  GIMP 2.10's modes in linear light, the legacy ones in sRGB). Every version, color model and precision is read. The
   HSV / LCH modes are close, not exact; Erase, Color erase, Merge and Split give an "unsupported" message.
 - **EXR and HDR are linear light:** values are clipped at 1.0, then the sRGB curve is applied. No tone mapping.
 - **HEIC / HEIF and camera RAW use the system decoder** (`crates/sc-oscodec`): ImageIO on macOS, WIC on Windows
@@ -154,7 +154,7 @@ Each window (`main`, `w<N>`) has its own document, folder listing, undo history 
 - **RAW fallback:** when the system cannot develop the file (Linux, Windows without the extension), the largest JPEG
   preview the camera embedded is shown, turned by the RAW's orientation. Its size depends on the camera.
 - **Linux has no HEIC:** opening one says the system has no decoder.
-- **Revisit:** libheif (LGPL, plus an HEVC licence) if Linux HEIC is wanted; a RAW pipeline if developing RAW files
+- **Revisit:** libheif (LGPL, plus an HEVC license) if Linux HEIC is wanted; a RAW pipeline if developing RAW files
   becomes a feature (PRD keeps "RAW photo development" out).
 
 ## D20 — SkitchCraft Cloud, stage 1: a public link with no account
@@ -166,9 +166,9 @@ Issue #243, stage 1. Details and status: `docs/cloud-implementation-progress.md`
 - **What leaves the computer** is the flattened picture from the export pipeline (redactions burned in and verified),
   encoded as lossless WebP (PNG past 16383 px), then decoded again and compared with the verified pixels before upload:
   the check runs on the uploaded bytes. Encoded fresh from pixels, it has no EXIF, position or camera data; the server
-  also keeps only an allow-list of blocks in any PNG, JPEG or WebP it receives (image data, colour profile and colour
+  also keeps only an allow-list of blocks in any PNG, JPEG or WebP it receives (image data, color profile and color
   facts; nothing after the end of the image). Never the editable document. The optional sidecar (annotation kinds,
-  places, colours, texts) leaves out anything the crop removed, in the app and again on the server, and holds nothing
+  places, colors, texts) leaves out anything the crop removed, in the app and again on the server, and holds nothing
   of a redaction but its place and method.
 - **No account:** a 256-bit device key in the Keychain (macOS), the Credential Manager (Windows) or a private `0600`
   file in the app's data folder (Linux: no dependency on a Secret Service). The server stores only its SHA-256.
@@ -298,17 +298,17 @@ Scrolling capture, out of scope for the first release (PRD §4.3, D13), now exis
 
 ## D25 — The Windows app ships its own ffmpeg (LGPL)
 
-Recording on Windows needs ffmpeg, and **Install for me** ran a hidden `winget install`. Avast blocked the app for it (`IDP.Generic`, its behaviour monitor; the installer is not code-signed either). The installer now brings a small `ffmpeg.exe` (under 10 MB), and the app installs nothing.
+Recording on Windows needs ffmpeg, and **Install for me** ran a hidden `winget install`. Avast blocked the app for it (`IDP.Generic`, its behavior monitor; the installer is not code-signed either). The installer now brings a small `ffmpeg.exe` (under 10 MB), and the app installs nothing.
 
 - **Our own build of the official source**, made by `scripts/release/ffmpeg-windows.sh` (MinGW-w64, the archive's SHA-256 is pinned): only the parts the app uses, no network, no outside library. Ready-made builds are ten times bigger, and their exact source is harder to offer.
-- **LGPL 2.1 or later**: no `--enable-gpl` (so no libx264), no `--enable-nonfree`. ffmpeg stays a separate program, SkitchCraft stays MIT. The licence and a notice are installed in the `ffmpeg` folder, About names FFmpeg, and every release uploads the exact source (`ffmpeg-<version>-skitchcraft-source.tar`) next to the installer. Never remove one of the three.
-- **H.264 is encoded by Windows** (Media Foundation, `h264_mf`), so we ship no H.264 encoder. Where Windows has none (N editions), the recording is MPEG-4 part 2. The build still decodes H.264 and encodes AAC with ffmpeg's own code. HEVC is left out, for its patent licences: annotating an HEVC video needs an installed ffmpeg.
+- **LGPL 2.1 or later**: no `--enable-gpl` (so no libx264), no `--enable-nonfree`. ffmpeg stays a separate program, SkitchCraft stays MIT. The license and a notice are installed in the `ffmpeg` folder, About names FFmpeg, and every release uploads the exact source (`ffmpeg-<version>-skitchcraft-source.tar`) next to the installer. Never remove one of the three.
+- **H.264 is encoded by Windows** (Media Foundation, `h264_mf`), so we ship no H.264 encoder. Where Windows has none (N editions), the recording is MPEG-4 part 2. The build still decodes H.264 and encodes AAC with ffmpeg's own code. HEVC is left out, for its patent licenses: annotating an HEVC video needs an installed ffmpeg.
 - **An installed ffmpeg comes first**: it reads and writes more formats, and the user can replace ours. Rotating WebM, MKV and AVIF still needs one.
 - **Open:** a lawyer's view on the H.264 and AAC patents; code signing (docs/beta.md, step 5), which is what antivirus programs trust most.
 
 ## D26 — Backdrop: a look around the picture, kept as a property of the document (issue #228)
 
-**Image ▸ Backdrop…** puts padding around the picture, filled with a colour or a two-colour gradient, with a drop shadow and rounded corners (`sc_annotate::backdrop`, `app/src/backdrop/`).
+**Image ▸ Backdrop…** puts padding around the picture, filled with a color or a two-color gradient, with a drop shadow and rounded corners (`sc_annotate::backdrop`, `app/src/backdrop/`).
 
 - **A property, not pixels.** The backdrop is one value of the document (`backdrop` in `.skitchcraft/document.json`, in the history and in recovery snapshots), like the crop: it can be changed or removed at any time, and one undo step covers each change. It is applied when the picture leaves the app.
 - **Order.** Annotations past the picture grow the canvas, redactions are verified, the crop cuts, and the backdrop goes around what is left. The corners and the shadow are the picture's: the crop when there is one (it cuts the annotations too), else the picture's own rectangle. When annotations pass the picture's edge, the canvas grown for them is not the picture: the padding goes around it, and what they draw outside the picture lies on the backdrop, uncut (`PictureBox` in Rust, the `canvas` argument of `backdropLayout`). Inside the picture's rectangle the rounded corners cut everything, annotations included. On screen only committed annotations are cut: the drawing in progress, the selection frame and handles and the text box are never cut. The backdrop is hidden while the crop tool or an edit mode is open: those work on the picture itself.
@@ -316,4 +316,4 @@ Recording on Windows needs ffmpeg, and **Install for me** ran a hidden `winget i
 - **One geometry, two painters.** `Backdrop::geometry` (Rust, the export) and `backdropGeometry` (TypeScript, the preview and the web build) are the same pure function, checked against the same vectors (`crates/sc-annotate/tests/fixtures/backdrop_geometry.json`). The shadow is a CSS `box-shadow` (Gaussian, sigma = blur / 2, drawn only outside the picture and clipped at the frame) and the gradient a CSS `linear-gradient(angle)`, so the preview is plain CSS under the canvas and the export paints the same thing. The export blurs the shadow in strips of rows, keeps only the columns near the two ends of the picture (the shadow is the same in every column between them), and works at a reduced resolution when the blur is wide: its two buffers stay under 8 MiB each for every picture the app opens (D5), however wide or tall.
 - **One path out.** The backdrop travels inside the `pad` value that Save, Export, Copy, drag-out, the size estimate, the send targets and the cloud upload already pass to `render_pipeline`: no output has a path of its own. A layered export (`.ora`) gets a `Backdrop` layer under the others. The notes of a share page are moved by the padding.
 - **Left out.** PDF pages, animations and videos have no backdrop (the command is off there). The picture itself as a blurred background, and capturing a window with its own shadow, are not part of this.
-- **Document version.** A `.skitchcraft` file is written as version 2 only when it has a backdrop, and as version 1 otherwise: an app that only knows version 1 refuses a version 2 file ("saved by a newer SkitchCraft") instead of dropping the backdrop and saving over it. The rule for any later addition is the same: write the lowest version that can read the document. What a version reads is fixed: a document whose `backdrop` is present but cannot be read (a fill of an unknown kind, a colour that is not one) is refused with the same message, in the desktop app and in the web build, so a new kind of fill needs a higher version.
+- **Document version.** A `.skitchcraft` file is written as version 2 only when it has a backdrop, and as version 1 otherwise: an app that only knows version 1 refuses a version 2 file ("saved by a newer SkitchCraft") instead of dropping the backdrop and saving over it. The rule for any later addition is the same: write the lowest version that can read the document. What a version reads is fixed: a document whose `backdrop` is present but cannot be read (a fill of an unknown kind, a color that is not one) is refused with the same message, in the desktop app and in the web build, so a new kind of fill needs a higher version.

@@ -16,7 +16,7 @@ use crate::{EditError, EditOutput, Progress};
 
 /// The coarsest level has a canvas long side at most this long.
 const COARSEST_SIDE: u32 = 64;
-/// Width of the colour-correction ramp that hides the seam, in pixels.
+/// Width of the color-correction ramp that hides the seam, in pixels.
 const SEAM: i32 = 8;
 /// Smallest source side kept while descending the pyramid.
 const MIN_SOURCE: u32 = 3;
@@ -201,7 +201,7 @@ fn synthesize(
 }
 
 /// Patch radius for a level: up to 3 (7x7), smaller when the source is tiny so that patch
-/// centres can still reach most of it.
+/// centers can still reach most of it.
 fn patch_radius(g: &Geom) -> i32 {
     let side = g.sw.min(g.sh);
     match side {
@@ -230,7 +230,7 @@ fn place_source(canvas: &mut [Px], g: &Geom, source: &[Px]) {
         });
 }
 
-/// Initialises the margins with the nearest source edge colour.
+/// Initializes the margins with the nearest source edge color.
 fn replicate_edges(canvas: &mut [Px], targets: &Targets, source: &[Px]) {
     let g = targets.geom;
     let cw = g.cw() as usize;
@@ -275,7 +275,7 @@ fn downsample(img: &RgbaImage) -> RgbaImage {
     out
 }
 
-/// Smooths a one-pixel-wide ring of colour offsets with a short box filter (ends replicated).
+/// Smooths a one-pixel-wide ring of color offsets with a short box filter (ends replicated).
 fn smooth(values: &[[f32; 4]]) -> Vec<[f32; 4]> {
     const HALF: i32 = 4;
     let n = values.len() as i32;
@@ -293,7 +293,7 @@ fn smooth(values: &[[f32; 4]]) -> Vec<[f32; 4]> {
         .collect()
 }
 
-/// Hides the seam: the colour difference between the original edge and the first synthesised
+/// Hides the seam: the color difference between the original edge and the first synthesized
 /// ring is smoothed along the edge and blended out over [`SEAM`] pixels, so the fill meets the
 /// original without a step. Original pixels are never modified.
 fn feather_seam(canvas: &mut [Px], source: &[Px], g: Geom) {

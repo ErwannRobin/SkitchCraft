@@ -1,7 +1,7 @@
 // The branded layout of every SkitchCraft mail (issue #272, the 0.4d mock-up docs/mockups/cloud/mails.js): pure
 // functions that return { html, text }. Mail-safe HTML: tables for layout, inline styles, no script, no web font, no
 // outside resource but the hosted logo (mail clients block data: images). One media query narrows the padding on
-// phones, another draws the dark theme where the client supports it. Colours are the tokens of docs/ui/cloud.md (pink,
+// phones, another draws the dark theme where the client supports it. Colors are the tokens of docs/ui/cloud.md (pink,
 // 8 px button corners, 16 px body text). The plain text has the same content in the same order.
 import { escapeHtml as e } from "./share-public.js";
 import { RTL } from "../public/locales/index.js";
@@ -65,7 +65,7 @@ export const part = {
       text: `${label} ${code}\n${caption}`,
     };
   },
-  /** A coloured box: tone warn, danger, ok or info. */
+  /** A colored box: tone warn, danger, ok or info. */
   note(text, tone, c, title) {
     const map = { warn: [C.warnBg, C.warnInk, "sc-warn"], danger: [C.dangerBg, C.dangerInk, "sc-danger"], ok: [C.okBg, C.okInk, "sc-ok"], info: [C.box, C.ink, "sc-box sc-ink"] };
     const [bg, ink, cls] = map[tone];
@@ -90,7 +90,7 @@ export const part = {
       text: rows.map(([a, b]) => `- ${a}: ${b}`).join("\n"),
     };
   },
-  /** The storage meter: the label says the state too (never colour alone). */
+  /** The storage meter: the label says the state too (never color alone). */
   meter(label, ratio, tone, c) {
     const fill = tone === "danger" ? C.dangerFill : tone === "warn" ? C.warnFill : C.button;
     const w = Math.max(2, Math.min(100, Math.round(ratio * 100)));

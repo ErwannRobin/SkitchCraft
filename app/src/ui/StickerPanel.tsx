@@ -8,7 +8,7 @@ import { useAdvanced } from './advancedMode';
 import { GlyphIcon } from './icons';
 import { STAMP_GLYPH } from './toolGlyphs';
 import { EMOJI, EMOJI_CATEGORIES, emojiInfo, emojiTitle, searchEmoji, useEmojiLang, type EmojiCategory } from '../lib/emoji';
-import { emojiAvailable, emojiImage, hasColourEmoji } from '../lib/nativeEmoji';
+import { emojiAvailable, emojiImage, hasColorEmoji } from '../lib/nativeEmoji';
 import type { CanvasHandle } from '../viewer/ImageCanvas';
 import { SearchIcon } from './icons';
 import { isStringList, loadJson, pushRecent, saveJson } from './storage';
@@ -106,8 +106,8 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: () => setDragState(null),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); place(item); } },
   });
-  /** The platform draws colour emoji: show them as text (crisp at any size). */
-  const native = useMemo(hasColourEmoji, []);
+  /** The platform draws color emoji: show them as text (crisp at any size). */
+  const native = useMemo(hasColorEmoji, []);
   const emojiItem = (id: string) => {
     const info = emojiInfo(id); const src = emojiImage(id);
     if (!info || !src) return null;

@@ -1,4 +1,4 @@
-// Selecting text found in a picture (PDF text or recognised text): words in reading order, a selection between two
+// Selecting text found in a picture (PDF text or recognized text): words in reading order, a selection between two
 // of them, and the text it covers. Pure: no React.
 import type { Point, TextLine } from '../lib/types';
 

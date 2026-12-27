@@ -13,7 +13,7 @@ import { hsvToRgb } from '../ui/color';
 // the same vectors as the Rust compositor (crates/sc-annotate/tests/backdrop.rs): preview and export share the geometry
 import cases from '../../../crates/sc-annotate/tests/fixtures/backdrop_geometry.json';
 import {
-  BACKDROP_PRESETS, DEFAULT_BACKDROP, DOCUMENT_VERSION, annotationClipPath, backdropDocumentVersion, backdropGeometry, backdropHasAlpha, backdropLayout, colourOnBackdrop, cornerClipPath,
+  BACKDROP_PRESETS, DEFAULT_BACKDROP, DOCUMENT_VERSION, annotationClipPath, backdropDocumentVersion, backdropGeometry, backdropHasAlpha, backdropLayout, colorOnBackdrop, cornerClipPath,
   documentBackdrop, fillAt, fillCss, normalizeBackdrop, overFill, sameBackdrop, shadowCss, showsFill, snapPicture,
 } from './backdrop';
 
@@ -111,7 +111,7 @@ describe('cornerClipPath', () => {
   });
 });
 
-describe('a colour picked in the colour picker', () => {
+describe('a color picked in the color picker', () => {
   it('has whole channels whatever the hue, saturation and brightness, so a document that holds it is read back', () => {
     // the picker's square and hue slider give fractions (a pointer position, 359.9 degrees): `hsvToRgb` rounds them
     for (const hsv of [{ h: 359.9, s: 0.333, v: 0.777 }, { h: 12.34, s: 0.5001, v: 0.9999 }, { h: 210, s: 0.75, v: 0.9 }, { h: 0.01, s: 1 / 3, v: 2 / 3 }]) {
@@ -120,7 +120,7 @@ describe('a colour picked in the colour picker', () => {
       const written = JSON.parse(JSON.stringify({ fill: { kind: 'gradient', from: color, to: color, angle: 135 }, padding: 8, radius: 2, shadow: 50 })) as unknown;
       expect(documentBackdrop(written)?.fill).toEqual({ kind: 'gradient', from: color, to: color, angle: 135 });
     }
-    // a fraction is not a colour: such a document is refused, not opened without its backdrop
+    // a fraction is not a color: such a document is refused, not opened without its backdrop
     expect(() => documentBackdrop({ fill: { kind: 'color', color: { r: 12.5, g: 0, b: 0, a: 255 } }, padding: 8, radius: 2, shadow: 50 })).toThrow();
   });
 });
@@ -144,7 +144,7 @@ describe('annotationClipPath', () => {
   });
 });
 
-describe('the colour picked on a backdrop', () => {
+describe('the color picked on a backdrop', () => {
   const black = { r: 0, g: 0, b: 0, a: 255 }, whiteC = { r: 255, g: 255, b: 255, a: 255 };
   it('finds the fill at a point like the export paints it', () => {
     expect(fillAt({ kind: 'color', color: black }, 200, 100, 3, 4)).toEqual(black);
@@ -167,7 +167,7 @@ describe('the colour picked on a backdrop', () => {
     expect(overFill({ r: 200, g: 100, b: 50, a: 255 }, blue)).toEqual({ r: 200, g: 100, b: 50, a: 255 });
     // half of pure red (drawn multiplied by its alpha: 128, 0, 0) over blue is half and half, not dark red
     expect(overFill({ r: 128, g: 0, b: 0, a: 128 }, blue)).toEqual({ r: 138, g: 20, b: 100, a: 255 });
-    // over a see-through fill only what shows counts; nothing at all gives no colour
+    // over a see-through fill only what shows counts; nothing at all gives no color
     expect(overFill({ r: 0, g: 0, b: 0, a: 0 }, { ...blue, a: 128 })).toEqual(blue);
     expect(overFill({ r: 0, g: 0, b: 0, a: 0 }, { ...blue, a: 0 })).toBeNull();
   });
@@ -201,23 +201,23 @@ describe('the colour picked on a backdrop', () => {
     expect(showsFill(cropped, 46, 50)).toBe(true);
     expect(showsFill(cropped, 100, 50)).toBe(false);
 
-    // the colour: the fill where it shows (the hidden pixel of a cut corner does not count), the pixel elsewhere
-    expect(colourOnBackdrop(plain, look.fill, -5, 50, null)).toEqual(blue);
-    expect(colourOnBackdrop(plain, look.fill, 1, 1, red)).toEqual(blue);
-    expect(colourOnBackdrop(plain, look.fill, 100, 50, red)).toEqual(red);
-    expect(colourOnBackdrop(plain, look.fill, 100, 50, { r: 128, g: 0, b: 0, a: 128 })).toEqual({ r: 138, g: 20, b: 100, a: 255 });
-    expect(colourOnBackdrop(plain, look.fill, -11, 50, null)).toBeNull();
+    // the color: the fill where it shows (the hidden pixel of a cut corner does not count), the pixel elsewhere
+    expect(colorOnBackdrop(plain, look.fill, -5, 50, null)).toEqual(blue);
+    expect(colorOnBackdrop(plain, look.fill, 1, 1, red)).toEqual(blue);
+    expect(colorOnBackdrop(plain, look.fill, 100, 50, red)).toEqual(red);
+    expect(colorOnBackdrop(plain, look.fill, 100, 50, { r: 128, g: 0, b: 0, a: 128 })).toEqual({ r: 138, g: 20, b: 100, a: 255 });
+    expect(colorOnBackdrop(plain, look.fill, -11, 50, null)).toBeNull();
     // a gradient: the fill at that place of the frame (220 x 120), opaque even when the fill is see-through
     const fade = { kind: 'gradient', from: { r: 0, g: 0, b: 0, a: 255 }, to: { r: 255, g: 255, b: 255, a: 255 }, angle: 90 } as const;
-    expect(colourOnBackdrop(plain, fade, -10, 50, null)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
-    expect(colourOnBackdrop(plain, fade, 209.999, 50, null)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
-    expect(colourOnBackdrop(plain, { kind: 'color', color: { ...blue, a: 128 } }, -5, 50, null)).toEqual(blue);
-    expect(colourOnBackdrop(plain, { kind: 'color', color: { ...blue, a: 0 } }, -5, 50, null)).toBeNull();
+    expect(colorOnBackdrop(plain, fade, -10, 50, null)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+    expect(colorOnBackdrop(plain, fade, 209.999, 50, null)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+    expect(colorOnBackdrop(plain, { kind: 'color', color: { ...blue, a: 128 } }, -5, 50, null)).toEqual(blue);
+    expect(colorOnBackdrop(plain, { kind: 'color', color: { ...blue, a: 0 } }, -5, 50, null)).toBeNull();
   });
 });
 
 describe('preview CSS', () => {
-  it('writes a colour and a gradient like the export paints them', () => {
+  it('writes a color and a gradient like the export paints them', () => {
     expect(fillCss(white.fill)).toBe('rgb(255, 255, 255)');
     expect(fillCss({ kind: 'color', color: { r: 1, g: 2, b: 3, a: 0 } })).toBe('rgba(1, 2, 3, 0)');
     expect(fillCss({ kind: 'gradient', from: { r: 255, g: 0, b: 0, a: 255 }, to: { r: 0, g: 0, b: 255, a: 255 }, angle: 135 }))
@@ -262,7 +262,7 @@ describe('presets and stored values', () => {
     expect(documentBackdrop(undefined)).toBeNull();
     expect(documentBackdrop(null)).toBeNull();
     expect(documentBackdrop(white)).toEqual(white);
-    // a fill of a kind added later, a colour that is not one, no fill at all: the next save would lose the backdrop
+    // a fill of a kind added later, a color that is not one, no fill at all: the next save would lose the backdrop
     for (const bad of [{ fill: { kind: 'picture', blur: 12 }, padding: 8 }, { fill: { kind: 'color', color: { r: 300, g: 0, b: 0, a: 255 } } }, { fill: { kind: 'color', color: '#fff' } }, { padding: 8 }, 'sunset', 0]) {
       let refused: unknown = null;
       try { documentBackdrop(bad); } catch (e) { refused = e; }
