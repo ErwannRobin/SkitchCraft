@@ -67,6 +67,8 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 ### 📸 Capture
 - **Region, window or full screen**, with global shortcuts (⇧⌘2 region, ⇧⌘1 screen) that work even when SkitchCraft is in the background.
+- **The same area again**: your last region stays outlined, one click captures it once more.
+- **Scrolling capture** (macOS, advanced mode): SkitchCraft scrolls an area and joins the pieces into one tall picture.
 - **Paste** any picture from the clipboard (⌘V) or **drop** a file on the window.
 - Linux: uses your desktop's own screenshot tool (Spectacle, GNOME Screenshot, grim + slurp, maim, scrot…).
 
@@ -84,6 +86,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Magnifier** (advanced mode): a rectangle or an ellipse that shows what is behind it enlarged (1.5× to 6×), with an optional shadow and glass reflection.
 - **Measure** (advanced mode): reads a distance in pixels by dragging, or the width and height of an item by clicking it (its edges are found automatically); in logical pixels too for Retina captures. A measurement can be stamped on the picture as a dimension arrow.
 - **Stamps**: Approved, Rejected, Warning, Info, Notice, Love, Confidential, On hold, with editable labels.
+- **Icons**: thousands of them to use as stamps (advanced mode), searchable by name or keyword.
 - **Emoji stickers** from a searchable panel.
 - Move, resize, rotate, recolor, duplicate and arrange any object; the style follows your selection.
 - **Unlimited undo**, plus an **action history** timeline: jump back to any step, or fork a past version into a new window.
@@ -112,12 +115,15 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Crop** with aspect ratios, **straighten** and **perspective** correction.
 - **Rotate** by 90° or any angle, **flip**, **resize**.
 - **Adjust colors**: brightness, contrast, saturation, exposure, temperature.
+- **Backdrop**: padding with a color or a gradient, a shadow and rounded corners around the picture.
 - On-device smart commands: **remove background** (macOS), **upscale 2× / 4×**, **extend canvas**, **straighten a document**, **fix red eyes**. No cloud involved.
 
 ### 💾 Files and sharing
 - Export to **PNG, JPEG, WebP, TIFF, BMP, OpenRaster** and **PDF**, and animated **GIF / APNG / WebP**.
 - **`.skitchcraft` editable documents**: reopen later and every arrow is still an arrow. They are OpenRaster files underneath, so other apps can still show them.
 - **Copy** the flattened picture (⌘C), **drag** it straight out of the window into a chat or an e-mail, or use the system **Share** menu.
+- **Save folder**: choose one in Settings, and Save writes new pictures there without a dialog.
+- **Pin to Screen** (⇧⌘P): keep a copy of the picture above your other windows.
 - **Crash recovery** offers unsaved work back on the next launch; external changes to an open file are detected.
 
 ### 🧭 Comfort
@@ -144,7 +150,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 | Folder viewer with filmstrip and grid | ✅ | — | — | — | — | — |
 | Open and annotate animated GIFs | ✅ | — | — | — | — | — |
 | Crop, rotate, resize, color adjustments | ✅ | ◐ | ◐ | ◐ | — | ✅ |
-| Scrolling capture | — | — | ✅ | ✅ | — | ✅ |
+| Scrolling capture | ◐ ³ | — | ✅ | ✅ | — | ✅ |
 | Screen recording | ✅ ⁴ | — | ✅ | — | — | ✅ |
 
 ✅ yes · ◐ partly · — no
@@ -153,7 +159,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 *Based on each product's public documentation as of November 2026. Spotted a mistake? Please open an issue.*
 
-**Not there yet:** scrolling capture is on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
+**Not there yet:** scrolling capture on Windows and Linux. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
 
 ## Get SkitchCraft
 
