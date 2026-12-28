@@ -11,6 +11,6 @@ description = "OpenRaster (.ora) reading, writing and compositing."
 [dependencies]
 sc-savefile = { path = "../sc-savefile" }
 image = { version = "0.25", default-features = false, features = ["png"] }
-quick-xml = "0.42"
+quick-xml = "0.43"
 thiserror = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }

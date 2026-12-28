@@ -14,8 +14,8 @@ flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "ico", "tga", "exr", "hdr", "qoi"] }
 jxl-oxide = { version = "0.12", default-features = false } # header-only size of JPEG XL files
 natord = "1.0.9"
-notify = "8.2.1"
-quick-xml = "0.42"
+notify = "9.0.1"
+quick-xml = "0.43"
 rayon = "1.12.0"
 sc-oscodec = { version = "0.2.2", path = "../sc-oscodec" } # size of HEIC and RAW files
 serde = { version = "1.0.229", features = ["derive"] }
