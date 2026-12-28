@@ -602,6 +602,8 @@ html.tab-strip .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1
 .win-controls { display: flex; }
 .win-btn { width: 46px; height: 100%; padding: 0; border-radius: 0; display: grid; place-items: center; color: var(--chrome-text); }
 .win-btn svg { shape-rendering: crispEdges; }
+/* the diagonals of the X need smoothing: with crisp edges its legs come out jagged and of different lengths */
+.win-close svg { shape-rendering: auto; }
 .win-close:hover:not(:disabled) { background: #c42b1c; color: #fff; }
 .win-close:active:not(:disabled) { background: #b22a1b; color: #fff; }
 html.overhang .win-close { border-top-right-radius: var(--win-radius); }
