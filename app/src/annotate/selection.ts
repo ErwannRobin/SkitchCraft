@@ -2,10 +2,10 @@
 import type { Annotation, Point, Rect } from '../lib/types';
 import {
   annotationBounds, arrowPoint, roundedCornerRadius, bodyBox, boundsOfPoints, handlePoint, hasRectBounds, isRotatable, pivotOf, rectCenter, rectsIntersect, resizeRect, rotatePoint,
-  rotationOf, type HandleId, type Measure,
+  rotationOf, triangleFrom, trianglePoints, type HandleId, type Measure,
 } from './geometry';
 import { isLinkNote } from '../viewer/pdfLinks';
-import { rotateAnnotation, scaleAnnotation } from './transform';
+import { normDeg, rotateAnnotation, scaleAnnotation, withApex, withRotation } from './transform';
 
 /** A rectangle drawn in its own frame: `box` rotated by `rotation` degrees around `pivot`. */
 export interface Frame { box: Rect; pivot: Point; rotation: number }
@@ -16,7 +16,9 @@ export type HandleKind =
   | { k: 'rotate' }
   | { k: 'end'; which: 'start' | 'end' }
   /** The bend point an arrow has (or gets); `second`: the other one of an arrow with two bends. */
-  | { k: 'bend'; second?: true };
+  | { k: 'bend'; second?: true }
+  /** The top corner of a triangle. */
+  | { k: 'top' };
 export interface HandleDef { kind: HandleKind; at: Point; cursor: string; round: boolean }
 
 /** Distance of the rotate handle above the top edge, in screen px. */
@@ -25,6 +27,8 @@ export const ROTATE_OFFSET = 24;
 export const HANDLE_TOLERANCE = 6;
 export const SQUARE_HANDLE = 8;
 export const ROUND_HANDLE = 10;
+/** A resize handle closer than this to the top corner of a triangle, in screen px, gives way to the handle of that corner. */
+const TOP_CLEARANCE = 12;
 
 
 export const framePoint = (f: Frame, local: Point): Point => rotatePoint(local, f.pivot, f.rotation);
@@ -77,7 +81,10 @@ export function selectionHandles(sel: Annotation[], scale: number, measure: Meas
   const out: HandleDef[] = [];
   const boxed = sel.length === 1 && hasRectBounds(sel[0]);
   if (boxed) {
-    for (const h of Object.keys(DIRS) as HandleId[]) out.push({ kind: { k: 'resize', h }, at: framePoint(f, handlePoint(f.box, h)), cursor: resizeCursor(h, f.rotation), round: false });
+    const a = sel[0], top = a.kind === 'triangle' ? framePoint(f, trianglePoints(a.bounds, a.apex)[0]) : null;
+    const covered = (p: Point) => !!top && Math.hypot(p.x - top.x, p.y - top.y) * scale < TOP_CLEARANCE;
+    for (const h of Object.keys(DIRS) as HandleId[]) if (!covered(framePoint(f, handlePoint(f.box, h)))) out.push({ kind: { k: 'resize', h }, at: framePoint(f, handlePoint(f.box, h)), cursor: resizeCursor(h, f.rotation), round: false });
+    if (top) out.push({ kind: { k: 'top' }, at: top, cursor: 'move', round: true });
   } else {
     for (const h of ['nw', 'ne', 'se', 'sw'] as const) out.push({ kind: { k: 'scale', h }, at: framePoint(f, handlePoint(f.box, h)), cursor: resizeCursor(h, f.rotation), round: false });
   }
@@ -193,6 +200,18 @@ function resizeBox(a: Annotation, d: HandleDrag, h: HandleId, p: Point): Annotat
   return { ...a, bounds };
 }
 
+/** Where the top corner of a triangle goes for the pointer `p`: there, or with ⇧ at the height it had, so it only slides along the base. */
+export function topCornerAt(f: Frame, p: Point, shift: boolean): Point {
+  return shift ? framePoint(f, { x: rotatePoint(p, f.pivot, -f.rotation).x, y: f.box.y }) : p;
+}
+
+/** Moves the top corner of a triangle, the two others staying in place. Past an end of the base, the longest side becomes the base. */
+export function moveTopCorner(a: Extract<Annotation, { kind: 'triangle' }>, p: Point): Annotation {
+  const c = rectCenter(a.bounds), [, r, l] = trianglePoints(a.bounds, a.apex).map((q) => rotatePoint(q, c, rotationOf(a)));
+  const { bounds, rotation, apex } = triangleFrom(p, l, r);
+  return withApex(withRotation({ ...a, bounds }, normDeg(rotation)), apex);
+}
+
 /** The annotation list after dragging `kind` to p, computed from the drag's base list (no drift). */
 export function applyHandleDrag(kind: HandleKind, d: HandleDrag, p: Point): Annotation[] {
   const sel = (fn: (a: Annotation) => Annotation) => d.base.map((a) => (d.ids.has(a.id) ? fn(a) : a));
@@ -215,5 +234,6 @@ export function applyHandleDrag(kind: HandleKind, d: HandleDrag, p: Point): Anno
     }
     case 'end': return sel((a) => (a.kind === 'arrow' ? moveArrowEnd(a, kind.which, d.shift ? snapLineAngle(kind.which === 'start' ? a.end : a.start, p) : p) : a));
     case 'bend': return sel((a) => (a.kind === 'arrow' ? { ...a, [kind.second ? 'via2' : 'via']: p } : a));
+    case 'top': return sel((a) => (a.kind === 'triangle' && d.frame ? moveTopCorner(a, topCornerAt(d.frame, p, d.shift)) : a));
   }
 }
