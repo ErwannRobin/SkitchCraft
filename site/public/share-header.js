@@ -25,6 +25,16 @@
     location.replace(inLanguage(want));
   }
 
+  // The command palette, loaded at the first ⌘K (Ctrl+K elsewhere); from then on it listens by itself.
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const firstPalette = (e) => {
+    if (!(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
+    e.preventDefault();
+    removeEventListener('keydown', firstPalette);
+    import('/site-palette.js').then((m) => m.openPalette()).catch(() => addEventListener('keydown', firstPalette));
+  };
+  addEventListener('keydown', firstPalette);
+
   addEventListener('DOMContentLoaded', () => {
     const menu = document.querySelector('[data-menu]');
     menu?.addEventListener('click', () => {

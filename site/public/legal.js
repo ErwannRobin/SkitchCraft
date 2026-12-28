@@ -2,6 +2,7 @@
 // the language list. The same choices are kept (sc-theme, sc-lang); see app.js for the home page's own copy.
 import { LANG, t } from './i18n.js';
 import './nav.js';
+import './site-palette.js';
 import { withOrigin } from './origin.js';
 
 const $ = (sel) => document.querySelector(sel);

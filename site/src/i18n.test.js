@@ -156,9 +156,9 @@ test('the home page names its og:locale and every other language as an alternate
   assert.equal(html.match(/<meta property="og:locale/g).length, LANGUAGES.length);
 });
 
-test('the privacy policy has the home page header, without the command palette', () => {
+test('the privacy policy has the home page header', () => {
   const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
-  const home = header(html).replace(/  <button class="kbd-btn"[\s\S]*?<\/button>\n/, '')
+  const home = header(html)
     .replace('href="#top" aria-label="SkitchCraft, back to top"', 'href="/" aria-label="SkitchCraft, home"').replace(/href="#(\w+)"/g, 'href="/#$1"');
   assert.equal(header(privacy), home);
 });

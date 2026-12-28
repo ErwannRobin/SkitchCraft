@@ -8,7 +8,8 @@ import { statusbar, topbar } from './window.js';
 import { createDemo } from './demo.js';
 import { createStudio } from './studio.js';
 import { createHide } from './hide.js';
-import { clamp, esc } from './ink.js';
+import { mountPalette, openLangPicker } from './palette.js';
+import { esc } from './ink.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -16,8 +17,6 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 mountSprite();
-if (!isMac) $$('[data-mod]').forEach((k) => { k.textContent = 'Ctrl'; });
-$$('.kbd-btn').forEach((b) => b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${b.textContent}`)); // the keys shown are part of its name
 
 let toastTimer;
 function toast(message) {
@@ -30,14 +29,6 @@ function toast(message) {
 
 function goTo(id) {
   $(id)?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
-}
-
-/** Opens the header's language list; where a select cannot be opened from script, focuses it instead. */
-function openLangPicker() {
-  const select = $('[data-lang-pick]');
-  if (!select) return;
-  select.focus({ preventScroll: true });
-  try { select.showPicker(); } catch { /* older browsers, or no user gesture: the focused select opens with a key */ }
 }
 
 // The header stays at the top; once the page has scrolled it gets a hairline to set it apart from what passes under.
@@ -275,72 +266,31 @@ createHide({ root: $('#hidedemo') });
 
 // ---------------------------------------------------------------- command palette
 
-(() => {
-  const dialog = $('#cmdk');
-  if (!dialog?.showModal) { $$('[data-open-palette]').forEach((b) => { b.hidden = true; }); return; }
-  const input = $('[data-palette-input]', dialog), list = $('[data-palette-list]', dialog);
-  const COMMANDS = [
-    [t('Download SkitchCraft'), t('Download'), () => { goTo('#top'); setTimeout(() => $('#download .btn-pink')?.focus({ preventScroll: true }), 450); }],
-    [t('Switch between light and dark'), t('Theme'), toggleTheme],
-    [t('Switch to advanced mode'), t('Modes'), () => { demo.setAdvanced(true); goTo('#modes'); }],
-    [t('Switch to simple mode'), t('Modes'), () => { demo.setAdvanced(false); goTo('#modes'); }],
-    [t('Record the screen'), t('Capture'), () => { studio.again(); goTo('#capture'); }],
-    [t('Draw an arrow'), 'A', () => demo.use('arrow')],
-    [t('Write on the picture'), 'T', () => demo.use('text')],
-    [t('Outline something'), 'R', () => demo.use('shape')],
-    [t('Draw with the pen'), 'P', () => demo.use('pen')],
-    [t('Hide something private'), 'B', () => demo.use('redact')],
-    [t('Number the steps'), 'N', () => demo.step()],
-    [t('Undo the last mark'), isMac ? '⌘Z' : 'Ctrl+Z', () => demo.undo()],
-    [t('Share the annotated picture'), isMac ? '⇧⌘S' : 'Ctrl+Shift+S', () => demo.share()],
-    [t('Copy the annotated picture'), '', () => demo.copy()],
-    [t('Save the whole window as a picture'), '', () => { goTo('#modes'); demo.screenshot(); }],
-    [t('Replay the animation'), '', () => { goTo('#modes'); demo.replay(); }],
-    [t('Try the redact tools'), t('Annotate'), () => goTo('#annotate')],
-    [t('Fix a typo in a PDF'), t('Annotate'), () => goTo('#pdf')],
-    [t('Drag a picture into a chat'), t('Share'), () => goTo('#share')],
-    [t('See what changed since Skitch'), t('Changes'), () => { location.href = withOrigin(`${LANG === 'en' ? '' : `/${LANG}`}/compare`); }],
-    [t('Look at the interface'), t('Interface'), () => goTo('#tour')],
-    [t('Compare with other apps'), t('Compare'), () => { location.href = withOrigin(`${LANG === 'en' ? '' : `/${LANG}`}/compare`); }],
-    [t('Change the language'), t('Language'), openLangPicker],
-  ];
-  let shown = COMMANDS, active = 0;
-
-  function paint() {
-    const q = input.value.trim().toLowerCase();
-    shown = COMMANDS.filter(([name]) => q.split(/\s+/).every((word) => name.toLowerCase().includes(word)));
-    active = clamp(active, 0, Math.max(0, shown.length - 1));
-    list.innerHTML = shown.length
-      ? shown.map(([name, hintText], i) => `<li role="option" id="cmd-${i}" aria-selected="${i === active}" data-i="${i}"><span>${name}</span>${hintText ? `<small>${hintText}</small>` : ''}</li>`).join('')
-      : `<li class="empty">${t('No command with that name.')}</li>`;
-    input.setAttribute('aria-activedescendant', shown.length ? `cmd-${active}` : '');
-    $(`#cmd-${active}`, list)?.scrollIntoView({ block: 'nearest' });
-  }
-  function open() { if (dialog.open) return; input.value = ''; active = 0; paint(); dialog.showModal(); input.focus(); }
-  function run(i) {
-    const cmd = shown[i];
-    if (!cmd) return;
-    dialog.close();
-    cmd[2]();
-  }
-
-  input.addEventListener('input', () => { active = 0; paint(); });
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); active = (active + 1) % Math.max(1, shown.length); paint(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); active = (active - 1 + shown.length) % Math.max(1, shown.length); paint(); }
-    else if (e.key === 'Enter') { e.preventDefault(); run(active); }
-  });
-  list.addEventListener('click', (e) => { const li = e.target.closest('[data-i]'); if (li) run(+li.dataset.i); });
-  list.addEventListener('pointermove', (e) => {
-    const li = e.target.closest('[data-i]');
-    if (li && +li.dataset.i !== active) { active = +li.dataset.i; paint(); }
-  });
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-  document.addEventListener('keydown', (e) => {
-    if ((isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); dialog.open ? dialog.close() : open(); }
-  });
-  $$('[data-open-palette]').forEach((b) => b.addEventListener('click', open));
-})();
+mountPalette([
+  [t('Download SkitchCraft'), t('Download'), () => { goTo('#top'); setTimeout(() => $('#download .btn-pink')?.focus({ preventScroll: true }), 450); }],
+  [t('Switch between light and dark'), t('Theme'), toggleTheme],
+  [t('Switch to advanced mode'), t('Modes'), () => { demo.setAdvanced(true); goTo('#modes'); }],
+  [t('Switch to simple mode'), t('Modes'), () => { demo.setAdvanced(false); goTo('#modes'); }],
+  [t('Record the screen'), t('Capture'), () => { studio.again(); goTo('#capture'); }],
+  [t('Draw an arrow'), 'A', () => demo.use('arrow')],
+  [t('Write on the picture'), 'T', () => demo.use('text')],
+  [t('Outline something'), 'R', () => demo.use('shape')],
+  [t('Draw with the pen'), 'P', () => demo.use('pen')],
+  [t('Hide something private'), 'B', () => demo.use('redact')],
+  [t('Number the steps'), 'N', () => demo.step()],
+  [t('Undo the last mark'), isMac ? '⌘Z' : 'Ctrl+Z', () => demo.undo()],
+  [t('Share the annotated picture'), isMac ? '⇧⌘S' : 'Ctrl+Shift+S', () => demo.share()],
+  [t('Copy the annotated picture'), '', () => demo.copy()],
+  [t('Save the whole window as a picture'), '', () => { goTo('#modes'); demo.screenshot(); }],
+  [t('Replay the animation'), '', () => { goTo('#modes'); demo.replay(); }],
+  [t('Try the redact tools'), t('Annotate'), () => goTo('#annotate')],
+  [t('Fix a typo in a PDF'), t('Annotate'), () => goTo('#pdf')],
+  [t('Drag a picture into a chat'), t('Share'), () => goTo('#share')],
+  [t('See what changed since Skitch'), t('Changes'), () => { location.href = withOrigin(`${LANG === 'en' ? '' : `/${LANG}`}/compare`); }],
+  [t('Look at the interface'), t('Interface'), () => goTo('#tour')],
+  [t('Compare with other apps'), t('Compare'), () => { location.href = withOrigin(`${LANG === 'en' ? '' : `/${LANG}`}/compare`); }],
+  [t('Change the language'), t('Language'), openLangPicker],
+]);
 
 // ---------------------------------------------------------------- languages: a pick in the header is kept (see lang.js)
 
