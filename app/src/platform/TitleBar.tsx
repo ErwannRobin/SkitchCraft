@@ -196,7 +196,7 @@ export function TitleBar(p: TitleBarProps) {
         {/* as the system's close button: the window asks first when it has unsaved changes */}
         <button type="button" className="win-btn win-close" tabIndex={-1} aria-label={t('Close')} title={t('Close')}
           onClick={() => { void win().then((w) => w.close()).catch(() => {}); }}>
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor" strokeWidth="1.1" /></svg>
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" strokeWidth="1.1" /></svg>
         </button>
       </div>
 
