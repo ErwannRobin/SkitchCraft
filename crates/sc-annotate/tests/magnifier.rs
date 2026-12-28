@@ -63,6 +63,7 @@ fn rect(id: &str, bounds: Rect, fill: Option<Color>, magnify: Option<f64>) -> An
         magnify,
         glass: false,
         cast_shadow: false,
+        highlight: false,
     }
 }
 /// A magnifier without an outline: only the enlarged pixels.
@@ -85,6 +86,7 @@ fn round(id: &str, bounds: Rect, zoom: f64) -> Annotation {
         magnify: Some(zoom),
         glass: false,
         cast_shadow: false,
+        highlight: false,
     }
 }
 fn redaction(id: &str, bounds: Rect, method: RedactionMethod) -> Annotation {
@@ -271,6 +273,7 @@ fn a_spotlight_before_it_dims_what_it_shows_once() {
         magnify: None,
         glass: false,
         cast_shadow: false,
+        highlight: false,
     };
     let list = [spotlight, lens("m", r(10.0, 10.0, 40.0, 40.0), 2.0)];
     let mut flat = canvas(w, h);

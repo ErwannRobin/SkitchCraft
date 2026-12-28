@@ -5,7 +5,7 @@ import type { Annotation, Color } from '../lib/types';
 import { decodeAnnotations, encodeAnnotations } from './annotationClipboard';
 import { hitTopmost, paintOrder, translateAnnotation } from './geometry';
 import { EMPTY_HISTORY, historyPush, historyRedo, historyUndo } from './history';
-import { convertBoxShape, fillAnnotation, spotlightAnnotation, toolStyleFromAnnotation } from './restyle';
+import { convertBoxShape, fillAnnotation, highlightAnnotation, spotlightAnnotation, toolStyleFromAnnotation } from './restyle';
 import { SpotlightLayer } from './SpotlightLayer';
 import { clampDim, dimForNew, dimLayer, dimSlider, isDrawable, isSpotlight, joinDimLayer, setSpotlightDim, type Spotlight } from './spotlight';
 import { DEFAULT_STYLE, SPOTLIGHT_DIM, shapeFillOf, shapeFillPatch } from './toolState';
@@ -36,6 +36,15 @@ describe('the option of the shape tool', () => {
     expect(spotlightAnnotation(on, false, 0.2)).toEqual(plain);
     expect(spotlightAnnotation(on, false, 0.2)).not.toHaveProperty('spotlight');
   });
+  it('goes on a triangle, whose own shape is the hole', () => {
+    const tri: Annotation = { kind: 'triangle', id: 't', bounds: { x: 0, y: 0, width: 40, height: 20 }, apex: 0.25, rotation: 90, stroke: STROKE, fill: null };
+    const on = spotlightAnnotation(tri, true, 0.7);
+    expect(on).toEqual({ ...tri, spotlight: 0.7 });
+    expect(spotlightAnnotation(on, false, 0.7)).toEqual(tri);
+    expect(convertBoxShape(on, 'ellipse', 2)).toMatchObject({ kind: 'ellipse', spotlight: 0.7 });
+    const html = renderToStaticMarkup(createElement(SpotlightLayer, { layer: dimLayer([on])!, area: { x: 0, y: 0, width: 90, height: 90 } }));
+    expect(html).toContain('<polygon points="10,0 40,20 0,20" fill="#000" transform="rotate(90 20 10)">');
+  });
   it('replaces the fill, which would cover the area to show', () => {
     const { spotlight: _, ...plain } = oval('a', 0, 0);
     expect(spotlightAnnotation(fillAnnotation(plain, true), true, 0.7)).toEqual({ ...plain, spotlight: 0.7 });
@@ -45,11 +54,11 @@ describe('the option of the shape tool', () => {
     expect(spotlightAnnotation(r, true, 0.7)).toBe(r);
     expect(spotlightAnnotation(hl, true, 0.7)).toBe(hl);
   });
-  it('stays on when the shape changes, except for a highlight box', () => {
+  it('stays on when the shape changes, but not on a highlight', () => {
     const a = spot('a', 0, 0, { dim: 0.7 });
     expect(convertBoxShape(a, 'ellipse', 2)).toMatchObject({ kind: 'ellipse', spotlight: 0.7 });
     expect(convertBoxShape(a, 'roundRect', 2)).toMatchObject({ kind: 'rect', spotlight: 0.7 });
-    expect(convertBoxShape(a, 'highlightBox', 2)).not.toHaveProperty('spotlight');
+    expect(highlightAnnotation(a, true, 2)).not.toHaveProperty('spotlight');
   });
   it('is taken over by the next shape drawn', () => {
     expect(toolStyleFromAnnotation(oval('a', 0, 0, 0.7), 2)).toMatchObject({ shape: 'ellipse', shapeFill: false, shapeSpotlight: true, spotlightDim: 0.7 });

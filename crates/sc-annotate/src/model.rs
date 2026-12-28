@@ -210,6 +210,9 @@ pub enum Annotation {
         /// Halo color.
         #[serde(default = "white")]
         outline: Color,
+        /// Highlight: only the area of the shape is drawn, in its color, translucent: no line, no halo, no Draft style.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        highlight: bool,
         /// Spotlight: the dim strength 0..=1 of everything outside the shape; absent = no spotlight.
         ///
         /// All the spotlights of a picture share one dim layer (black at that opacity) with one hole each, so nothing is
@@ -255,6 +258,9 @@ pub enum Annotation {
         /// Halo color.
         #[serde(default = "white")]
         outline: Color,
+        /// Highlight: only the area of the shape is drawn, in its color, translucent: no line, no halo, no Draft style.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        highlight: bool,
         /// Spotlight, as for a rectangle.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spotlight: Option<f64>,
@@ -298,6 +304,19 @@ pub enum Annotation {
         /// Halo color.
         #[serde(default = "white")]
         outline: Color,
+        /// Highlight: only the area of the shape is drawn, in its color, translucent: no line, no halo, no Draft style.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        highlight: bool,
+        /// Spotlight, as for a rectangle.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spotlight: Option<f64>,
+        /// Draft style: drawn as if by hand, with the wobble of this seed; absent = clean.
+        #[serde(
+            default,
+            deserialize_with = "draft_seed",
+            skip_serializing_if = "Option::is_none"
+        )]
+        draft: Option<u32>,
     },
     /// Text block.
     Text {

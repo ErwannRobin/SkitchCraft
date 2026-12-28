@@ -192,6 +192,6 @@ describe('smartAnnotation', () => {
   });
   it('keeps the Draft style of the drawing', () => {
     const draft = (points: Point[]) => smartAnnotation({ ...pen(points), draft: 7 }, recognizeShape(points).best!);
-    for (const p of [along([[0, 0], [100, 0]]), OVAL, RECT]) expect(draft(p)).toEqual({ ...made(p), draft: 7 });
+    for (const p of [along([[0, 0], [100, 0]]), OVAL, RECT, along([[100, 0], [200, 170], [0, 170], [100, 0]])]) expect(draft(p)).toEqual({ ...made(p), draft: 7 });
   });
 });

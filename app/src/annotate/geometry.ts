@@ -1,4 +1,5 @@
 import type { Annotation, Color, Point, Rect, StampSymbol } from '../lib/types';
+import { isHighlight } from './highlight';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { lineWidth } from './lineFont';
 
@@ -400,7 +401,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
     case 'arrow':
       if (a.head === false) return padRect(boundsOfPoints(arrowCurve(a.start, a.end, a.via, a.via2)), a.stroke.width / 2);
       return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.via2, a.stroke.width) ?? [a.start, ...(a.via ? [a.via] : []), a.end]);
-    case 'rect': case 'ellipse': case 'triangle': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
+    case 'rect': case 'ellipse': case 'triangle': return isHighlight(a) ? a.bounds : padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
     case 'highlight': case 'redaction': case 'image': return a.bounds;
     case 'text': {
       const l = textLayout(a.position, a.content, a.size, false, () => 0);
@@ -456,6 +457,12 @@ function distToRectOutline(p: Point, r: Rect): number {
   return Math.min(p.x - r.x, r.x + r.width - p.x, p.y - r.y, r.y + r.height - p.y);
 }
 
+type Shape = Extract<Annotation, { kind: 'rect' | 'ellipse' | 'triangle' }>;
+/** Width of the line drawn around a shape. */
+const lineOf = (a: Shape): number => (isHighlight(a) ? 0 : a.stroke?.width ?? 0);
+/** Whether a shape covers what is behind it: filled, a highlight or a magnifier. */
+const covers = (a: Shape): boolean => !!a.fill || isHighlight(a) || (a.kind !== 'triangle' && a.magnify != null);
+
 function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): boolean {
   switch (a.kind) {
     case 'arrow': {
@@ -465,22 +472,21 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
       return false;
     }
     case 'rect': {
-      // a magnifier covers what is behind it, as a fill does
-      if ((a.fill || a.magnify != null) && inRect(p, a.bounds, tol)) return true;
-      return distToRectOutline(p, a.bounds) <= (a.stroke?.width ?? 0) / 2 + tol && inRect(p, padRect(a.bounds, tol + (a.stroke?.width ?? 0)));
+      if (covers(a) && inRect(p, a.bounds, tol)) return true;
+      return distToRectOutline(p, a.bounds) <= lineOf(a) / 2 + tol && inRect(p, padRect(a.bounds, tol + lineOf(a)));
     }
     case 'ellipse': {
       const rx = a.bounds.width / 2, ry = a.bounds.height / 2;
       if (rx < 1e-6 || ry < 1e-6) return inRect(p, a.bounds, tol);
       const nx = (p.x - a.bounds.x - rx) / rx, ny = (p.y - a.bounds.y - ry) / ry;
       const d = Math.hypot(nx, ny);
-      if ((a.fill || a.magnify != null) && d <= 1) return true;
-      return Math.abs(d - 1) * Math.min(rx, ry) <= (a.stroke?.width ?? 0) / 2 + tol;
+      if (covers(a) && d <= 1) return true;
+      return Math.abs(d - 1) * Math.min(rx, ry) <= lineOf(a) / 2 + tol;
     }
     case 'triangle': {
       const [t, r, l] = trianglePoints(a.bounds, a.apex);
-      if (a.fill && inTriangle(p, t, r, l)) return true;
-      return Math.min(distToSegment(p, t, r), distToSegment(p, r, l), distToSegment(p, l, t)) <= (a.stroke?.width ?? 0) / 2 + tol;
+      if (covers(a) && inTriangle(p, t, r, l)) return true;
+      return Math.min(distToSegment(p, t, r), distToSegment(p, r, l), distToSegment(p, l, t)) <= lineOf(a) / 2 + tol;
     }
     case 'highlight': case 'redaction': case 'image': return inRect(p, a.bounds, tol);
     case 'text': case 'marker': case 'emoji': return inRect(p, bodyBox(a, measure), tol);

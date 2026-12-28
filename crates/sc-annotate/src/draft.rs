@@ -6,6 +6,7 @@
 
 use crate::arrow::{Frame, quad};
 use crate::model::{Point, Rect};
+use crate::raster::triangle_points;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 /// Random numbers in `0..1` from a seed (mulberry32). The order of the draws is part of the look: keep it.
@@ -46,7 +47,7 @@ impl Wave {
     }
 }
 
-/// What a draft rectangle or ellipse is made of.
+/// What a draft rectangle, ellipse or triangle is made of.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DraftShape {
     /// Closed outline of the area: the fill.
@@ -239,20 +240,29 @@ fn loop_shape(
     }
 }
 
-/// Four separate lines that cross at the corners.
-fn sharp_rect(b: &Rect, w: f64, tight: bool, rnd: &mut Random) -> DraftShape {
+/// Separate lines, one per side of the shape with the corners `clean` (clockwise, `b` around them), that cross at the
+/// corners. `amp`: how far they stray.
+fn sharp_shape(
+    clean: &[Point],
+    b: &Rect,
+    w: f64,
+    amp: f64,
+    tight: bool,
+    rnd: &mut Random,
+) -> DraftShape {
     const SIDE: usize = 24;
-    let amp = stray_of(b, w, tight);
-    let (x1, y1) = (b.x + b.width, b.y + b.height);
-    let corners = [(b.x, b.y), (x1, b.y), (x1, y1), (b.x, y1)].map(|(x, y)| {
-        let x = x + 0.8 * amp * (2.0 * rnd.next() - 1.0);
-        (x, y + 0.8 * amp * (2.0 * rnd.next() - 1.0))
-    });
+    let corners: Vec<_> = clean
+        .iter()
+        .map(|c| {
+            let x = c.x + 0.8 * amp * (2.0 * rnd.next() - 1.0);
+            (x, c.y + 0.8 * amp * (2.0 * rnd.next() - 1.0))
+        })
+        .collect();
     let reach = (1.3 * w + 0.004 * (b.width + b.height)).min(0.08 * b.width.min(b.height));
-    let mut area = Vec::with_capacity(4 * SIDE);
-    let mut strokes = Vec::with_capacity(4);
+    let mut area = Vec::with_capacity(corners.len() * SIDE);
+    let mut strokes = Vec::with_capacity(corners.len());
     for (k, p) in corners.iter().enumerate() {
-        let q = corners[(k + 1) % 4];
+        let q = corners[(k + 1) % corners.len()];
         let len = (q.0 - p.0).hypot(q.1 - p.1);
         let (dx, dy) = if len > 0.0 {
             ((q.0 - p.0) / len, (q.1 - p.1) / len)
@@ -308,7 +318,22 @@ pub fn draft_rect(
         let spots = round_rect_spots(bounds, corner_radius);
         loop_shape(&spots, from, 1, bounds, width, tight, &mut rnd)
     } else {
-        sharp_rect(bounds, width, tight, &mut rnd)
+        let (x1, y1) = (bounds.x + bounds.width, bounds.y + bounds.height);
+        let corners = [
+            (bounds.x, bounds.y),
+            (x1, bounds.y),
+            (x1, y1),
+            (bounds.x, y1),
+        ]
+        .map(|(x, y)| Point { x, y });
+        sharp_shape(
+            &corners,
+            bounds,
+            width,
+            stray_of(bounds, width, tight),
+            tight,
+            &mut rnd,
+        )
     }
 }
 
@@ -318,6 +343,18 @@ pub fn draft_ellipse(bounds: &Rect, width: f64, tight: bool, seed: u32) -> Draft
     let turn = -FRAC_PI_2 - 0.5 + 0.8 * rnd.next();
     let spots = ellipse_spots(bounds, turn);
     loop_shape(&spots, 0, 3, bounds, width, tight, &mut rnd)
+}
+
+/// A draft triangle with a line `width` wide, its top corner `apex` of the way from left to right.
+/// `tight` as for [`draft_rect`].
+pub fn draft_triangle(bounds: &Rect, apex: f64, width: f64, tight: bool, seed: u32) -> DraftShape {
+    let corners = triangle_points(bounds, apex);
+    // a corner that moves takes its slanted sides along: less room for a line that must cover the clean edge
+    let mut amp = stray_of(bounds, width, tight);
+    if tight {
+        amp = amp.min(0.22 * width);
+    }
+    sharp_shape(&corners, bounds, width, amp, tight, &mut Random(seed))
 }
 
 /// The disc of a draft marker or stamp: a closed outline.

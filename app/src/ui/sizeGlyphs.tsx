@@ -4,6 +4,8 @@ import { t } from '../i18n';
 import { keepTyping } from './Popover';
 import type { PenVariant, ShapeVariant, SizeId, ToolId } from '../annotate/toolState';
 import type { Annotation } from '../lib/types';
+import { isHighlight } from '../annotate/highlight';
+import { boxShapeOf } from '../annotate/restyle';
 import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, type Glyph } from './toolGlyphs';
 
 export const SIZE_IDS: SizeId[] = ['s', 'm', 'l', 'xl', 'xxl'];
@@ -31,6 +33,7 @@ const CTX = {
 export function sizeSubject(a: Annotation): SizeSubject {
   if (a.kind === 'arrow' && a.head === false) return 'line';
   if (a.kind === 'pen' && a.highlighter) return 'highlighter';
+  if (isHighlight(a)) return 'highlight';
   return a.kind;
 }
 
@@ -47,7 +50,7 @@ export function sizeContext(tool: ToolId, variant?: ShapeVariant | 'pen' | 'high
     case 'text': return CTX.text;
     case 'marker': case 'stamp': return CTX.marker;
     case 'pen': return variant === 'highlighter' ? CTX.highlighter : CTX.stroke;
-    case 'shape': return variant === 'highlightBox' ? null : variant === 'line' ? CTX.line : CTX.border;
+    case 'shape': return variant === 'highlight' ? null : variant === 'line' ? CTX.line : CTX.border;
     default: return null;
   }
 }
@@ -62,7 +65,7 @@ function bySubject(k: SizeSubject): SizeContext | null {
     case 'text': return CTX.text;
     case 'marker': case 'stamp': return CTX.marker;
     case 'emoji': return CTX.emoji;
-    default: return null; // highlight box, obscured area, image: no size
+    default: return null; // highlight, obscured area, image: no size
   }
 }
 
@@ -91,7 +94,7 @@ export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant
       case 'text': return GLYPH.text;
       case 'marker': case 'stamp': return GLYPH.marker;
       case 'emoji': return EMOJI_GLYPH;
-      case 'highlight': return SHAPE_GLYPH.highlightBox;
+      case 'highlight': return SHAPE_GLYPH[boxShapeOf(sel) ?? 'rect'];
       case 'redaction': return REDACT_GLYPH.pixelate;
       case 'image': return GLYPH.select;
     }

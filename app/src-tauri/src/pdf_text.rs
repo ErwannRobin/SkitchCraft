@@ -66,6 +66,7 @@ impl PdfLineEdit {
                 b: 255,
                 a: 0,
             },
+            highlight: false,
         }];
         if !self.text.trim().is_empty() {
             out.push(Annotation::Text {

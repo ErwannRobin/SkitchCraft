@@ -20,8 +20,8 @@ describe('sizeContext', () => {
     expect(sizeContext('text', 'roundRect')).toEqual({ label: 'Text size', glyph: 'text' });
     expect(sizeContext('marker', 'roundRect')).toEqual({ label: 'Marker size', glyph: 'disc' });
   });
-  it('has no size for the highlight box', () => {
-    expect(sizeContext('shape', 'highlightBox')).toBeNull();
+  it('has no size for a highlight', () => {
+    expect(sizeContext('shape', 'highlight')).toBeNull();
   });
   it('follows the selection with the select tool', () => {
     expect(sizeContext('select', 'roundRect', 'text')).toEqual({ label: 'Text size', glyph: 'text' });

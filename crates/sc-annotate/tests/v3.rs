@@ -62,6 +62,7 @@ fn fill_rect(bounds: Rect, rotation: f64, outline: Color) -> Annotation {
         corner_radius: 0.0,
         rotation,
         outline,
+        highlight: false,
     }
 }
 fn emoji(glyph: &str, rotation: f64, outline: Color) -> Annotation {
@@ -484,6 +485,7 @@ fn oversized_translucency_layer_is_drawn_directly_with_warning() {
         corner_radius: 0.0,
         rotation: 0.0,
         outline: NONE,
+        highlight: false,
     };
     let mut b = white(4100, 4100);
     let rep = run(4100, 4100, &mut b, &[translucent]);

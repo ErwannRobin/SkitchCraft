@@ -6,6 +6,7 @@ import {
   arrowCurve, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect, trianglePoints,
   PILL_FILL, pivotOf, rgba, rotationOf, shadowEmoji, shadowStamp, shadowStroked, shadowText, stampIconTransform, stampLabelLayout, stampSymbol, textLayout,
 } from './geometry';
+import { highlightColor, isHighlight } from './highlight';
 import { CHALK_SIZE, draftArrow, draftDisc, draftPill, draftSeed, draftShapeOf, draftStroke, drawnBounds, grainOf } from './draft';
 import chalk from '../../../assets/textures/chalk.png?inline';
 import { iconOf, stampIconDrawing, useStampIcons } from '../lib/stampIcons';
@@ -153,7 +154,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
     }
     case 'rect': case 'ellipse': case 'triangle': {
       const w = a.stroke?.width ?? 0, o = haloStroked(w), b = a.bounds;
-      const draft = a.kind === 'triangle' ? null : draftShapeOf(a), area = draft && closed(draft.area), lines = draft && w > 0 && draft.strokes.map(closed).join('');
+      const draft = draftShapeOf(a), area = draft && closed(draft.area), lines = draft && w > 0 && draft.strokes.map(closed).join('');
       const shape = (extra: React.SVGProps<SVGRectElement & SVGEllipseElement & SVGPolygonElement>) => draft
         ? <path d={area!} {...(extra as object)} />
         : a.kind === 'triangle'
@@ -161,6 +162,10 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
         : a.kind === 'rect'
         ? <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={clampCornerRadius(a.cornerRadius, b.width, b.height)} {...(extra as object)} />
         : <ellipse cx={b.x + b.width / 2} cy={b.y + b.height / 2} rx={b.width / 2} ry={b.height / 2} {...(extra as object)} />;
+      if (isHighlight(a)) {
+        const c = highlightColor(a), rot = rotationOf(a), pv = pivotOf(a)!;
+        return c && shape({ fill: col(c), transform: rot ? `rotate(${rot} ${pv.x} ${pv.y})` : undefined });
+      }
       const ink = a.stroke?.color ?? a.fill, cut = !!ink && hollow(ink) && !(a.fill && a.fill.a > 0);
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters && !!(a.stroke || a.fill)} alpha={a.stroke ? alpha(a.stroke.color) : 1}>

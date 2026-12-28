@@ -146,7 +146,6 @@ const strings: Record<string, string> = {
   "Rounded rectangle": "Rettangolo arrotondato",
   "Rectangle": "Rettangolo",
   "Ellipse": "Ellisse",
-  "Highlight box": "Riquadro evidenziato",
   "Pen": "Penna",
   "Highlighter": "Evidenziatore",
   "Obscure: rectangle (pixelate, not secure)": "Oscura: rettangolo (pixel, non sicuro)",

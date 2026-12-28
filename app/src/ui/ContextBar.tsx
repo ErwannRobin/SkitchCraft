@@ -4,7 +4,7 @@
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, STAMPS, fillFor, shapeFillOf, shapeFillPatch, shapeFills, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, STAMPS, fillFor, shapeFillOf, shapeFillPatch, shapeFills, sizeVariant, takesFill, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
 import { dimLayer, dimSlider } from '../annotate/spotlight';
 import { clampZoom, isMagnifier, zoomSlider, zoomsLabel } from '../annotate/magnifier';
 import { SCALE_CHOICES, TOLERANCE, clampTolerance, formatLength } from '../annotate/ruler';
@@ -432,7 +432,6 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
   const sizeCtx = items.map((a) => sizeContext('select', undefined, sizeSubject(a))).find((c) => c !== null) ?? null;
   const st = { ...annot.style, ...(annot.selectionStyle ?? {}) };
   const title = items.length === 1 ? t(items[0].kind === 'arrow' && items[0].head === false ? 'Line' : KIND_LABEL[items[0].kind]) : t('{n} items', { n: items.length });
-  const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'triangle');
   const text = items.find((a): a is Extract<Annotation, { kind: 'text' }> => a.kind === 'text');
   const stamp = items.length === 1 && items[0].kind === 'stamp' ? items[0] : null;
   const marker = items.length === 1 && items[0].kind === 'marker' ? items[0] : null;
@@ -454,7 +453,7 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
           onSymbol={(symbol) => annot.updateSelected((a) => { if (a.kind !== 'stamp') return a; const { icon: _icon, ...rest } = a; void _icon; return { ...rest, symbol }; })}
           onIcon={(icon) => annot.updateSelected((a) => (a.kind === 'stamp' ? { ...a, icon } : a))} />
       )}
-      {boxes.length > 0 && <BoxShapes annot={annot} value={boxShape} fill={shapes ? shapeFillOf(st) : null} />}
+      {boxes.length > 0 && <BoxShapes annot={annot} value={boxShape} fill={shapeFillOf(st)} />}
       {text && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={text.background}
         onPick={(c) => annot.updateSelected((a) => (a.kind === 'text' ? { ...a, background: c } : a))} />}
       {!simple && sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
@@ -484,9 +483,9 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
   );
 }
 
-const SHAPE_LABEL: Record<BoxShape, string> = { roundRect: 'Rounded rectangle', rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', highlightBox: 'Highlight box' };
+const SHAPE_LABEL: Record<BoxShape, string> = { roundRect: 'Rounded rectangle', rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle' };
 
-const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', spotlight: 'Spotlight', magnifier: 'Magnifier' };
+const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Filled', highlight: 'Highlight', spotlight: 'Spotlight', magnifier: 'Magnifier' };
 
 /**
  * The strength of the spotlights' dim layer. The picture has one layer whatever the number of spotlights, so the strength
@@ -529,11 +528,11 @@ function MagnifierOptions({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
-/** A box's shape (rounded rectangle, rectangle, ellipse, triangle, highlight box) and, `fill` not null, outline, filled, spotlight or magnifier. Picking a
+/** A box's shape (rounded rectangle, rectangle, ellipse, triangle) and, `fill` not null, outline, filled, highlight, spotlight or magnifier. Picking a
  * shape switches the selected boxes and the shape tool to it. */
 function BoxShapes({ annot, value, fill: chosen }: { annot: AnnotatorApi; value: BoxShape | null; fill: ShapeFill | null }) {
   const [advanced] = useAdvanced();
-  const fill = chosen && fillFor(value, chosen), fills = shapeFills(advanced, fill, value);
+  const fill = chosen && fillFor(value, chosen), fills = shapeFills(advanced, fill);
   return (
     <>
       <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
@@ -545,7 +544,7 @@ function BoxShapes({ annot, value, fill: chosen }: { annot: AnnotatorApi; value:
       {fill !== null && (
         <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
           {fills.map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={f === fill} className="ctx-icon" title={t(FILL_LABEL[f])} aria-label={t(FILL_LABEL[f])}
+            <button key={f} type="button" role="radio" aria-checked={f === fill} disabled={!takesFill(value, f)} className="ctx-icon" title={t(FILL_LABEL[f])} aria-label={t(FILL_LABEL[f])}
               onClick={() => annot.setStyle(shapeFillPatch(f))}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
           ))}
         </div>
@@ -556,10 +555,10 @@ function BoxShapes({ annot, value, fill: chosen }: { annot: AnnotatorApi; value:
   );
 }
 
-/** The shape tool's shape and fill (a highlight box and a line have no fill). */
+/** The shape tool's shape and fill (a line has no fill). */
 function ShapeToolChoices({ annot }: { annot: AnnotatorApi }) {
   const sh = annot.style.shape;
-  return <BoxShapes annot={annot} value={sh === 'line' ? null : sh} fill={sh === 'line' || sh === 'highlightBox' ? null : shapeFillOf(annot.style)} />;
+  return <BoxShapes annot={annot} value={sh === 'line' ? null : sh} fill={sh === 'line' ? null : shapeFillOf(annot.style)} />;
 }
 
 interface Pos { x: number; y: number }
@@ -609,7 +608,7 @@ function Dock({ children }: { children: ReactNode }) {
 function StyleBar({ annot }: { annot: AnnotatorApi }) {
   const st = annot.style, tool = annot.tool;
   // measure: only what changes the measurement, not the look of a stamped one
-  const sizeCtx = tool === 'measure' ? null : sizeContext(tool, tool === 'pen' ? st.pen : st.shape);
+  const sizeCtx = tool === 'measure' ? null : sizeContext(tool, sizeVariant(tool, st));
   const size = annot.selectionStyle?.size ?? st.size; // the text being typed may have its own
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>

@@ -84,6 +84,7 @@ fn main() {
                 b: 0,
                 a: 255,
             },
+            highlight: false,
         },
         Annotation::Arrow {
             draft: None,
@@ -193,6 +194,7 @@ fn main() {
             fill: None,
             rotation: 0.0,
             outline: WHITE,
+            highlight: false,
         },
     ];
     let fonts = FontSet::system();

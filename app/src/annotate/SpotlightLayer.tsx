@@ -1,6 +1,6 @@
 import { memo, useId } from 'react';
 import type { Rect } from '../lib/types';
-import { clampCornerRadius, pivotOf, rotationOf } from './geometry';
+import { clampCornerRadius, pivotOf, rotationOf, trianglePoints } from './geometry';
 import type { DimLayer } from './spotlight';
 
 /**
@@ -18,6 +18,7 @@ export const SpotlightLayer = memo(function SpotlightLayer({ layer, area }: { la
         {layer.holes.map((h) => {
           const b = h.bounds, rot = rotationOf(h), c = pivotOf(h)!;
           const transform = rot ? `rotate(${rot} ${c.x} ${c.y})` : undefined;
+          if (h.kind === 'triangle') return <polygon key={h.id} points={trianglePoints(b, h.apex).map((p) => `${p.x},${p.y}`).join(' ')} fill="#000" transform={transform} />;
           return h.kind === 'ellipse'
             ? <ellipse key={h.id} cx={b.x + b.width / 2} cy={b.y + b.height / 2} rx={b.width / 2} ry={b.height / 2} fill="#000" transform={transform} />
             : <rect key={h.id} x={b.x} y={b.y} width={b.width} height={b.height} rx={clampCornerRadius(h.cornerRadius, b.width, b.height)} fill="#000" transform={transform} />;

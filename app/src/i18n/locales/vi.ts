@@ -146,7 +146,6 @@ const strings: Record<string, string> = {
   "Rounded rectangle": "Hình chữ nhật bo góc",
   "Rectangle": "Hình chữ nhật",
   "Ellipse": "Hình elip",
-  "Highlight box": "Khung tô sáng",
   "Pen": "Bút",
   "Highlighter": "Bút dạ quang",
   "Obscure: rectangle (pixelate, not secure)": "Che: chữ nhật (làm mờ điểm ảnh, không an toàn)",

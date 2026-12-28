@@ -106,6 +106,7 @@ fn rect_stroke_and_fill() {
         fill: None,
         rotation: 0.0,
         outline: WHITE,
+        highlight: false,
     }];
     let rep = run(30, 30, &mut b, &a);
     assert_eq!(rep.drawn, 1);
@@ -128,6 +129,7 @@ fn rect_stroke_and_fill() {
         fill: Some(BLUE),
         rotation: 0.0,
         outline: WHITE,
+        highlight: false,
     }];
     run(30, 30, &mut b, &a);
     assert_eq!(px(&b, 30, 15, 15), [0, 0, 255, 255]);
@@ -149,6 +151,7 @@ fn ellipse() {
         fill: Some(RED),
         rotation: 0.0,
         outline: WHITE,
+        highlight: false,
     }];
     run(40, 40, &mut b, &a);
     assert_eq!(px(&b, 40, 20, 20), [255, 0, 0, 255]);
@@ -161,6 +164,7 @@ fn triangle() {
     let render = |apex: f64, rotation: f64| {
         let mut b = canvas(100, 100);
         let a = [Annotation::Triangle {
+            spotlight: None,
             id: "t".into(),
             bounds: r(10.0, 10.0, 80.0, 80.0),
             stroke: None,
@@ -168,6 +172,8 @@ fn triangle() {
             apex,
             rotation,
             outline: WHITE,
+            highlight: false,
+            draft: None,
         }];
         run(100, 100, &mut b, &a);
         // near each corner of the box: top left, top right, bottom right, bottom left; then the center
@@ -226,6 +232,7 @@ fn halo_is_white_just_outside_stroked_rect() {
         fill: None,
         rotation: 0.0,
         outline: WHITE,
+        highlight: false,
     }];
     run(100, 100, &mut b, &a);
     // stroke spans x 25..35; halo o = 1.8 spans 23.2..25. Left side, mid height.
@@ -251,6 +258,7 @@ fn shadow_darkens_below_shape() {
         fill: Some(BLUE),
         rotation: 0.0,
         outline: WHITE,
+        highlight: false,
     }];
     run(100, 100, &mut b, &a);
     // fill-only: s = 1, halo o = 1; shadow reaches ~3px below the bottom edge.
@@ -275,6 +283,7 @@ fn rounded_rect_clips_corner() {
         fill: Some(BLUE),
         rotation: 0.0,
         outline: WHITE,
+        highlight: false,
     }];
     run(60, 60, &mut b, &a);
     assert_ne!(px(&b, 60, 11, 11), [0, 0, 255, 255]);
@@ -549,6 +558,7 @@ fn draw_order() {
             fill: Some(BLUE),
             rotation: 0.0,
             outline: WHITE,
+            highlight: false,
         },
     ];
     let rep = run(30, 30, &mut b, &a);
@@ -577,6 +587,7 @@ fn degenerate_inputs_do_not_panic() {
             fill: None,
             rotation: 0.0,
             outline: WHITE,
+            highlight: false,
         },
         Annotation::Rect {
             draft: None,
@@ -591,6 +602,7 @@ fn degenerate_inputs_do_not_panic() {
             fill: Some(RED),
             rotation: 0.0,
             outline: WHITE,
+            highlight: false,
         },
         Annotation::Rect {
             draft: None,
@@ -605,6 +617,7 @@ fn degenerate_inputs_do_not_panic() {
             fill: Some(RED),
             rotation: 0.0,
             outline: WHITE,
+            highlight: false,
         },
         Annotation::Ellipse {
             draft: None,
@@ -618,6 +631,7 @@ fn degenerate_inputs_do_not_panic() {
             fill: Some(RED),
             rotation: 0.0,
             outline: WHITE,
+            highlight: false,
         },
         Annotation::Ellipse {
             draft: None,
@@ -631,6 +645,7 @@ fn degenerate_inputs_do_not_panic() {
             fill: Some(RED),
             rotation: 0.0,
             outline: WHITE,
+            highlight: false,
         },
         Annotation::Arrow {
             draft: None,
@@ -973,6 +988,7 @@ fn huge_shadow_is_skipped_with_warning() {
         corner_radius: 0.0,
         rotation: 0.0,
         outline: WHITE,
+        highlight: false,
     }];
     let rep = run(w, h, &mut b, &a);
     assert_eq!(rep.drawn, 1);
@@ -1005,6 +1021,7 @@ fn translucent_body_hides_halo() {
         corner_radius: 0.0,
         rotation: 0.0,
         outline: WHITE,
+        highlight: false,
     }];
     run(100, 100, &mut b, &a);
     // Red at 50% over black; a white halo showing through would make g/b non-zero.
@@ -1130,6 +1147,7 @@ fn transparent_color_leaves_only_the_border() {
         corner_radius: 0.0,
         rotation: 0.0,
         outline,
+        highlight: false,
     };
     let mut b = canvas(100, 100);
     run(100, 100, &mut b, &[shape(green)]);

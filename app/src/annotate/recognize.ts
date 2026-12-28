@@ -311,8 +311,7 @@ export function smartAnnotation(pen: PenDrawing, m: ShapeMatch): Annotation {
   const { id, outline, stroke: { color, width } } = pen, draft = pen.draft === undefined ? {} : { draft: pen.draft };
   if (m.shape === 'arrow') return { kind: 'arrow', id, start: m.start, end: m.end, ...(m.via ? { via: m.via } : {}), ...(m.via2 ? { via2: m.via2 } : {}), stroke: { color, width: ARROW_WIDTH * width }, outline, ...draft };
   const stroke = { color, width }, bounds = m.bounds;
-  // the Draft style has no triangle
-  if (m.shape === 'triangle') return withApex(withRotation({ kind: 'triangle', id, bounds, stroke, fill: null, outline }, m.rotation), m.apex);
+  if (m.shape === 'triangle') return withApex(withRotation({ kind: 'triangle', id, bounds, stroke, fill: null, outline, ...draft }, m.rotation), m.apex);
   if (m.shape === 'ellipse' || m.shape === 'circle') return { kind: 'ellipse', id, bounds, stroke, fill: null, outline, ...draft };
   return { kind: 'rect', id, bounds, stroke, fill: null, cornerRadius: roundedCornerRadius(bounds.width, bounds.height, width), outline, ...draft };
 }

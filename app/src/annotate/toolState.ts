@@ -2,6 +2,7 @@
 // (app/src/App.tsx, app/src/ui) and the image-edit flows (app/src/edit). Spec: docs/ui/skitch-style.md (UI v2).
 // Change it only together with every side.
 import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSymbol } from '../lib/types';
+import { HIGHLIGHT_ALPHA } from './highlight';
 import { MAGNIFIER_ZOOM } from './magnifier';
 import type { ShapeSuggestion } from './smartDraw';
 import type { SmartShape } from './recognize';
@@ -11,7 +12,7 @@ import { TOLERANCE, type Measurement } from './ruler';
 /** `stamp`: places the emoji or stamp armed from the right panel (`armStamp`) at each click. */
 /** `measure`: measures distances and items (annotate/ruler.ts); it draws nothing unless a measurement is stamped. */
 export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'measure' | 'marker' | 'stamp';
-export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'triangle' | 'highlightBox' | 'line';
+export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'triangle' | 'line';
 /** `smart`: a free drawing that becomes a clean arrow, rectangle, ellipse or triangle when it is recognized (annotate/recognize.ts). */
 export type PenVariant = 'pen' | 'highlighter' | 'smart';
 /** Obscure tool: pixelate or remove (blend of the surrounding colors), each as a rectangle or an ellipse. */
@@ -27,9 +28,11 @@ export interface ToolStyle {
    * hand (annotate/draft.ts); false = clean. */
   draft: boolean;
   shape: ShapeVariant;
-  /** P0: rect / round rect / ellipse / triangle are filled with `color` (highlightBox ignores it). */
+  /** P0: rect / round rect / ellipse / triangle are filled with `color`. */
   shapeFill: boolean;
-  /** Rect / round rect / ellipse are spotlights: everything outside them is dimmed (never with `shapeFill`). */
+  /** Rect / round rect / ellipse / triangle are highlights: a translucent area without a line (never with `shapeFill`). */
+  shapeHighlight: boolean;
+  /** Rect / round rect / ellipse / triangle are spotlights: everything outside them is dimmed (never with `shapeFill`). */
   shapeSpotlight: boolean;
   /** Dim strength of the spotlights, 0..1 (the opacity of the black layer around them). */
   spotlightDim: number;
@@ -51,18 +54,24 @@ export interface ToolStyle {
 /** Dim strength of a new spotlight, and the range the slider offers. */
 export const SPOTLIGHT_DIM = { default: 0.55, min: 0.1, max: 0.9 } as const;
 
-/** What the shape tool's fill choice offers: only the outline, filled, the outline with everything around it dimmed, or the
+/** What the shape tool's fill choice offers: only the outline, filled, a translucent area without a line, the outline with everything around it dimmed, or the
  * outline with what is behind it enlarged. */
-export type ShapeFill = 'outline' | 'filled' | 'spotlight' | 'magnifier';
+export type ShapeFill = 'outline' | 'filled' | 'highlight' | 'spotlight' | 'magnifier';
 /** Fill choices offered in advanced mode only; in simple mode one shows only while it is on, to turn it off. */
 const ADVANCED_FILLS: ShapeFill[] = ['spotlight', 'magnifier'];
-/** The fill choice as the shape `v` takes it: a triangle is no spotlight and no magnifier, only an outline then. */
-export const fillFor = (v: ShapeVariant | null, f: ShapeFill): ShapeFill => (v === 'triangle' && ADVANCED_FILLS.includes(f) ? 'outline' : f);
-export const shapeFills = (advanced: boolean, on: ShapeFill | null, v: ShapeVariant | null = null): ShapeFill[] =>
-  (['outline', 'filled', 'spotlight', 'magnifier'] as const).filter((f) => fillFor(v, f) === f).filter((f) => advanced || f === on || !ADVANCED_FILLS.includes(f));
-type FillStyle = Pick<ToolStyle, 'shapeFill' | 'shapeSpotlight' | 'shapeMagnifier'>;
-export const shapeFillOf = (s: FillStyle): ShapeFill => (s.shapeMagnifier ? 'magnifier' : s.shapeSpotlight ? 'spotlight' : s.shapeFill ? 'filled' : 'outline');
-export const shapeFillPatch = (f: ShapeFill): FillStyle => ({ shapeFill: f === 'filled', shapeSpotlight: f === 'spotlight', shapeMagnifier: f === 'magnifier' });
+/** The fill choice as the shape `v` takes it: a triangle is no magnifier, only an outline then. */
+export const fillFor = (v: ShapeVariant | null, f: ShapeFill): ShapeFill => (v === 'triangle' && f === 'magnifier' ? 'outline' : f);
+/** Whether the shape `v` takes the fill choice `f`; one it does not take is shown grayed out. */
+export const takesFill = (v: ShapeVariant | null, f: ShapeFill): boolean => v !== 'line' && fillFor(v, f) === f;
+export const shapeFills = (advanced: boolean, on: ShapeFill | null): ShapeFill[] =>
+  (['outline', 'filled', 'highlight', 'spotlight', 'magnifier'] as const).filter((f) => advanced || f === on || !ADVANCED_FILLS.includes(f));
+type FillStyle = Pick<ToolStyle, 'shapeFill' | 'shapeHighlight' | 'shapeSpotlight' | 'shapeMagnifier'>;
+export const shapeFillOf = (s: FillStyle): ShapeFill => (s.shapeMagnifier ? 'magnifier' : s.shapeSpotlight ? 'spotlight' : s.shapeHighlight ? 'highlight' : s.shapeFill ? 'filled' : 'outline');
+export const shapeFillPatch = (f: ShapeFill): FillStyle => ({ shapeFill: f === 'filled', shapeHighlight: f === 'highlight', shapeSpotlight: f === 'spotlight', shapeMagnifier: f === 'magnifier' });
+/** Whether the shape tool draws highlights (a line is none). */
+export const drawsHighlight = (s: Pick<ToolStyle, 'shape' | 'shapeHighlight'>): boolean => s.shapeHighlight && s.shape !== 'line';
+/** The variant of the picked tool that its size control follows (ui/sizeGlyphs.tsx `sizeContext`). */
+export const sizeVariant = (tool: ToolId, s: ToolStyle): string => (tool === 'pen' ? s.pen : drawsHighlight(s) ? 'highlight' : s.shape);
 
 /** Crop tool aspect ratio (P0: "free crop and common aspect ratios"). `portrait` swaps width and height. */
 export type CropRatioId = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9';
@@ -102,7 +111,7 @@ export const OUTLINE_CHOICES: { name: string; color: Color }[] = [
 /** The border a new element gets: with a transparent color the border is all there is to see, so it is never "none". */
 export const borderFor = (color: Color, outline: Color): Color => (color.a === 0 && outline.a === 0 ? OUTLINE_WHITE : outline);
 /** The color of a highlight (translucent): it has no border, so a transparent color gives the classic yellow. */
-export const highlightInk = (c: Color): Color => ({ ...(c.a === 0 ? PALETTE.find((p) => p.name === 'Yellow')!.color : c), a: 115 });
+export const highlightInk = (c: Color): Color => ({ ...(c.a === 0 ? PALETTE.find((p) => p.name === 'Yellow')!.color : c), a: HIGHLIGHT_ALPHA });
 
 /** The old S is gone: each step is the next bigger one (S was M, M was L, L was XL), with two new big steps. */
 export const SIZE_FACTORS: Record<SizeId, number> = { s: 1, m: 1.6, l: 2.4, xl: 3.4, xxl: 4.8 };
@@ -125,6 +134,7 @@ export const DEFAULT_STYLE: ToolStyle = {
   draft: false,
   shape: 'roundRect',
   shapeFill: false,
+  shapeHighlight: false,
   shapeSpotlight: false,
   spotlightDim: SPOTLIGHT_DIM.default,
   shapeMagnifier: false,

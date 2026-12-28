@@ -26,7 +26,7 @@ pub use backdrop::{
 };
 pub use draft::{
     DraftShape, Grain, draft_arrow, draft_disc, draft_ellipse, draft_grain, draft_pill, draft_rect,
-    draft_stroke,
+    draft_stroke, draft_triangle,
 };
 pub use emoji::{emoji_ids, set_native_emoji};
 pub use glass::{CastShadow, GlassLayer, Outline as GlassOutline, cast_shadow, glass_layers};

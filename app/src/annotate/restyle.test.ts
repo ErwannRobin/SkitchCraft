@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { EMPTY_HISTORY, historyPush, historyUndo } from './history';
 import { STAMPS, TRANSPARENT, stepSizeId, type PlaceItem } from './toolState';
-import { armedOfKind, armedShowsKind, boxShapeOf, convertBoxShape, fillAnnotation, restyleAnnotation, stampOfKind, stampShowsKind, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { armedOfKind, armedShowsKind, boxShapeOf, convertBoxShape, fillAnnotation, highlightAnnotation, restyleAnnotation, stampOfKind, stampShowsKind, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
 const BLUE: Color = { r: 10, g: 132, b: 255, a: 255 };
@@ -72,7 +72,9 @@ describe('a transparent color', () => {
     expect(restyleAnnotation(hl, TRANSPARENT, undefined)).toBe(hl);
     const stamp: Annotation = { kind: 'stamp', id: 's', position: { x: 0, y: 0 }, symbol: 'check', color: BLUE, radius: 5, label: null };
     expect(restyleAnnotation(stamp, TRANSPARENT, undefined)).toBe(stamp);
-    expect(convertBoxShape(restyleAnnotation(rect, TRANSPARENT, undefined), 'highlightBox', 2)).toMatchObject({ color: { r: 255, g: 204, b: 0, a: 115 } });
+    const lit = highlightAnnotation(restyleAnnotation(rect, TRANSPARENT, undefined), true, 2);
+    expect(lit).toMatchObject({ highlight: true, stroke: { color: { r: 255, g: 204, b: 0, a: 255 } } });
+    expect(restyleAnnotation(lit, TRANSPARENT, undefined)).toBe(lit);
   });
 });
 
@@ -135,13 +137,10 @@ describe('convertBoxShape', () => {
     expect(boxShapeOf(round)).toBe('roundRect');
     expect(convertBoxShape(rect, 'ellipse', 2)).toMatchObject({ kind: 'ellipse', id: 'r', bounds, stroke: { color: C, width: 4 }, rotation: 15 });
     const tri = convertBoxShape({ ...rect, spotlight: 0.5 }, 'triangle', 2);
-    expect(tri).toEqual({ kind: 'triangle', id: 'r', bounds, stroke: { color: C, width: 4 }, fill: null, rotation: 15 });
+    expect(tri).toEqual({ kind: 'triangle', id: 'r', bounds, stroke: { color: C, width: 4 }, fill: null, rotation: 15, spotlight: 0.5 });
     expect(boxShapeOf(tri)).toBe('triangle');
     expect(fillAnnotation(tri, true)).toMatchObject({ fill: C });
-    expect(toolStyleFromAnnotation(tri, 4)).toMatchObject({ shape: 'triangle', shapeSpotlight: false });
-    const hl = convertBoxShape(rect, 'highlightBox', 2);
-    expect(hl).toMatchObject({ kind: 'highlight', bounds, color: { ...C, a: 115 }, rotation: 15 });
-    expect(convertBoxShape(hl, 'rect', 6)).toMatchObject({ kind: 'rect', stroke: { color: C, width: 6 }, fill: null, cornerRadius: 0 });
+    expect(toolStyleFromAnnotation(tri, 4)).toMatchObject({ shape: 'triangle', shapeSpotlight: true });
   });
   it('leaves anything but a box, and link notes, as they are', () => {
     const marker: Annotation = { kind: 'marker', id: 'm', position: { x: 0, y: 0 }, number: 1, color: C, radius: 5 };

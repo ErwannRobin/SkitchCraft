@@ -32,7 +32,6 @@ export const SHAPE_GLYPH: Record<ShapeVariant, Glyph> = {
   ellipse: [{ d: 'M3.6 12a8.4 6.3 0 1 0 16.8 0a8.4 6.3 0 1 0 -16.8 0', stroke: 2.6 }],
   triangle: [{ d: 'M12 4.6L20.6 19H3.4z', stroke: 2.6 }],
   line: [{ d: 'M5 19L19 5', stroke: 2.6 }],
-  highlightBox: [{ d: rrect(3.6, 5.6, 16.8, 12.8, 2), opacity: 0.45 }, { d: rrect(3.6, 5.6, 16.8, 12.8, 2), stroke: 1.8 }],
 };
 
 export const PEN_GLYPH: Record<PenVariant, Glyph> = {
@@ -84,6 +83,8 @@ const HOLE = 'M7.6 8.6v6.8h8.8v-6.8z';
 export const FILL_GLYPH: Record<ShapeFill, Glyph> = {
   outline: [{ d: BUCKET, stroke: 2 }, { d: HANDLE, stroke: 1.8 }, { d: DROP, stroke: 1.4 }],
   filled: [{ d: BUCKET }, { d: HANDLE, stroke: 1.8 }, { d: DROP }],
+  // lines of text, one of them under a translucent band
+  highlight: [{ d: rrect(2.2, 7.4, 19.6, 9.2, 2), opacity: 0.4 }, { d: 'M5.4 4.4h13.2M5.4 12h13.2M5.4 19.6h8', stroke: 1.8 }],
   // a magnifying glass with a plus in it
   magnifier: [{ d: 'M3.6 10.2a6.6 6.6 0 1 0 13.2 0a6.6 6.6 0 1 0 -13.2 0M15 15l5.6 5.6', stroke: 2 }, { d: 'M10.2 7.4v5.6M7.4 10.2h5.6', stroke: 1.8 }],
   spotlight: [{ d: rrect(2.6, 4.2, 18.8, 15.6, 2.6) + HOLE, opacity: 0.5 }, { d: HOLE, stroke: 1.8 }],

@@ -48,6 +48,7 @@ fn turned(id: &str, bounds: Rect, shape: SpotlightShape, dim: f64, rotation: f64
             magnify: None,
             glass: false,
             cast_shadow: false,
+            highlight: false,
         },
         SpotlightShape::Ellipse => Annotation::Ellipse {
             draft: None,
@@ -61,6 +62,7 @@ fn turned(id: &str, bounds: Rect, shape: SpotlightShape, dim: f64, rotation: f64
             magnify: None,
             glass: false,
             cast_shadow: false,
+            highlight: false,
         },
     }
 }
@@ -90,6 +92,7 @@ fn red_box(id: &str, bounds: Rect) -> Annotation {
         magnify: None,
         glass: false,
         cast_shadow: false,
+        highlight: false,
     }
 }
 fn run(w: u32, h: u32, buf: &mut [u8], a: &[Annotation]) -> RenderReport {
@@ -132,6 +135,7 @@ fn the_shape_keeps_its_outline_over_the_dim_layer() {
         magnify: None,
         glass: false,
         cast_shadow: false,
+        highlight: false,
     };
     run(w, h, &mut b, &[shape]);
     assert_eq!(px(&b, w, 30, 10), [255, 0, 0, 255], "the outline is bright");
@@ -524,4 +528,22 @@ fn no_spotlight_no_dim() {
     let mut b = canvas(w, h);
     run(w, h, &mut b, &[red_box("r", r(2.0, 2.0, 5.0, 5.0))]);
     assert_eq!(px(&b, w, 15, 15), BRIGHT);
+}
+
+#[test]
+fn a_triangle_keeps_only_its_inside_bright() {
+    use serde_json::json;
+    let mut a = json!({"kind": "triangle", "id": "t", "bounds": {"x": 10, "y": 10, "width": 40, "height": 40}, "apex": 0.0,
+        "stroke": null, "fill": null, "spotlight": 0.5});
+    let lit = |a: &serde_json::Value| {
+        let list: Vec<Annotation> = serde_json::from_value(json!([a])).unwrap();
+        assert_eq!(serde_json::to_value(&list[0]).unwrap()["spotlight"], 0.5);
+        let mut buf = vec![200; 60 * 60 * 4];
+        run(60, 60, &mut buf, &list);
+        [(15, 45), (45, 15), (5, 5)].map(|(x, y)| px(&buf, 60, x, y)[0] == 200)
+    };
+    // its top corner is at the left
+    assert_eq!(lit(&a), [true, false, false]);
+    a["rotation"] = json!(180);
+    assert_eq!(lit(&a), [false, true, false]);
 }

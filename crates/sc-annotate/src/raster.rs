@@ -768,7 +768,9 @@ fn render_impl(
 /// The dim strength of a shape that is a spotlight.
 fn spotlight_of(a: &Annotation) -> Option<f64> {
     match a {
-        Annotation::Rect { spotlight, .. } | Annotation::Ellipse { spotlight, .. } => *spotlight,
+        Annotation::Rect { spotlight, .. }
+        | Annotation::Ellipse { spotlight, .. }
+        | Annotation::Triangle { spotlight, .. } => *spotlight,
         _ => None,
     }
 }
@@ -789,19 +791,30 @@ fn spotlight_hole(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
     shape_area(a)
 }
 
-/// The area of a rectangle or an ellipse: its outline (`None` when it is empty) and its rotation. `None` for another
+/// The area of a rectangle, an ellipse or a triangle: its outline (`None` when it is empty) and its rotation. `None` for another
 /// kind, or when it cannot be drawn.
 fn shape_area(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
-    let (bounds, rotation, radius) = match a {
+    enum Area {
+        Rect(f64),
+        Ellipse,
+        Triangle(f64),
+    }
+    let (bounds, rotation, area) = match a {
         Annotation::Rect {
             bounds,
             rotation,
             corner_radius,
             ..
-        } => (bounds, rotation, Some(*corner_radius)),
+        } => (bounds, rotation, Area::Rect(*corner_radius)),
         Annotation::Ellipse {
             bounds, rotation, ..
-        } => (bounds, rotation, None),
+        } => (bounds, rotation, Area::Ellipse),
+        Annotation::Triangle {
+            bounds,
+            rotation,
+            apex,
+            ..
+        } => (bounds, rotation, Area::Triangle(*apex)),
         _ => return None,
     };
     let r = sk_rect(bounds)?;
@@ -809,11 +822,21 @@ fn shape_area(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
     let tf = rotation_about(*rotation, cx, cy)?;
     let path = if r.width() <= 0.0 || r.height() <= 0.0 {
         None
-    } else if let Some(radius) = radius {
-        let radius = f(radius).unwrap_or(0.0).max(0.0);
-        rrect(r.x(), r.y(), r.width(), r.height(), radius)
     } else {
-        sk::PathBuilder::from_oval(r)
+        match area {
+            Area::Rect(radius) => {
+                let radius = f(radius).unwrap_or(0.0).max(0.0);
+                rrect(r.x(), r.y(), r.width(), r.height(), radius)
+            }
+            Area::Ellipse => sk::PathBuilder::from_oval(r),
+            Area::Triangle(apex) => {
+                let pts: Vec<_> = triangle_points(bounds, apex)
+                    .iter()
+                    .filter_map(|p| pt(*p))
+                    .collect();
+                poly(&pts, true)
+            }
+        }
     };
     Some((path, tf))
 }
@@ -1401,6 +1424,7 @@ fn draw(
             outline,
             spotlight,
             magnify,
+            highlight,
             draft,
             ..
         } => {
@@ -1411,7 +1435,8 @@ fn draw(
                 return Draw::Skipped("invalid rotation");
             }
             let radius = f(*corner_radius).unwrap_or(0.0).max(0.0);
-            if let Some(seed) = draft.filter(|_| r.width() > 0.0 && r.height() > 0.0) {
+            if let Some(seed) = draft.filter(|_| !highlight && r.width() > 0.0 && r.height() > 0.0)
+            {
                 let tight = spotlight.is_some() || magnify.is_some();
                 let w = line_width(stroke.as_ref());
                 let shape = draft::draft_rect(bounds, f64::from(radius), w, tight, seed);
@@ -1420,6 +1445,9 @@ fn draw(
             let Some(path) = rrect(r.x(), r.y(), r.width(), r.height(), radius) else {
                 return Draw::Skipped("invalid bounds");
             };
+            if *highlight {
+                return draw_highlight(cv, &path, stroke.as_ref(), *fill);
+            }
             finish_shape(
                 cv,
                 path.clone(),
@@ -1439,6 +1467,7 @@ fn draw(
             outline,
             spotlight,
             magnify,
+            highlight,
             draft,
             ..
         } => {
@@ -1448,7 +1477,8 @@ fn draw(
             if set_rotation(cv, *rotation, rect_center(&r)).is_none() {
                 return Draw::Skipped("invalid rotation");
             }
-            if let Some(seed) = draft.filter(|_| r.width() > 0.0 && r.height() > 0.0) {
+            if let Some(seed) = draft.filter(|_| !highlight && r.width() > 0.0 && r.height() > 0.0)
+            {
                 let tight = spotlight.is_some() || magnify.is_some();
                 let shape = draft::draft_ellipse(bounds, line_width(stroke.as_ref()), tight, seed);
                 return finish_draft(cv, &shape, bounds, seed, stroke.as_ref(), *fill, *outline);
@@ -1456,6 +1486,9 @@ fn draw(
             let Some(path) = sk::PathBuilder::from_oval(r) else {
                 return Draw::Skipped("invalid bounds");
             };
+            if *highlight {
+                return draw_highlight(cv, &path, stroke.as_ref(), *fill);
+            }
             finish_shape(
                 cv,
                 path.clone(),
@@ -1474,6 +1507,9 @@ fn draw(
             apex,
             rotation,
             outline,
+            highlight,
+            spotlight,
+            draft,
             ..
         } => {
             let Some(r) = sk_rect(bounds) else {
@@ -1482,6 +1518,17 @@ fn draw(
             if set_rotation(cv, *rotation, rect_center(&r)).is_none() {
                 return Draw::Skipped("invalid rotation");
             }
+            if let Some(seed) = draft.filter(|_| !highlight && r.width() > 0.0 && r.height() > 0.0)
+            {
+                let shape = draft::draft_triangle(
+                    bounds,
+                    *apex,
+                    line_width(stroke.as_ref()),
+                    spotlight.is_some(),
+                    seed,
+                );
+                return finish_draft(cv, &shape, bounds, seed, stroke.as_ref(), *fill, *outline);
+            }
             let pts: Vec<_> = triangle_points(bounds, *apex)
                 .iter()
                 .filter_map(|p| pt(*p))
@@ -1489,6 +1536,9 @@ fn draw(
             let Some(path) = (pts.len() == 3).then(|| poly(&pts, true)).flatten() else {
                 return Draw::Skipped("invalid bounds");
             };
+            if *highlight {
+                return draw_highlight(cv, &path, stroke.as_ref(), *fill);
+            }
             finish_shape(
                 cv,
                 path.clone(),
@@ -2043,7 +2093,7 @@ fn halo_silhouette(glyph: &sk::Pixmap, color: Color, o: f32) -> sk::Pixmap {
 }
 
 /// The corners of a triangle before its rotation: top, bottom right, bottom left (`trianglePoints` in the app).
-fn triangle_points(b: &Rect, apex: f64) -> [Point; 3] {
+pub(crate) fn triangle_points(b: &Rect, apex: f64) -> [Point; 3] {
     let k = if apex.is_finite() {
         apex.clamp(0.0, 1.0)
     } else {
@@ -2058,6 +2108,28 @@ fn triangle_points(b: &Rect, apex: f64) -> [Point; 3] {
     ]
 }
 
+/// Opacity of a highlight (`HIGHLIGHT_ALPHA` in the app).
+const HIGHLIGHT_ALPHA: u8 = 115;
+
+/// A shape that is a highlight: only its area, translucent, in the color of the line it does not draw.
+fn draw_highlight(
+    cv: &mut Canvas,
+    path: &sk::Path,
+    stroke: Option<&crate::model::Stroke>,
+    fill: Option<Color>,
+) -> Draw {
+    if let Some(c) = stroke.map(|s| s.color).or(fill) {
+        cv.fill_path(
+            path,
+            Color {
+                a: HIGHLIGHT_ALPHA,
+                ..c
+            },
+        );
+    }
+    Draw::Done
+}
+
 /// Width of the line of a shape; 0 without one.
 fn line_width(stroke: Option<&crate::model::Stroke>) -> f64 {
     stroke
@@ -2065,7 +2137,7 @@ fn line_width(stroke: Option<&crate::model::Stroke>) -> f64 {
         .map_or(0.0, |(_, w)| f64::from(w))
 }
 
-/// [`finish_shape`] for a rectangle or an ellipse in the Draft style.
+/// [`finish_shape`] for a rectangle, an ellipse or a triangle in the Draft style.
 fn finish_draft(
     cv: &mut Canvas,
     shape: &draft::DraftShape,
