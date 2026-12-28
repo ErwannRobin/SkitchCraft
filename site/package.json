@@ -19,6 +19,6 @@
     "disposable": "node scripts/disposable-domains.mjs"
   },
   "devDependencies": {
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.177.0"
   }
 }
