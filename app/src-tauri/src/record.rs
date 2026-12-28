@@ -1191,14 +1191,9 @@ fn open_camera(app: &AppHandle, area: PhysRect) -> Result<(), CmdError> {
     .map(|_| ())
 }
 
-/// Opens the studio windows over the recorded `area`: the drawing overlay (clicks go through it until drawing
-/// is turned on), then the camera bubble above it.
-fn open_studio(
-    app: &AppHandle,
-    state: &RecordState,
-    area: PhysRect,
-    options: RecordOptions,
-) -> Result<(), CmdError> {
+/// Sets what `studio_info` answers for a recording of `area` that starts with `options`. Runs before any studio window
+/// opens: the bar reads it only once, when its page starts, so the camera already counts as open here.
+fn set_studio(state: &RecordState, area: PhysRect, options: &RecordOptions) {
     let caps = sc_capture::capabilities();
     let info = StudioInfo {
         area: area.logical(),
@@ -1208,7 +1203,7 @@ fn open_studio(
         mic_device: options.mic_device.clone(),
         system_audio: options.system_audio,
         can_system_audio: caps.video_system_audio,
-        camera: false,
+        camera: options.camera,
         pointer: if caps.video_hide_pointer {
             options.pointer
         } else {
@@ -1218,26 +1213,36 @@ fn open_studio(
     };
     if let Ok(mut s) = state.studio.lock() {
         *s = Some(Studio {
-            info: info.clone(),
+            info,
             area,
             camera_full: false,
         });
     }
+}
+
+/// Opens the studio windows over the recorded `area` (after [`set_studio`]): the drawing overlay (clicks go through it
+/// until drawing is turned on), then the camera bubble above it.
+fn open_studio(
+    app: &AppHandle,
+    state: &RecordState,
+    area: PhysRect,
+    camera: bool,
+) -> Result<(), CmdError> {
     let draw = studio_window(app, DRAW_LABEL, "Drawing", area, false, false, None)?;
     let _ = draw.set_ignore_cursor_events(true);
     // the selection's handles and the drawing mode's frame: on screen, not in the video, never in the way of a click
     let ui = studio_window(app, UI_LABEL, "Selection", area, false, true, None)?;
     let _ = ui.set_ignore_cursor_events(true);
     // macOS draws the big pointer itself (the system pointer, scaled); elsewhere the overlay draws it
-    if info.can_hide_pointer && !sc_capture::record::system_big_pointer() {
+    if sc_capture::capabilities().video_hide_pointer && !sc_capture::record::system_big_pointer() {
         follow_pointer(app.clone(), &draw, state.pointer.clone());
     }
-    if options.camera {
-        open_camera(app, area)?;
+    if camera && let Err(e) = open_camera(app, area) {
+        log::warn!("camera bubble: {}", e.message);
         if let Ok(mut s) = state.studio.lock()
             && let Some(st) = s.as_mut()
         {
-            st.info.camera = true;
+            st.info.camera = false;
         }
     }
     order_studio(app, false);
@@ -1717,11 +1722,13 @@ async fn run(
         });
     }
     state.active.store(true, Ordering::SeqCst);
+    // the system picker (Wayland) does not tell the area: the studio covers the screen
+    let studio_area = rect.unwrap_or(screen);
+    set_studio(state, studio_area, &options);
     if let Err(e) = open_bar(app, &screen, rect) {
         log::warn!("recording bar: {}", e.message);
     }
-    // the system picker (Wayland) does not tell the area: the studio covers the screen
-    if let Err(e) = open_studio(app, state, rect.unwrap_or(screen), options) {
+    if let Err(e) = open_studio(app, state, studio_area, options.camera) {
         log::warn!("recording studio: {}", e.message);
     }
     // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
@@ -2906,6 +2913,27 @@ mod tests {
         assert_eq!(at(99.0, 100.0), None);
         assert_eq!(at(500.0, 100.0), None);
         assert_eq!(at(200.0, 350.0), None);
+    }
+
+    #[test]
+    fn the_bar_reads_the_camera_as_on_before_its_window_opens() {
+        let area = PhysRect {
+            x: 0.0,
+            y: 0.0,
+            w: 800.0,
+            h: 600.0,
+            scale: 1.0,
+        };
+        for camera in [true, false] {
+            let state = RecordState::default();
+            let options = RecordOptions {
+                camera,
+                ..Default::default()
+            };
+            super::set_studio(&state, area, &options);
+            let studio = state.studio.lock().unwrap();
+            assert_eq!(studio.as_ref().unwrap().info.camera, camera);
+        }
     }
 
     #[test]
