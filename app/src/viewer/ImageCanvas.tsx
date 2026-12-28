@@ -489,8 +489,17 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   useEffect(() => setCursor(annotating ? 'crosshair' : selecting ? 'default' : 'grab'), [annotating, selecting]);
 
   const local = (e: { clientX: number; clientY: number }) => { const r = wrap.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  // A mouse may report many moves per frame: each reaches the tool, in one render just before the frame is painted.
+  const moves = useRef<{ list: [Point, ToolPointerCtx][]; raf: number }>({ list: [], raf: 0 });
+  const takeMoves = () => { const m = moves.current, list = m.list; cancelAnimationFrame(m.raf); m.raf = 0; m.list = []; return list; };
+  const flushMoves = () => { for (const [p, ctx] of takeMoves()) cb.current.onToolMove(p, ctx); };
+  const queueMove = (p: Point, ctx: ToolPointerCtx) => {
+    const m = moves.current;
+    m.list.push([p, ctx]);
+    if (!m.raf) m.raf = requestAnimationFrame(() => flushSync(flushMoves));
+  };
   const flushRefit = () => { if (refitPending.current) { refitPending.current = false; if (fitMode.current) fit(); } };
-  const cancelDrag = () => { const d = drag.current; drag.current = null; if (d?.mode === 'tool') cb.current.onToolCancel(); flushRefit(); };
+  const cancelDrag = () => { takeMoves(); const d = drag.current; drag.current = null; if (d?.mode === 'tool') cb.current.onToolCancel(); flushRefit(); };
   const toImg = (e: { clientX: number; clientY: number }) => screenToImage(viewR.current, vpR.current, local(e));
   const tctx = (e: { shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean }): ToolPointerCtx =>
     ({ scale: viewR.current.scale, shift: e.shiftKey, alt: e.altKey, mod: IS_MAC ? e.metaKey : e.ctrlKey });
@@ -551,10 +560,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           return;
         }
         if (d.mode === 'pan') { const l = local(e); interact(); apply(pan(viewR.current, l.x - d.x, l.y - d.y)); d.x = l.x; d.y = l.y; }
-        else cb.current.onToolMove(toImg(e), tctx(e));
+        else queueMove(toImg(e), tctx(e));
       }}
       onPointerUp={(e) => {
         if (e.pointerType === 'touch') { touches.current.delete(e.pointerId); if (touch0.current) { endTouchGesture(); return; } }
+        flushMoves();
         const d = drag.current; drag.current = null;
         if (d?.mode === 'tool') cb.current.onToolUp(toImg(e), tctx(e));
         flushRefit();

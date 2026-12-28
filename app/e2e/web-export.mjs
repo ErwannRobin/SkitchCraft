@@ -247,12 +247,13 @@ try {
   const base = await exported('opened after another picture', W, H, samples);
 
   // ---- 3. edits, then the export again
-  const place = () => page.evaluate(() => {
+  // while things change the magnifiers are drawn by the live scene (src/annotate/LiveScene.tsx): the layer has them again after
+  const place = () => page.waitForSelector('.live-scene', { state: 'detached' }).then(() => page.evaluate(() => {
     const layer = document.querySelector('svg.annot-layer'), m = layer.querySelector(':scope > g').getScreenCTM();
     const top = [...layer.querySelectorAll('g.magnifier')].filter((g) => !g.parentElement.closest('g.magnifier'));
     const clip = top[0].querySelector(':scope > clipPath rect'), redactions = [...layer.querySelectorAll('rect.redaction-solid')];
     return { ctm: [m.a, m.d, m.e, m.f], redactions: redactions.map((r) => `${r.getAttribute('x')},${r.getAttribute('y')}`).join(' '), lens: [Number(clip.getAttribute('x')), Number(clip.getAttribute('y'))] };
-  });
+  }));
   const start = await place();
   const drag = async (from, by) => {
     const on = ([x, y]) => [start.ctm[2] + x * start.ctm[0], start.ctm[3] + y * start.ctm[1]];
@@ -270,8 +271,13 @@ try {
   await page.keyboard.press('Escape');
   await settled('hidden', n);
   await exported('a magnifier moved', W, H, { 'm1, moved: the redaction, enlarged': { at: [84, 79], shows: BLACK }, 'm1, moved: the picture': { at: [130, 110], shows: GROUND }, 'm2': samples['m2: the pixelated redaction, enlarged'] });
+  // moved again and exported in the same instant, while the layer does not hold the magnifiers: the export waits for them
+  await drag([104, 89], [4, 0]);
+  if (!await page.evaluate(() => !!document.querySelector('.live-scene'))) failures.push('the live scene did not draw the magnifier being moved');
+  await exported('exported in the instant of a move', W, H, { 'm1, moved again: the redaction, enlarged': { at: [84, 79], shows: BLACK }, 'm1, moved again: the picture': { at: [130, 110], shows: GROUND }, 'm2': samples['m2: the pixelated redaction, enlarged'] });
   await page.keyboard.press('Control+z');
-  await page.waitForFunction(([x, y]) => { const c = document.querySelector('svg.annot-layer g.magnifier > clipPath rect'); return Number(c.getAttribute('x')) === x && Number(c.getAttribute('y')) === y; }, start.lens, { timeout: 10_000 }).catch(() => failures.push('the move of the magnifier was not undone'));
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(([x, y]) => { const c = document.querySelector('svg.annot-layer g.magnifier > clipPath rect'); return !!c && Number(c.getAttribute('x')) === x && Number(c.getAttribute('y')) === y; }, start.lens, { timeout: 10_000 }).catch(() => failures.push('the move of the magnifier was not undone'));
   // the redaction that sticks out of m9, moved 17 px right and 6 px down (what it hid shows, on the picture and in m9), then
   // put back
   await drag([510, 385], [17, 6]);

@@ -2,12 +2,13 @@
 // the image's own tiles so it matches the export. Tiles are cached and shared, so once they are loaded the preview
 // follows the pointer frame by frame; while the first tiles load, the last preview stays (stretched) instead of a
 // placeholder.
-import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { Annotation, ImageSummary, Rect } from '../lib/types';
 import { annotationBounds, pivotOf, snapRect } from './geometry';
 import { blockAverages, blockSizeFor, eraseFill, eraseFillRound, pickLevel } from './pixelate';
 import { burnRedactions, hiddenArea, spread, type Burn, type Fill } from './patch';
-import { patchWaiting } from './patchPending';
+import { patchLoading, patchWaiting } from './patchPending';
+import { pngDataUrl, storedPng } from './storedPng';
 import type { AnimationPlayer, FrameData } from './animationPlayer';
 
 export type Fetch = (docId: number, level: number, col: number, row: number, signal?: AbortSignal) => Promise<ArrayBuffer>;
@@ -48,14 +49,16 @@ interface Job {
    * time, so its pixels are a power of two wide whatever its width; a reduced frame rounds its width and its height
    * apart). The burn of the redactions needs to know which picture px a pixel of the copy is made of. */
   exact?: boolean;
+  /** The level to read, in place of the one that suits the region. */
+  level?: number;
 }
 /** `s`, `sy`: the copy's scale across and down the picture (the same, but for an `exact` job). */
 type Gathered = { ready: true; s: number; sy: number; lvW: number; lvH: number; lx0: number; ly0: number; rw: number; rh: number; px: Uint8ClampedArray };
 /** Level pixels of `region` grown by `pad`, or the tile requests still missing. */
-function gather(fetch: Fetch, { doc, region, mode, block, maxTiles, exact }: Job): Gathered | { ready: false; wait: Promise<unknown> } {
+function gather(fetch: Fetch, { doc, region, mode, block, maxTiles, exact, level }: Job): Gathered | { ready: false; wait: Promise<unknown> } {
   // "remove" is smooth: a level about 128 px across the area is plenty
   const want = mode === 'erase' ? Math.max(1, Math.max(region.width, region.height) / 128) : block;
-  const L = pickLevel(doc.levels, doc.width, doc.tileSize, region, want, maxTiles);
+  const L = level ?? pickLevel(doc.levels, doc.width, doc.tileSize, region, want, maxTiles);
   const lv = doc.levels[L], T = doc.tileSize, s = exact ? 1 / 2 ** L : lv.width / doc.width, pad = mode === 'erase' ? 1 : 0;
   const lx0 = Math.max(0, Math.floor(region.x * s) - pad), ly0 = Math.max(0, Math.floor(region.y * s) - pad);
   const lx1 = Math.min(lv.width, Math.max(lx0 + 1, Math.ceil((region.x + region.width) * s) + pad));
@@ -122,7 +125,7 @@ function withLayers(g: Gathered, layers: ImageLayer[]): Gathered | { ready: fals
   const waits = imgs.filter((i): i is Promise<unknown> => i instanceof Promise);
   if (waits.length) return { ready: false, wait: Promise.all(waits) };
   canvas.width = g.rw; canvas.height = g.rh;
-  const c = canvas.getContext('2d'); if (!c) return g;
+  const c = canvas.getContext('2d', { willReadFrequently: true }); if (!c) return g;
   c.putImageData(new ImageData(new Uint8ClampedArray(g.px), g.rw, g.rh), 0, 0);
   layers.forEach((l, i) => {
     const b = l.bounds, p = pivotOf(l)!;
@@ -139,7 +142,7 @@ const canvas = typeof document === 'undefined' ? null : document.createElement('
 function toUrl(data: Uint8ClampedArray, w: number, h: number): string | null {
   if (!canvas || w < 1 || h < 1) return null;
   canvas.width = w; canvas.height = h;
-  const g = canvas.getContext('2d'); if (!g) return null;
+  const g = canvas.getContext('2d', { willReadFrequently: true }); if (!g) return null;
   g.putImageData(new ImageData(new Uint8ClampedArray(data), w, h), 0, 0);
   return canvas.toDataURL();
 }
@@ -187,6 +190,18 @@ function compute(fetch: Fetch, job: Job, frame: FrameData | null): (Fill & { smo
   return w < 1 || h < 1 ? null : { data, dw: w, dh: h, x: ax0 / g.s, y: ay0 / g.s, w: w / g.s, h: h / g.s, smooth: true };
 }
 
+/** The frame of the animation on screen, -1 without one (rendered again as it plays). */
+export function useFrameIndex(player: AnimationPlayer | null | undefined): number {
+  const [fi, setFi] = useState(() => (player?.info() ? player.index() : -1));
+  useEffect(() => {
+    if (!player) { setFi(-1); return; }
+    const on = () => setFi(player.info() ? player.index() : -1);
+    on();
+    return player.subscribe(on);
+  }, [player]);
+  return fi;
+}
+
 const done = new Map<string, Preview>();
 /** Enough for every frame of a few obscured areas of an animation. */
 const DONE_MAX = 512;
@@ -201,14 +216,7 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
   /** Image layers: drawn into the picture before it is obscured. */
   layers?: ImageLayer[];
 }) {
-  // the frame on screen (re-rendered as the animation plays)
-  const [fi, setFi] = useState(() => (player?.info() ? player.index() : -1));
-  useEffect(() => {
-    if (!player) { setFi(-1); return; }
-    const on = () => setFi(player.info() ? player.index() : -1);
-    on();
-    return player.subscribe(on);
-  }, [player]);
+  const fi = useFrameIndex(player);
   const planned = doc ? redactionJob(doc, bounds, mode, round, layers, fi) : null;
   const r = planned?.job.region ?? bounds, block = planned?.job.block ?? blockSizeFor(bounds.width, bounds.height);
   const over = { list: planned?.job.layers ?? [] }, key = planned?.key ?? '';
@@ -291,14 +299,18 @@ export function patchPlan(doc: ImageSummary, grown: Rect, redactions: readonly R
   return { r, layers: over.list, all: layers, hidden, mask };
 }
 
+export type PatchPlan = ReturnType<typeof patchPlan>;
+/** The pixels of a patch (rw x rh, straight RGBA) and the box they fill, in document px. */
+export interface PatchPixels { px: Uint8ClampedArray; rw: number; rh: number; x: number; y: number; w: number; h: number }
+
 /**
  * The patch now, when every tile is cached; otherwise what is still to come. The picture (or the frame on screen), the
  * image layers over it, then every redaction that touches it burned in (annotate/patch.ts), whatever their place in
  * the list: the picture a magnifier enlarges never holds a pixel a redaction hides.
  */
-function buildPatch(fetch: Fetch, doc: ImageSummary, plan: ReturnType<typeof patchPlan>, frame: FrameData | null, fi: number): Omit<Patch, 'key' | 'mask'> | { wait: Promise<unknown> } | null {
+export function buildPatch(fetch: Fetch, doc: ImageSummary, plan: PatchPlan, frame: FrameData | null, fi: number, level?: number): PatchPixels | { wait: Promise<unknown> } | null {
   const inside = snapRect(plan.r, doc.width, doc.height);
-  const job: Job = { doc, region: inside, mode: 'pixelate', block: 1, layers: plan.layers, round: false, maxTiles: PATCH_TILES, exact: true };
+  const job: Job = { doc, region: inside, mode: 'pixelate', block: 1, layers: plan.layers, round: false, maxTiles: PATCH_TILES, exact: true, level };
   let raw: Gathered = { ready: true, s: 1, sy: 1, lvW: doc.width, lvH: doc.height, lx0: 0, ly0: 0, rw: 0, rh: 0, px: new Uint8ClampedArray(0) };
   if (inside.width >= 1 && inside.height >= 1) {
     const got = frame ? gatherFrame(frame, job) : gather(fetch, job);
@@ -318,8 +330,7 @@ function buildPatch(fetch: Fetch, doc: ImageSummary, plan: ReturnType<typeof pat
   }
   if (waits.length) return { wait: Promise.all(waits) };
   burnRedactions(g, burns);
-  const url = toUrl(g.px, g.rw, g.rh);
-  return url ? { url, x: g.lx0 / g.s, y: g.ly0 / g.sy, w: g.rw / g.s, h: g.rh / g.sy } : null;
+  return g.rw < 1 || g.rh < 1 ? null : { px: g.px, rw: g.rw, rh: g.rh, x: g.lx0 / g.s, y: g.ly0 / g.sy, w: g.rw / g.s, h: g.rh / g.sy };
 }
 
 /**
@@ -337,13 +348,7 @@ export const PicturePatch = memo(function PicturePatch({ region, doc, fetchRef, 
   /** Image layers: part of the picture, drawn into the patch before the redactions. */
   layers?: readonly ImageLayer[];
 }) {
-  const [fi, setFi] = useState(() => (player?.info() ? player.index() : -1));
-  useEffect(() => {
-    if (!player) { setFi(-1); return; }
-    const on = () => setFi(player.info() ? player.index() : -1);
-    on();
-    return player.subscribe(on);
-  }, [player]);
+  const fi = useFrameIndex(player);
   // bumped when tiles this patch waited for have arrived
   const [tick, setTick] = useState(0);
   // a pixel more on each side (smoothing reads the neighbors), then out to the grid, then cut to the picture
@@ -361,7 +366,7 @@ export const PicturePatch = memo(function PicturePatch({ region, doc, fetchRef, 
     const res = buildPatch(f, doc, plan, fi >= 0 && player ? player.frame(fi) : null, fi);
     if (!res) return { built: null, waiting: false };
     if ('wait' in res) { void res.wait.then(() => setTick((n) => n + 1)); return { built: null, waiting: true }; }
-    const patch: Patch = { key, mask, ...res };
+    const { px, rw, rh, ...at } = res, patch: Patch = { key, mask, url: pngDataUrl(storedPng(px, rw, rh)), ...at };
     if (patches.size > PATCH_MAX) patches.delete(patches.keys().next().value as string);
     patches.set(key, patch);
     return { built: patch, waiting: false };
@@ -374,6 +379,15 @@ export const PicturePatch = memo(function PicturePatch({ region, doc, fetchRef, 
   // until the next patch is ready the last one stays where its pixels are, but only one made with the same layers and
   // redactions: a patch from before a redaction was added or moved is never shown
   const pv = built ?? (key && last.current?.mask === mask ? last.current : null);
+  // the page's own layer takes the place of the moving one once its pictures are loaded (annotate/useLiveScene.ts)
+  const url = pv?.url, loaded = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!url) return;
+    const end = patchLoading();
+    loaded.current = end;
+    return end;
+  }, [url]);
   if (!pv) return null;
-  return <image href={pv.url} x={pv.x} y={pv.y} width={pv.w} height={pv.h} preserveAspectRatio="none" style={{ imageRendering: 'auto' }} />;
+  const onLoad = () => loaded.current?.();
+  return <image href={pv.url} onLoad={onLoad} onError={onLoad} x={pv.x} y={pv.y} width={pv.w} height={pv.h} preserveAspectRatio="none" style={{ imageRendering: 'auto' }} />;
 });
