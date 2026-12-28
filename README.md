@@ -79,7 +79,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 ### ✏️ Annotate
 - **Arrows**, straight or curved, with Skitch-style tapered heads.
 - **Text** with an automatic halo, so it stays readable on busy pictures.
-- **Shapes**: rectangles (rounded or not), ellipses and triangles, outlined, filled or as a highlight.
+- **Shapes**: rectangles (rounded or not), ellipses and triangles (drag the top corner for any form), outlined, filled or as a highlight.
 - **Smart draw** (a choice of the pen): draw an arrow (straight, curved or S-shaped), a box, a circle or a triangle by hand and it becomes a clean shape. Wrong guess? Undo brings your drawing back and suggests other shapes.
 - **Pen and highlighter**, **step numbers** (1, 2, 3…) for tutorials.
 - **Spotlight**: dim everything except one or more areas (rectangle, ellipse or triangle), with adjustable strength.
