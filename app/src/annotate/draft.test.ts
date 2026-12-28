@@ -21,7 +21,7 @@ describe('draft geometry', () => {
     for (const c of cases) {
       const v = c as unknown as { points: Point[]; bounds: Rect; apex: number; radius: number; width: number; tight: boolean; start: Point; end: Point; via: Point | null; via2: Point | null; head: boolean; center: Point; corner: number; at: Point; text: boolean; scale: number; shift: [number, number]; least: number };
       if (c.kind === 'grain') { expect(draftGrain(v.at, v.width, v.text, c.seed)).toEqual({ anchor: v.at, scale: v.scale, shift: v.shift, least: v.least }); continue; }
-      const shape = c.kind === 'rect' ? draftRect(v.bounds, v.radius, v.width, v.tight, c.seed) : c.kind === 'ellipse' ? draftEllipse(v.bounds, v.width, v.tight, c.seed) : c.kind === 'triangle' ? draftTriangle(v.bounds, v.apex, v.width, c.seed) : null;
+      const shape = c.kind === 'rect' ? draftRect(v.bounds, v.radius, v.width, v.tight, c.seed) : c.kind === 'ellipse' ? draftEllipse(v.bounds, v.width, v.tight, c.seed) : c.kind === 'triangle' ? draftTriangle(v.bounds, v.apex, v.width, v.tight, c.seed) : null;
       const got = shape ? [shape.area, ...shape.strokes] : c.kind === 'pen' ? draftStroke(v.points, v.width, c.seed)
         : [c.kind === 'arrow' ? draftArrow(v.start, v.end, v.via, v.via2, v.width, v.head, c.seed)! : c.kind === 'disc' ? draftDisc(v.center, v.radius, c.seed) : draftPill(v.bounds, v.corner, v.radius, c.seed)];
       const label = `${c.kind} ${c.name} ${c.seed}`;
@@ -39,7 +39,7 @@ describe('draft geometry', () => {
     for (let seed = 0; seed < 20; seed++) {
       for (let w = 2; w < 400; w += 7) {
         const b = (width: number): Rect => ({ x: 0, y: 0, width, height: 80 });
-        for (const f of [(x: number) => draftRect(b(x), 0, 6, false, seed), (x: number) => draftRect(b(x), 12, 6, false, seed), (x: number) => draftEllipse(b(x), 6, false, seed), (x: number) => draftTriangle(b(x), 0.3, 6, seed)]) {
+        for (const f of [(x: number) => draftRect(b(x), 0, 6, false, seed), (x: number) => draftRect(b(x), 12, 6, false, seed), (x: number) => draftEllipse(b(x), 6, false, seed), (x: number) => draftTriangle(b(x), 0.3, 6, false, seed)]) {
           expect(maxGap(f(w).strokes.flat(), f(w + 0.01).strokes.flat())).toBeLessThan(0.03);
         }
         for (const head of [true, false]) {

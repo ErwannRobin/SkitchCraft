@@ -1,4 +1,4 @@
-// Spotlights: rectangles and ellipses with a `spotlight` strength. Everything but their areas is darkened. All the spotlights of a picture share ONE dim layer with a hole
+// Spotlights: rectangles, ellipses and triangles with a `spotlight` strength. Everything but their areas is darkened. All the spotlights of a picture share ONE dim layer with a hole
 // each, so two spotlights never darken each other's area and nothing is darkened twice. The layer sits just
 // under the first spotlight of the list (it darkens the picture and the annotations before it; the rest stays bright) and takes
 // that spotlight's strength. A spotlight that cannot be drawn (see `isDrawable`) counts for nothing. The exporter follows
@@ -6,8 +6,8 @@
 import type { Annotation, Rect } from '../lib/types';
 import { SPOTLIGHT_DIM } from './toolState';
 
-export type Spotlight = Extract<Annotation, { kind: 'rect' | 'ellipse' }> & { spotlight: number };
-export const isSpotlight = (a: Annotation): a is Spotlight => (a.kind === 'rect' || a.kind === 'ellipse') && a.spotlight != null;
+export type Spotlight = Extract<Annotation, { kind: 'rect' | 'ellipse' | 'triangle' }> & { spotlight: number };
+export const isSpotlight = (a: Annotation): a is Spotlight => (a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'triangle') && a.spotlight != null;
 
 /** A dim strength as the layer uses it: 0..1 (anything that is not a number: the default). */
 export const clampDim = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : SPOTLIGHT_DIM.default);

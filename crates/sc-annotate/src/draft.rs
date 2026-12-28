@@ -241,10 +241,16 @@ fn loop_shape(
 }
 
 /// Separate lines, one per side of the shape with the corners `clean` (clockwise, `b` around them), that cross at the
-/// corners.
-fn sharp_shape(clean: &[Point], b: &Rect, w: f64, tight: bool, rnd: &mut Random) -> DraftShape {
+/// corners. `amp`: how far they stray.
+fn sharp_shape(
+    clean: &[Point],
+    b: &Rect,
+    w: f64,
+    amp: f64,
+    tight: bool,
+    rnd: &mut Random,
+) -> DraftShape {
     const SIDE: usize = 24;
-    let amp = stray_of(b, w, tight);
     let corners: Vec<_> = clean
         .iter()
         .map(|c| {
@@ -320,7 +326,14 @@ pub fn draft_rect(
             (bounds.x, y1),
         ]
         .map(|(x, y)| Point { x, y });
-        sharp_shape(&corners, bounds, width, tight, &mut rnd)
+        sharp_shape(
+            &corners,
+            bounds,
+            width,
+            stray_of(bounds, width, tight),
+            tight,
+            &mut rnd,
+        )
     }
 }
 
@@ -333,9 +346,15 @@ pub fn draft_ellipse(bounds: &Rect, width: f64, tight: bool, seed: u32) -> Draft
 }
 
 /// A draft triangle with a line `width` wide, its top corner `apex` of the way from left to right.
-pub fn draft_triangle(bounds: &Rect, apex: f64, width: f64, seed: u32) -> DraftShape {
+/// `tight` as for [`draft_rect`].
+pub fn draft_triangle(bounds: &Rect, apex: f64, width: f64, tight: bool, seed: u32) -> DraftShape {
     let corners = triangle_points(bounds, apex);
-    sharp_shape(&corners, bounds, width, false, &mut Random(seed))
+    // a corner that moves takes its slanted sides along: less room for a line that must cover the clean edge
+    let mut amp = stray_of(bounds, width, tight);
+    if tight {
+        amp = amp.min(0.22 * width);
+    }
+    sharp_shape(&corners, bounds, width, amp, tight, &mut Random(seed))
 }
 
 /// The disc of a draft marker or stamp: a closed outline.

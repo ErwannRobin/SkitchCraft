@@ -148,9 +148,8 @@ function loopShape(spots: Spot[], from: number, overlap: number, b: Rect, w: num
 }
 
 const SIDE = 24;
-/** Separate lines, one per side of the shape with the corners `clean` (clockwise, `b` around them), that cross at the corners. */
-function sharpShape(clean: Point[], b: Rect, w: number, tight: boolean, rnd: () => number): DraftShape {
-  const amp = strayOf(b, w, tight);
+/** Separate lines, one per side of the shape with the corners `clean` (clockwise, `b` around them), that cross at the corners. `amp`: how far they stray. */
+function sharpShape(clean: Point[], b: Rect, w: number, amp: number, tight: boolean, rnd: () => number): DraftShape {
   const corners = clean.map((p) => { const x = p.x + 0.8 * amp * (2 * rnd() - 1); return { x, y: p.y + 0.8 * amp * (2 * rnd() - 1) }; });
   const reach = Math.min(1.3 * w + 0.004 * (b.width + b.height), 0.08 * Math.min(b.width, b.height));
   const area: Point[] = [], strokes: Point[][] = [];
@@ -173,7 +172,7 @@ function sharpShape(clean: Point[], b: Rect, w: number, tight: boolean, rnd: () 
 /** A draft rectangle; `cornerRadius` 0 gives sharp corners. */
 export function draftRect(b: Rect, cornerRadius: number, w: number, tight: boolean, seed: number): DraftShape {
   const rnd = random(seed);
-  if (!(cornerRadius > 0)) return sharpShape(rectCorners(b), b, w, tight, rnd);
+  if (!(cornerRadius > 0)) return sharpShape(rectCorners(b), b, w, strayOf(b, w, tight), tight, rnd);
   const from = 6 + Math.floor(8 * rnd()); // the ends meet on the top side
   return loopShape(roundRectSpots(b, cornerRadius), from, 1, b, w, tight, rnd);
 }
@@ -182,7 +181,11 @@ export function draftEllipse(b: Rect, w: number, tight: boolean, seed: number): 
   return loopShape(ellipseSpots(b, turn), 0, 3, b, w, tight, rnd);
 }
 /** A draft triangle with its top corner `apex` of the way from left to right. */
-export const draftTriangle = (b: Rect, apex: number | undefined, w: number, seed: number): DraftShape => sharpShape(trianglePoints(b, apex), b, w, false, random(seed));
+export function draftTriangle(b: Rect, apex: number | undefined, w: number, tight: boolean, seed: number): DraftShape {
+  // a corner that moves takes its slanted sides along: less room for a line that must cover the clean edge
+  const amp = strayOf(b, w, tight);
+  return sharpShape(trianglePoints(b, apex), b, w, tight ? Math.min(amp, 0.22 * w) : amp, tight, random(seed));
+}
 /** The disc of a marker or a stamp: a closed outline. */
 export function draftDisc(c: Point, r: number, seed: number): Point[] {
   const off = wave(random(seed), [2, 3, 5], true);
@@ -284,8 +287,8 @@ export function draftStroke(points: Point[], width: number, seed: number): Point
 export function draftShapeOf(a: Extract<Annotation, { kind: 'rect' | 'ellipse' | 'triangle' }>): DraftShape | null {
   const seed = draftSeed(a), b = a.bounds, w = Math.max(0, a.stroke?.width ?? 0);
   if (seed === null || !(b.width > 0 && b.height > 0)) return null;
-  if (a.kind === 'triangle') return draftTriangle(b, a.apex, w, seed);
-  const tight = a.spotlight != null || a.magnify != null;
+  const tight = a.spotlight != null || (a.kind !== 'triangle' && a.magnify != null);
+  if (a.kind === 'triangle') return draftTriangle(b, a.apex, w, tight, seed);
   return a.kind === 'rect' ? draftRect(b, a.cornerRadius, w, tight, seed) : draftEllipse(b, w, tight, seed);
 }
 

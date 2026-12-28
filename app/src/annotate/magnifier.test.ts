@@ -12,7 +12,7 @@ import { clampZoom, isMagnifier, lensOf, MAGNIFIER_ZOOM, setMagnifierZoom, sourc
 import { measureText } from './measure';
 import { MAX_NESTING, pageTextFirst, paintStack, shownBehind, type StackEntry } from './paintStack';
 import { convertBoxShape, fillAnnotation, highlightAnnotation, magnifyAnnotation, restyleAnnotation, toolStyleFromAnnotation } from './restyle';
-import { DEFAULT_STYLE, shapeFillOf, shapeFillPatch, shapeFills } from './toolState';
+import { DEFAULT_STYLE, shapeFillOf, shapeFillPatch, shapeFills, takesFill } from './toolState';
 import { editPointMap, mapAnnotation } from './transform';
 import type { Annotator } from './useAnnotator';
 
@@ -56,6 +56,12 @@ describe('the option of the shape tool', () => {
     expect(shapeFills(false, 'outline')).toEqual(['outline', 'filled', 'highlight']);
     expect(shapeFills(false, 'magnifier')).toEqual(['outline', 'filled', 'highlight', 'magnifier']);
     expect(shapeFills(false, null)).toEqual(['outline', 'filled', 'highlight']);
+  });
+  it('is grayed out for a triangle, which takes every other choice; a line takes none', () => {
+    const fills = shapeFills(true, 'outline');
+    expect(fills.filter((f) => !takesFill('triangle', f))).toEqual(['magnifier']);
+    expect(fills.filter((f) => !takesFill('ellipse', f) || !takesFill(null, f))).toEqual([]);
+    expect(fills.filter((f) => takesFill('line', f))).toEqual([]);
   });
   it('turns a rectangle or an ellipse into a magnifier and back, and nothing else', () => {
     const filled = box('b', 0, 0, { fill: RED });

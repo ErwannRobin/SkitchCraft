@@ -32,7 +32,7 @@ export interface ToolStyle {
   shapeFill: boolean;
   /** Rect / round rect / ellipse / triangle are highlights: a translucent area without a line (never with `shapeFill`). */
   shapeHighlight: boolean;
-  /** Rect / round rect / ellipse are spotlights: everything outside them is dimmed (never with `shapeFill`). */
+  /** Rect / round rect / ellipse / triangle are spotlights: everything outside them is dimmed (never with `shapeFill`). */
   shapeSpotlight: boolean;
   /** Dim strength of the spotlights, 0..1 (the opacity of the black layer around them). */
   spotlightDim: number;
@@ -59,10 +59,12 @@ export const SPOTLIGHT_DIM = { default: 0.55, min: 0.1, max: 0.9 } as const;
 export type ShapeFill = 'outline' | 'filled' | 'highlight' | 'spotlight' | 'magnifier';
 /** Fill choices offered in advanced mode only; in simple mode one shows only while it is on, to turn it off. */
 const ADVANCED_FILLS: ShapeFill[] = ['spotlight', 'magnifier'];
-/** The fill choice as the shape `v` takes it: a triangle is no spotlight and no magnifier, only an outline then. */
-export const fillFor = (v: ShapeVariant | null, f: ShapeFill): ShapeFill => (v === 'triangle' && ADVANCED_FILLS.includes(f) ? 'outline' : f);
-export const shapeFills = (advanced: boolean, on: ShapeFill | null, v: ShapeVariant | null = null): ShapeFill[] =>
-  (['outline', 'filled', 'highlight', 'spotlight', 'magnifier'] as const).filter((f) => fillFor(v, f) === f).filter((f) => advanced || f === on || !ADVANCED_FILLS.includes(f));
+/** The fill choice as the shape `v` takes it: a triangle is no magnifier, only an outline then. */
+export const fillFor = (v: ShapeVariant | null, f: ShapeFill): ShapeFill => (v === 'triangle' && f === 'magnifier' ? 'outline' : f);
+/** Whether the shape `v` takes the fill choice `f`; one it does not take is shown grayed out. */
+export const takesFill = (v: ShapeVariant | null, f: ShapeFill): boolean => v !== 'line' && fillFor(v, f) === f;
+export const shapeFills = (advanced: boolean, on: ShapeFill | null): ShapeFill[] =>
+  (['outline', 'filled', 'highlight', 'spotlight', 'magnifier'] as const).filter((f) => advanced || f === on || !ADVANCED_FILLS.includes(f));
 type FillStyle = Pick<ToolStyle, 'shapeFill' | 'shapeHighlight' | 'shapeSpotlight' | 'shapeMagnifier'>;
 export const shapeFillOf = (s: FillStyle): ShapeFill => (s.shapeMagnifier ? 'magnifier' : s.shapeSpotlight ? 'spotlight' : s.shapeHighlight ? 'highlight' : s.shapeFill ? 'filled' : 'outline');
 export const shapeFillPatch = (f: ShapeFill): FillStyle => ({ shapeFill: f === 'filled', shapeHighlight: f === 'highlight', shapeSpotlight: f === 'spotlight', shapeMagnifier: f === 'magnifier' });

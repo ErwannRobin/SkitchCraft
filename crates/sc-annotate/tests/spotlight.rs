@@ -529,3 +529,21 @@ fn no_spotlight_no_dim() {
     run(w, h, &mut b, &[red_box("r", r(2.0, 2.0, 5.0, 5.0))]);
     assert_eq!(px(&b, w, 15, 15), BRIGHT);
 }
+
+#[test]
+fn a_triangle_keeps_only_its_inside_bright() {
+    use serde_json::json;
+    let mut a = json!({"kind": "triangle", "id": "t", "bounds": {"x": 10, "y": 10, "width": 40, "height": 40}, "apex": 0.0,
+        "stroke": null, "fill": null, "spotlight": 0.5});
+    let lit = |a: &serde_json::Value| {
+        let list: Vec<Annotation> = serde_json::from_value(json!([a])).unwrap();
+        assert_eq!(serde_json::to_value(&list[0]).unwrap()["spotlight"], 0.5);
+        let mut buf = vec![200; 60 * 60 * 4];
+        run(60, 60, &mut buf, &list);
+        [(15, 45), (45, 15), (5, 5)].map(|(x, y)| px(&buf, 60, x, y)[0] == 200)
+    };
+    // its top corner is at the left
+    assert_eq!(lit(&a), [true, false, false]);
+    a["rotation"] = json!(180);
+    assert_eq!(lit(&a), [false, true, false]);
+}

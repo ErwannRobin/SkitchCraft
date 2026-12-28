@@ -164,6 +164,7 @@ fn triangle() {
     let render = |apex: f64, rotation: f64| {
         let mut b = canvas(100, 100);
         let a = [Annotation::Triangle {
+            spotlight: None,
             id: "t".into(),
             bounds: r(10.0, 10.0, 80.0, 80.0),
             stroke: None,

@@ -56,18 +56,25 @@ fn cases() -> Vec<Value> {
             out.push(json!({"kind": "ellipse", "name": name, "bounds": b, "width": width, "tight": tight, "seed": seed, "lines": lines}));
         }
     }
-    for (name, b, apex, width, seed) in [
-        ("box", r(20.0, 30.0, 240.0, 130.0), 0.5, 6.0, 1),
-        ("right", r(-40.5, 12.25, 200.0, 90.0), 0.0, 4.0, u32::MAX),
-        ("small", r(5.0, 5.0, 14.0, 11.0), 0.8, 5.0, 77),
-        ("no line", r(0.0, 0.0, 300.0, 300.0), 0.3, 0.0, 9),
+    for (name, b, apex, width, tight, seed) in [
+        ("box", r(20.0, 30.0, 240.0, 130.0), 0.5, 6.0, false, 1),
+        (
+            "right",
+            r(-40.5, 12.25, 200.0, 90.0),
+            0.0,
+            4.0,
+            true,
+            u32::MAX,
+        ),
+        ("small", r(5.0, 5.0, 14.0, 11.0), 0.8, 5.0, true, 77),
+        ("no line", r(0.0, 0.0, 300.0, 300.0), 0.3, 0.0, false, 9),
     ] {
-        let s = draft_triangle(&b, apex, width, seed);
+        let s = draft_triangle(&b, apex, width, tight, seed);
         let lines: Vec<_> = std::iter::once(&s.area)
             .chain(&s.strokes)
             .map(|l| line(l))
             .collect();
-        out.push(json!({"kind": "triangle", "name": name, "bounds": b, "apex": apex, "width": width, "seed": seed, "lines": lines}));
+        out.push(json!({"kind": "triangle", "name": name, "bounds": b, "apex": apex, "width": width, "tight": tight, "seed": seed, "lines": lines}));
     }
     let arrows = [
         ("straight", p(10.0, 10.0), p(310.0, 90.0), None, None, 18.0),
@@ -349,6 +356,16 @@ fn a_tight_line_covers_the_clean_edge() {
             // distance to the ellipse, to first order
             let g = 2.0 * (nx / 150.0).hypot(ny / 100.0);
             assert!((nx * nx + ny * ny - 1.0).abs() / g < 3.0, "seed {seed}");
+        }
+        for apex in [0.0, 0.3, 0.5, 1.0] {
+            let corners = [p(300.0 * apex, 0.0), p(300.0, 200.0), p(0.0, 200.0)];
+            let area = draft_triangle(&b, apex, 6.0, true, seed).area;
+            for (i, q) in area.iter().enumerate() {
+                let (a, c) = (corners[i / 24], corners[(i / 24 + 1) % 3]);
+                let (dx, dy) = (c.x - a.x, c.y - a.y);
+                let d = ((q.x - a.x) * dy - (q.y - a.y) * dx).abs() / dx.hypot(dy);
+                assert!(d < 3.0, "seed {seed}: {d}");
+            }
         }
     }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
-  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, drawsHighlight, fillFor, paletteTools, shapeFillOf, shapeFillPatch, shapeFills, sizeVariant,
+  COLOR_CHOICES, OUTLINE_CHOICES, PALETTE, TOOL_KEYS, TOOLS_WITH_VARIANTS, borderFor, drawsHighlight, fillFor, paletteTools, shapeFillOf, shapeFillPatch, shapeFills, sizeVariant, takesFill,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeFill, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
 import { canBeDraft } from '../annotate/draft';
@@ -83,11 +83,10 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
   };
   const endHold = () => window.clearTimeout(hold.current.timer);
   const choose = (patch: StylePatch) => { annot.setStyle(patch); annot.setTool(tool); close(); };
-  const fillable = st.shape !== 'line';
   const [advanced] = useAdvanced();
-  const fill = fillFor(st.shape, shapeFillOf(st)), fills = shapeFills(advanced, fill, st.shape).map((id) => ({ id, label: FILL_LABEL[id] }));
+  const fill = fillFor(st.shape, shapeFillOf(st)), fills = shapeFills(advanced, fill).map((id) => ({ id, label: FILL_LABEL[id] }));
   const chooseFill = (f: ShapeFill) => {
-    if (!fillable) return;
+    if (!takesFill(st.shape, f)) return;
     annot.setStyle(shapeFillPatch(f));
     if (annot.selectedIds.length === 0) annot.setTool(tool); // keep a selection: switching tool would clear it
     close();
@@ -117,8 +116,8 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
             </button>
           ))}
           {tool === 'shape' && fills.map((f) => (
-            <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && fill === f.id} aria-disabled={!fillable} aria-label={t(f.label)}
-              title={t(f.label)} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.id)}>
+            <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={takesFill(st.shape, f.id) && fill === f.id} aria-disabled={!takesFill(st.shape, f.id)} aria-label={t(f.label)}
+              title={t(f.label)} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={takesFill(st.shape, f.id) ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.id)}>
               <GlyphIcon g={FILL_GLYPH[f.id]} />
             </button>
           ))}

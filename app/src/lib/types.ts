@@ -59,7 +59,7 @@ export interface LinkNote {
  * - arrow `head`: absent/true = a tapered arrow; false = a plain line of constant width (the Line shape), same handles and bend.
  * - arrow, rect, ellipse, triangle, marker, stamp, pen (not the highlighter) `draft`: drawn as if by hand, with the wobble of this seed (a whole number, 0 to 2^32 - 1); absent = clean.
  *   The seed is kept by the copies, so they look the same (annotate/draft.ts).
- * - rect, ellipse `spotlight`: everything outside the shape is darkened, 0..1 = the opacity of the black layer; absent = no spotlight.
+ * - rect, ellipse, triangle `spotlight`: everything outside the shape is darkened, 0..1 = the opacity of the black layer; absent = no spotlight.
  *   The spotlights of a picture share ONE dim layer with a hole each (annotate/spotlight.ts): it sits just under the first of them.
  * - rect, ellipse `magnify`: the shape shows what is behind it, that many times larger (drawn between 1 and 16); absent = no magnifier.
  *   With it, `glass`: light on it, as on a magnifying glass; `castShadow`: it casts a soft shadow (annotate/glass.ts).
@@ -72,7 +72,7 @@ export type Annotation =
   | { kind: 'arrow'; id: string; start: Point; end: Point; stroke: Stroke; via?: Point | null; via2?: Point | null; head?: boolean; outline?: Color; draft?: number }
   | { kind: 'rect'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color; highlight?: boolean; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
   | { kind: 'ellipse'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color; highlight?: boolean; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
-  | { kind: 'triangle'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; apex?: number; rotation?: number; outline?: Color; highlight?: boolean; draft?: number }
+  | { kind: 'triangle'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; apex?: number; rotation?: number; outline?: Color; highlight?: boolean; spotlight?: number; draft?: number }
   | { kind: 'text'; id: string; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color;
       /** Edits a line of the PDF page's own text in place (see `PdfLine`): `position` is where the new text sits. */
       line?: PdfLine }

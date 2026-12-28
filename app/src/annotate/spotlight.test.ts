@@ -36,6 +36,15 @@ describe('the option of the shape tool', () => {
     expect(spotlightAnnotation(on, false, 0.2)).toEqual(plain);
     expect(spotlightAnnotation(on, false, 0.2)).not.toHaveProperty('spotlight');
   });
+  it('goes on a triangle, whose own shape is the hole', () => {
+    const tri: Annotation = { kind: 'triangle', id: 't', bounds: { x: 0, y: 0, width: 40, height: 20 }, apex: 0.25, rotation: 90, stroke: STROKE, fill: null };
+    const on = spotlightAnnotation(tri, true, 0.7);
+    expect(on).toEqual({ ...tri, spotlight: 0.7 });
+    expect(spotlightAnnotation(on, false, 0.7)).toEqual(tri);
+    expect(convertBoxShape(on, 'ellipse', 2)).toMatchObject({ kind: 'ellipse', spotlight: 0.7 });
+    const html = renderToStaticMarkup(createElement(SpotlightLayer, { layer: dimLayer([on])!, area: { x: 0, y: 0, width: 90, height: 90 } }));
+    expect(html).toContain('<polygon points="10,0 40,20 0,20" fill="#000" transform="rotate(90 20 10)">');
+  });
   it('replaces the fill, which would cover the area to show', () => {
     const { spotlight: _, ...plain } = oval('a', 0, 0);
     expect(spotlightAnnotation(fillAnnotation(plain, true), true, 0.7)).toEqual({ ...plain, spotlight: 0.7 });

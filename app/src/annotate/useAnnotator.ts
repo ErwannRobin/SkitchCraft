@@ -342,7 +342,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         // the live drawing overlay has no pixels under it to enlarge
         const lens = s.shapeMagnifier && docR.current?.format !== 'live' ? { magnify: clampZoom(s.magnifierZoom), ...(s.magnifierGlass ? { glass: true } : {}), ...(s.magnifierShadow ? { castShadow: true } : {}) } : {};
         if (s.shape === 'ellipse') return marked({ kind: 'ellipse', id, bounds, stroke, fill, outline, ...lit, ...lens, ...draft });
-        if (s.shape === 'triangle') return marked({ kind: 'triangle', id, bounds, stroke, fill, outline, ...draft });
+        if (s.shape === 'triangle') return marked({ kind: 'triangle', id, bounds, stroke, fill, outline, ...lit, ...draft });
         return marked({ kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline, ...lit, ...lens, ...draft });
       }
       case 'pen':

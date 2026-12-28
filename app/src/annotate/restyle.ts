@@ -120,11 +120,11 @@ export function fillAnnotation(a: Annotation, filled: boolean): Annotation {
 }
 
 /**
- * Turn a rect / ellipse into a spotlight of strength `dim` (an outline: a fill would cover the area to show), or back.
+ * Turn a rect / ellipse / triangle into a spotlight of strength `dim` (an outline: a fill would cover the area to show), or back.
  * Other kinds, and shapes without a stroke, are untouched.
  */
 export function spotlightAnnotation(a: Annotation, on: boolean, dim: number): Annotation {
-  if ((a.kind !== 'rect' && a.kind !== 'ellipse') || on === isSpotlight(a)) return a;
+  if ((a.kind !== 'rect' && a.kind !== 'ellipse' && a.kind !== 'triangle') || on === isSpotlight(a)) return a;
   if (on) return a.stroke ? { ...a, fill: null, spotlight: dim } : a;
   const { spotlight: _, ...rest } = a;
   return rest;
@@ -255,7 +255,7 @@ export function boxShapeOf(a: Annotation): BoxShape | null {
 
 /**
  * The box `a` as another shape, same place, color, fill, border, style and turn. `w` is the line width of an old highlight
- * (it has none). A triangle is no spotlight and no magnifier: it drops them. Anything but a box is returned as is.
+ * (it has none). A triangle is no magnifier: it drops the zoom. Anything but a box is returned as is.
  */
 export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotation {
   const from = boxShapeOf(a);
@@ -264,9 +264,10 @@ export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotat
   const { id, bounds, stroke, fill, rotation, outline, draft } = box;
   const base = {
     id, bounds, stroke, fill, ...(outline ? { outline } : {}), ...(draft !== undefined ? { draft } : {}), ...(isHighlight(box) ? { highlight: true } : {}), ...(rotation ? { rotation } : {}),
+    ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}),
   };
   if (to === 'triangle') return { kind: 'triangle', ...base };
-  const lit = { ...(isSpotlight(box) ? { spotlight: box.spotlight } : {}), ...(isMagnifier(box) ? { magnify: box.magnify, ...(box.glass ? { glass: true } : {}), ...(box.castShadow ? { castShadow: true } : {}) } : {}) };
-  if (to === 'ellipse') return { kind: 'ellipse', ...base, ...lit };
-  return { kind: 'rect', ...base, cornerRadius: to === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, stroke?.width ?? w) : 0, ...lit };
+  const lens = isMagnifier(box) ? { magnify: box.magnify, ...(box.glass ? { glass: true } : {}), ...(box.castShadow ? { castShadow: true } : {}) } : {};
+  if (to === 'ellipse') return { kind: 'ellipse', ...base, ...lens };
+  return { kind: 'rect', ...base, cornerRadius: to === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, stroke?.width ?? w) : 0, ...lens };
 }

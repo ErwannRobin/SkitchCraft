@@ -792,6 +792,12 @@ pub(crate) fn cloud_document_bytes(
                 fill,
                 spotlight: Some(_),
                 ..
+            }
+            | Annotation::Triangle {
+                stroke,
+                fill,
+                spotlight: Some(_),
+                ..
             } => {
                 (*stroke, *fill) = (None, None);
                 Some(a)
@@ -799,7 +805,10 @@ pub(crate) fn cloud_document_bytes(
             _ => None,
         }));
         for a in &mut editable {
-            if let Annotation::Rect { spotlight, .. } | Annotation::Ellipse { spotlight, .. } = a {
+            if let Annotation::Rect { spotlight, .. }
+            | Annotation::Ellipse { spotlight, .. }
+            | Annotation::Triangle { spotlight, .. } = a
+            {
                 *spotlight = None;
             }
         }

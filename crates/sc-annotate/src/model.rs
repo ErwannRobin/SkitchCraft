@@ -307,6 +307,9 @@ pub enum Annotation {
         /// Highlight: only the area of the shape is drawn, in its color, translucent: no line, no halo, no Draft style.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         highlight: bool,
+        /// Spotlight, as for a rectangle.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spotlight: Option<f64>,
         /// Draft style: drawn as if by hand, with the wobble of this seed; absent = clean.
         #[serde(
             default,

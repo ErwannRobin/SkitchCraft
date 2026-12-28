@@ -137,10 +137,10 @@ describe('convertBoxShape', () => {
     expect(boxShapeOf(round)).toBe('roundRect');
     expect(convertBoxShape(rect, 'ellipse', 2)).toMatchObject({ kind: 'ellipse', id: 'r', bounds, stroke: { color: C, width: 4 }, rotation: 15 });
     const tri = convertBoxShape({ ...rect, spotlight: 0.5 }, 'triangle', 2);
-    expect(tri).toEqual({ kind: 'triangle', id: 'r', bounds, stroke: { color: C, width: 4 }, fill: null, rotation: 15 });
+    expect(tri).toEqual({ kind: 'triangle', id: 'r', bounds, stroke: { color: C, width: 4 }, fill: null, rotation: 15, spotlight: 0.5 });
     expect(boxShapeOf(tri)).toBe('triangle');
     expect(fillAnnotation(tri, true)).toMatchObject({ fill: C });
-    expect(toolStyleFromAnnotation(tri, 4)).toMatchObject({ shape: 'triangle', shapeSpotlight: false });
+    expect(toolStyleFromAnnotation(tri, 4)).toMatchObject({ shape: 'triangle', shapeSpotlight: true });
   });
   it('leaves anything but a box, and link notes, as they are', () => {
     const marker: Annotation = { kind: 'marker', id: 'm', position: { x: 0, y: 0 }, number: 1, color: C, radius: 5 };

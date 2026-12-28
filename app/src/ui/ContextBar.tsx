@@ -4,7 +4,7 @@
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, STAMPS, fillFor, shapeFillOf, shapeFillPatch, shapeFills, sizeVariant, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, STAMPS, fillFor, shapeFillOf, shapeFillPatch, shapeFills, sizeVariant, takesFill, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
 import { dimLayer, dimSlider } from '../annotate/spotlight';
 import { clampZoom, isMagnifier, zoomSlider, zoomsLabel } from '../annotate/magnifier';
 import { SCALE_CHOICES, TOLERANCE, clampTolerance, formatLength } from '../annotate/ruler';
@@ -532,7 +532,7 @@ function MagnifierOptions({ annot }: { annot: AnnotatorApi }) {
  * shape switches the selected boxes and the shape tool to it. */
 function BoxShapes({ annot, value, fill: chosen }: { annot: AnnotatorApi; value: BoxShape | null; fill: ShapeFill | null }) {
   const [advanced] = useAdvanced();
-  const fill = chosen && fillFor(value, chosen), fills = shapeFills(advanced, fill, value);
+  const fill = chosen && fillFor(value, chosen), fills = shapeFills(advanced, fill);
   return (
     <>
       <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
@@ -544,7 +544,7 @@ function BoxShapes({ annot, value, fill: chosen }: { annot: AnnotatorApi; value:
       {fill !== null && (
         <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
           {fills.map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={f === fill} className="ctx-icon" title={t(FILL_LABEL[f])} aria-label={t(FILL_LABEL[f])}
+            <button key={f} type="button" role="radio" aria-checked={f === fill} disabled={!takesFill(value, f)} className="ctx-icon" title={t(FILL_LABEL[f])} aria-label={t(FILL_LABEL[f])}
               onClick={() => annot.setStyle(shapeFillPatch(f))}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
           ))}
         </div>

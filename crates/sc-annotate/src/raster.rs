@@ -768,7 +768,9 @@ fn render_impl(
 /// The dim strength of a shape that is a spotlight.
 fn spotlight_of(a: &Annotation) -> Option<f64> {
     match a {
-        Annotation::Rect { spotlight, .. } | Annotation::Ellipse { spotlight, .. } => *spotlight,
+        Annotation::Rect { spotlight, .. }
+        | Annotation::Ellipse { spotlight, .. }
+        | Annotation::Triangle { spotlight, .. } => *spotlight,
         _ => None,
     }
 }
@@ -789,19 +791,30 @@ fn spotlight_hole(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
     shape_area(a)
 }
 
-/// The area of a rectangle or an ellipse: its outline (`None` when it is empty) and its rotation. `None` for another
+/// The area of a rectangle, an ellipse or a triangle: its outline (`None` when it is empty) and its rotation. `None` for another
 /// kind, or when it cannot be drawn.
 fn shape_area(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
-    let (bounds, rotation, radius) = match a {
+    enum Area {
+        Rect(f64),
+        Ellipse,
+        Triangle(f64),
+    }
+    let (bounds, rotation, area) = match a {
         Annotation::Rect {
             bounds,
             rotation,
             corner_radius,
             ..
-        } => (bounds, rotation, Some(*corner_radius)),
+        } => (bounds, rotation, Area::Rect(*corner_radius)),
         Annotation::Ellipse {
             bounds, rotation, ..
-        } => (bounds, rotation, None),
+        } => (bounds, rotation, Area::Ellipse),
+        Annotation::Triangle {
+            bounds,
+            rotation,
+            apex,
+            ..
+        } => (bounds, rotation, Area::Triangle(*apex)),
         _ => return None,
     };
     let r = sk_rect(bounds)?;
@@ -809,11 +822,21 @@ fn shape_area(a: &Annotation) -> Option<(Option<sk::Path>, sk::Transform)> {
     let tf = rotation_about(*rotation, cx, cy)?;
     let path = if r.width() <= 0.0 || r.height() <= 0.0 {
         None
-    } else if let Some(radius) = radius {
-        let radius = f(radius).unwrap_or(0.0).max(0.0);
-        rrect(r.x(), r.y(), r.width(), r.height(), radius)
     } else {
-        sk::PathBuilder::from_oval(r)
+        match area {
+            Area::Rect(radius) => {
+                let radius = f(radius).unwrap_or(0.0).max(0.0);
+                rrect(r.x(), r.y(), r.width(), r.height(), radius)
+            }
+            Area::Ellipse => sk::PathBuilder::from_oval(r),
+            Area::Triangle(apex) => {
+                let pts: Vec<_> = triangle_points(bounds, apex)
+                    .iter()
+                    .filter_map(|p| pt(*p))
+                    .collect();
+                poly(&pts, true)
+            }
+        }
     };
     Some((path, tf))
 }
@@ -1485,6 +1508,7 @@ fn draw(
             rotation,
             outline,
             highlight,
+            spotlight,
             draft,
             ..
         } => {
@@ -1496,7 +1520,13 @@ fn draw(
             }
             if let Some(seed) = draft.filter(|_| !highlight && r.width() > 0.0 && r.height() > 0.0)
             {
-                let shape = draft::draft_triangle(bounds, *apex, line_width(stroke.as_ref()), seed);
+                let shape = draft::draft_triangle(
+                    bounds,
+                    *apex,
+                    line_width(stroke.as_ref()),
+                    spotlight.is_some(),
+                    seed,
+                );
                 return finish_draft(cv, &shape, bounds, seed, stroke.as_ref(), *fill, *outline);
             }
             let pts: Vec<_> = triangle_points(bounds, *apex)
