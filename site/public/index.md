@@ -40,6 +40,17 @@ logos.
 Pixelate turns the area into blocks. Blend fills it with the colors around it, so the spot looks like nothing was ever
 there.
 
+### More for your screenshots
+
+- **Long pages.** On macOS, SkitchCraft scrolls an area for you and joins it into one tall picture.
+- **The same area again.** Your last area stays outlined: one click captures it once more.
+- **Backdrops.** Padding with a color or a gradient, a shadow and rounded corners.
+- **Spotlight and magnifier.** Dim everything around a detail, or enlarge it up to 6×.
+- **Measure.** Drag for a distance, or click an item for its width and height.
+- **Thousands of icons.** Search by name and use any of them as a stamp.
+- **Pin to screen.** Keep a picture above your other windows while you work.
+- **No more save dialog.** Choose a folder once, and Save writes every new picture there.
+
 ## Edit text in PDFs
 
 The text of a PDF is now real text: select it, copy it, search it. And when the contract says “invocie”, double-click
@@ -48,7 +59,7 @@ the line and retype it. It is saved back as text, in the page’s own font, not 
 ## Share. Straight from your computer.
 
 The Share button lists what you already use: copy, AirDrop, Mail, Messages, your social networks, or a folder in iCloud
-Drive or Dropbox. You see the file size before you send.
+Drive or Dropbox. The ones you use most become buttons next to Share. You see the file size before you send.
 
 Your picture goes straight from your computer to where you send it. Want a link instead? Share link puts the picture
 on SkitchCraft Cloud and copies its link. Drag the tab at the bottom of the window into a chat, and the picture goes with
@@ -76,6 +87,10 @@ If you used Skitch, you already know your way around. Here is what is new.
 - Trim and annotate videos; annotate GIF, APNG and WebP animations
 - Linux, and Windows again
 - Step numbers and emoji stickers
+- Scrolling capture, on macOS
+- Backdrops with padding, a shadow and rounded corners
+- Pictures pinned above other windows
+- Spotlight, magnifier and a measuring tool
 - Straighten, perspective, color adjustments, upscale 2× and 4×
 - Remove a background and copy text from a picture, on macOS
 - Folder filmstrip and grid, side-by-side compare, EXIF inspector
@@ -105,8 +120,8 @@ free too; its Pro plan removes the strip, gives more storage and keeps your link
 **Can SkitchCraft replace Skitch?** Yes. It keeps the quick capture, arrows and sharing of Skitch, and adds screen
 recording, PDF editing, Linux and Windows. It is an independent project, not made by Evernote.
 
-**Which systems does SkitchCraft run on?** macOS, Windows and Linux. To record the screen on Windows and Linux, ffmpeg
-must be installed. Removing a background and copying text from a picture work on macOS only for now.
+**Which systems does SkitchCraft run on?** macOS, Windows and Linux. To record the screen on Linux, ffmpeg must be
+installed. Removing a background, copying text from a picture and capturing a scrolling area work on macOS only for now.
 
 **Can SkitchCraft record my screen?** Yes. Record a region, a window or the whole screen, with your microphone and your
 camera in a bubble, and draw on the screen while it records. Then trim the video and annotate it.

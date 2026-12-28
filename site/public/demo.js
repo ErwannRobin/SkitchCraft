@@ -16,7 +16,7 @@ const SEED = [
   { kind: 'rect', x: 1418, y: 176, width: 456, height: 234, w: 10, color: pink, r: 22 },
   // at the chart's left edge: room for the longer translations before the customers card
   { kind: 'text', x: 520, y: 560, size: 58, color: pink, text: tr('Why did conversion drop?') },
-  { kind: 'arrow', a: { x: 1300, y: 540 }, via: { x: 1418, y: 462 }, b: { x: 1560, y: 425 }, w: 16, color: pink },
+  { kind: 'arrow', a: { x: 1300, y: 540 }, via: { x: 1442, y: 503 }, b: { x: 1560, y: 425 }, w: 16, color: pink },
   { kind: 'redact', x: 1874, y: 590, width: 316, height: 34 },
   { kind: 'redact', x: 1874, y: 698, width: 316, height: 34 },
   { kind: 'marker', x: 280, y: 185, r: 30, color: pink }, // 1 on Overview, in the sidebar

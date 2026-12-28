@@ -8,7 +8,7 @@ A one-page site for the public beta, with the download buttons, plus the small b
   - `app-ui.css` is generated from the app's own CSS (see below); `demos.css` lays the demos out around it.
   - `icons.js`, `ink.js`, `window.js` are the app's icons, its annotation drawing and its window markup, ported by hand.
   - `legal.js` drives the header of the privacy policy, the feedback page and the page not found (theme, language list), which copy
-    the home page's header without the command palette; a test keeps them in step.
+    the home page's header as it is; a test keeps them in step.
   - `feedback.html` (with `feedback-page.js`, `feedback-link.js` and `feedback.css`) is the feedback page: the app's
     "Send feedback" sheet on the site, with the app's look (`app-ui.css` and the sheet's rules ported by hand in
     `feedback.css`). It posts to `/api/feedback`. The app's "Continue in your browser" opens it with the draft and the
@@ -50,6 +50,9 @@ A one-page site for the public beta, with the download buttons, plus the small b
   - The home page's "On this page" pill lists its sections (`data-toc` in `index.html` and `app.js`): add a new
     section there too.
   - `nav.js` opens the header's menu on narrow screens and marks the current page.
+  - `palette.js` (with `palette.css`) is the command palette (⌘K, Ctrl+K elsewhere). The home page gives it its own
+    commands (`app.js`); every other page has those of `site-palette.js`, which `legal.js` loads, and the share pages
+    at the first ⌘K (`share-header.js`). Add a new public page there.
   - `404.html` is the page not found. Cloudflare serves the nearest `404.html` for any missing address
     (`not_found_handling` in `wrangler.jsonc`), so `/fr/nothing` gets `/fr/404.html`. Every link and file in it is
     absolute, and it is marked `noindex` and left out of the sitemap.

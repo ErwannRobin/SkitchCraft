@@ -1,0 +1,20 @@
+/* The command palette; palette.js adds this file to the page. It takes the site's colors (styles.css), or the cloud's on
+   the share pages (cloud-tokens.css). */
+.cmdk {
+  --p-fg: var(--fg, var(--sc-text)); --p-fg-2: var(--fg-2, var(--sc-text-2)); --p-rule: var(--rule, var(--sc-border));
+  width: min(560px, 100vw - 32px); margin: 14vh auto 0; padding: 0; border: 0; border-radius: 14px; color: var(--p-fg);
+  background: var(--card, var(--sc-bg)); box-shadow: 0 24px 64px rgba(0, 0, 0, .4), 0 0 0 1px var(--p-rule);
+}
+.cmdk::backdrop { background: rgba(0, 0, 0, .28); }
+.cmdk input { box-sizing: border-box; width: 100%; height: 54px; padding: 0 18px; font: inherit; font-size: 1.05rem; color: inherit; background: transparent; border: 0; border-bottom: 1px solid var(--p-rule); outline: none; }
+.cmdk input:focus-visible { outline: none; }
+.cmdk ul { list-style: none; margin: 0; padding: 6px; max-height: min(336px, 50vh); overflow: auto; }
+.cmdk li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; cursor: default; }
+.cmdk li[aria-selected="true"] { background: #2f6fe0; color: #fff; }
+.cmdk li small { font-size: .8rem; opacity: .75; white-space: nowrap; }
+.cmdk .empty { color: var(--p-fg-2); }
+.palette-foot { display: flex; gap: 18px; margin: 0; padding: 9px 14px; border-top: 1px solid var(--p-rule); font-size: .75rem; color: var(--p-fg-2); }
+.palette-foot kbd {
+  display: inline-block; min-width: 1.5em; margin-inline-end: 4px; padding: 1px 5px; text-align: center; font-size: .8em; font-weight: 600; line-height: 1.4;
+  color: var(--p-fg); background: var(--bezel, var(--sc-surface)); border: 1px solid var(--edge, var(--sc-border-strong)); border-radius: 5px; box-shadow: 0 1px 0 rgba(0, 0, 0, .2);
+}

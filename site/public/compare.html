@@ -75,6 +75,7 @@
     <img src="/img/icon.png" width="36" height="36" alt="">
     <span>SkitchCraft</span>
   </a>
+  <button class="kbd-btn" type="button" data-open-palette aria-label="Open the command palette"><kbd data-mod>⌘</kbd><kbd>K</kbd></button>
   <nav class="top-nav" id="top-nav" aria-label="Sections">
     <a data-i18n href="/#capture">Features</a>
     <a data-i18n href="/compare">Compare</a>
@@ -143,6 +144,10 @@
           <li data-i18n>Trim and annotate videos; annotate GIF, APNG and WebP animations</li>
           <li data-i18n>Linux, and Windows again</li>
           <li data-i18n>Step numbers and emoji stickers</li>
+          <li data-i18n>Scrolling capture, on macOS</li>
+          <li data-i18n>Backdrops with padding, a shadow and rounded corners</li>
+          <li data-i18n>Pictures pinned above other windows</li>
+          <li data-i18n>Spotlight, magnifier and a measuring tool</li>
           <li data-i18n>Straighten, perspective, color adjustments, upscale 2× and 4×</li>
           <li data-i18n>Remove a background and copy text from a picture, on macOS</li>
           <li data-i18n>Folder filmstrip and grid, side-by-side compare, EXIF inspector</li>
@@ -154,7 +159,7 @@
   </div>
 </section>
 
-<section class="pg-hero">
+<section class="pg-hero" id="compare-apps">
   <h1 data-i18n>How SkitchCraft compares</h1>
   <p data-i18n class="lede">The quick capture you liked in Skitch, with recording, PDFs and three systems. Free, and open source.</p>
 </section>
@@ -174,7 +179,7 @@
       <tr><th scope="row">Linux</th><td class="us"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="1"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="2"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="3"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="4"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="5"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td></tr>
       <tr><th data-i18n scope="row">Screen recording</th><td class="us"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="1"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="2"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="3"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="4"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="5"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td></tr>
       <tr><th data-i18n scope="row">Microphone and camera bubble</th><td class="us"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="1"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="2"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="3"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="4"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="5"><span class="mk mk-part" aria-hidden="true"></span><span data-i18n class="sr">partly</span></td></tr>
-      <tr><th data-i18n scope="row">Scrolling capture</th><td class="us"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="1"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="2"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="3"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="4"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="5"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td></tr>
+      <tr><th data-i18n scope="row">Scrolling capture</th><td class="us"><span class="mk mk-part" aria-hidden="true"></span><span data-i18n class="sr">partly</span></td><td data-c="1"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="2"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="3"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="4"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="5"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td></tr>
       <tr><th data-i18n scope="row">Copy text from a picture</th><td class="us"><span class="mk mk-part" aria-hidden="true"></span><span data-i18n class="sr">partly</span></td><td data-c="1"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="2"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="3"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="4"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="5"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td></tr>
       <tr><th data-i18n scope="row">Open and annotate GIFs and videos</th><td class="us"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="1"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="2"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="3"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="4"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="5"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td></tr>
       <tr><th data-i18n scope="row">Edit the text of a PDF</th><td class="us"><span class="mk mk-yes" aria-hidden="true"></span><span data-i18n class="sr">yes</span></td><td data-c="1"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="2"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="3"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="4"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td><td data-c="5"><span class="mk mk-no" aria-hidden="true"></span><span data-i18n class="sr">no</span></td></tr>
@@ -182,7 +187,7 @@
       </tbody>
     </table>
   </div>
-  <p data-i18n class="cmp-notes"><span class="mk mk-yes" aria-hidden="true"></span> yes <span class="mk mk-part" aria-hidden="true"></span> partly <span class="mk mk-no" aria-hidden="true"></span> no. Checked in December 2026 against each product’s public pages. SkitchCraft copies text from a picture on macOS only for now, and needs ffmpeg to record on Windows and Linux. Something wrong or out of date? <a href="/feedback">Tell us</a> and we correct it.</p>
+  <p data-i18n class="cmp-notes"><span class="mk mk-yes" aria-hidden="true"></span> yes <span class="mk mk-part" aria-hidden="true"></span> partly <span class="mk mk-no" aria-hidden="true"></span> no. Checked in December 2026 against each product’s public pages. SkitchCraft copies text from a picture and captures scrolling areas on macOS only for now, and needs ffmpeg to record on Linux. Something wrong or out of date? <a href="/feedback">Tell us</a> and we correct it.</p>
 </section>
 
 <section class="pg-sec cp-switch pg-bleed" aria-labelledby="one-by-one">
@@ -196,12 +201,12 @@
   <article class="cp-app" id="cleanshot-x" aria-labelledby="cleanshot-x-t">
     <div><h3 data-i18n id="cleanshot-x-t">Coming from CleanShot X</h3><p data-i18n class="cp-facts">Mac only. Paid.</p></div>
     <div class="cp-gain"><h4 data-i18n><span class="diff-mark" aria-hidden="true">+</span>You gain</h4><ul><li data-i18n>A free, open-source app</li><li data-i18n>Windows and Linux</li><li data-i18n>PDF text you can edit</li><li data-i18n>A folder viewer</li><li data-i18n>Marks that last the whole length of a video</li></ul></div>
-    <div class="cp-miss"><h4 data-i18n><span class="diff-mark" aria-hidden="true">~</span>Not in SkitchCraft yet</h4><ul><li data-i18n>Scrolling capture</li><li data-i18n>Floating screenshots</li><li data-i18n>Automatic zooms in recordings</li></ul></div>
+    <div class="cp-miss"><h4 data-i18n><span class="diff-mark" aria-hidden="true">~</span>Not in SkitchCraft yet</h4><ul><li data-i18n>Automatic zooms in recordings</li></ul></div>
   </article>
   <article class="cp-app" id="shottr" aria-labelledby="shottr-t">
     <div><h3 data-i18n id="shottr-t">Coming from Shottr</h3><p data-i18n class="cp-facts">Mac only. Free with reminders, or a paid license.</p></div>
     <div class="cp-gain"><h4 data-i18n><span class="diff-mark" aria-hidden="true">+</span>You gain</h4><ul><li data-i18n>Screen recording, with your microphone and camera</li><li data-i18n>PDFs you can mark up and edit</li><li data-i18n>Windows and Linux</li></ul></div>
-    <div class="cp-miss"><h4 data-i18n><span class="diff-mark" aria-hidden="true">~</span>Not in SkitchCraft yet</h4><ul><li data-i18n>Scrolling capture</li><li data-i18n>A pixel ruler</li><li data-i18n>Pinned screenshots</li></ul></div>
+    <div class="cp-miss"><h4 data-i18n><span class="diff-mark" aria-hidden="true">~</span>Good to know</h4><ul><li data-i18n>Scrolling capture and the measuring tool are in advanced mode</li></ul></div>
   </article>
   <article class="cp-app" id="flameshot" aria-labelledby="flameshot-t">
     <div><h3 data-i18n id="flameshot-t">Coming from Flameshot</h3><p data-i18n class="cp-facts">Linux, Windows and macOS. Free and open source.</p></div>
@@ -211,7 +216,7 @@
   <article class="cp-app" id="sharex" aria-labelledby="sharex-t">
     <div><h3 data-i18n id="sharex-t">Coming from ShareX</h3><p data-i18n class="cp-facts">Windows only. Free and open source.</p></div>
     <div class="cp-gain"><h4 data-i18n><span class="diff-mark" aria-hidden="true">+</span>You gain</h4><ul><li data-i18n>One window with six tools, ready without any setup</li><li data-i18n>The same app on Mac and Linux, for the people you work with</li><li data-i18n>PDF text you can edit</li></ul></div>
-    <div class="cp-miss"><h4 data-i18n><span class="diff-mark" aria-hidden="true">~</span>Not in SkitchCraft yet</h4><ul><li data-i18n>Scrolling capture</li><li data-i18n>Automated steps after a capture</li></ul></div>
+    <div class="cp-miss"><h4 data-i18n><span class="diff-mark" aria-hidden="true">~</span>Not in SkitchCraft yet</h4><ul><li data-i18n>Scrolling capture on Windows</li><li data-i18n>Automated steps after a capture</li></ul></div>
   </article>
 </section>
 
@@ -233,5 +238,6 @@
     <span data-i18n>SkitchCraft is an independent project. It is not affiliated with Evernote, Skitch or any other product named on this page. Skitch is a trademark of its owner.</span>
   </footer>
 </main>
+
 </body>
 </html>
