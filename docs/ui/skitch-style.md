@@ -84,6 +84,9 @@ The annotation workspace mirrors the layout and interaction model of the classic
 ## Selection and transform handles
 
 - **Single element with a box** (rect, ellipse, triangle, highlight, redaction): 8 resize handles in the element's own (rotated) frame, plus a rotate handle (redactions: no rotate handle).
+- **Triangle:** also a round handle on its top corner, in place of the resize handle it covers. Dragging it moves that corner alone (⇧: only along the base), so
+  the triangle can be of any form. It snaps over the middle and the ends of the base within 6 screen px, in simple mode too (⌘ or Ctrl held: no snapping).
+  Dragged past an end of the base, the longest side becomes the base, and the box turns with it.
 - **Text, marker, stamp, emoji:** 4 corner handles that scale uniformly, keeping the opposite corner in place (⌥: around the center), plus a rotate handle.
 - **Arrow:** handles on both ends and a **bend handle** at the curve's midpoint (`via`). Dragging the bend handle curves the arrow; double-clicking it straightens the arrow. An arrow with two bends has two of them (`via`, `via2`); double-clicking either removes both. Dragging an end keeps the bends' relative position.
 - **Pen:** box with 4 corner handles (uniform scale) and a rotate handle.

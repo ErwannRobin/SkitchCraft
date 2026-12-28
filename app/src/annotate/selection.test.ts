@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { arrangeList } from './arrange';
+import { rectCenter, rotatePoint, trianglePoints } from './geometry';
 import { measureText } from './measure';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, moveArrowEnd, selectionCenter, selectionFrame, selectionHandles, type HandleDrag,
@@ -123,6 +124,41 @@ describe('handle drags', () => {
   it('the bend handle sets via', () => {
     const out = applyHandleDrag({ k: 'bend' }, drag([arrow], ['ar']), { x: 40, y: -20 })[0] as typeof arrow;
     expect(out.via).toEqual({ x: 40, y: -20 });
+  });
+});
+
+describe('top corner of a triangle', () => {
+  type Triangle = Extract<Annotation, { kind: 'triangle' }>;
+  const tri = (extra: Partial<Triangle> = {}): Triangle => ({ kind: 'triangle', id: 't', bounds: { x: 0, y: 0, width: 100, height: 60 }, stroke: { color: C, width: 4 }, fill: null, ...extra });
+  const corners = (a: Triangle) => trianglePoints(a.bounds, a.apex).map((p) => rotatePoint(p, rectCenter(a.bounds), a.rotation ?? 0));
+  const to = (a: Triangle, p: { x: number; y: number }, shift = false) => applyHandleDrag({ k: 'top' }, drag([a], ['t'], shift), p)[0] as Triangle;
+  const has = (a: Triangle, p: { x: number; y: number }) => expect(Math.min(...corners(a).map((c) => Math.hypot(c.x - p.x, c.y - p.y)))).toBeLessThan(1e-6);
+
+  it('has a handle on it, in place of the resize handle it covers', () => {
+    const kinds = (a: Triangle) => selectionHandles([a], 1, measureText).flatMap((x) => (x.kind.k === 'resize' ? [x.kind.h] : []));
+    const top = (a: Triangle) => selectionHandles([a], 1, measureText).find((x) => x.kind.k === 'top')!.at;
+    expect(top(tri())).toEqual({ x: 50, y: 0 }); expect(kinds(tri())).not.toContain('n'); expect(kinds(tri())).toHaveLength(7);
+    expect(top(tri({ apex: 0.25 }))).toEqual({ x: 25, y: 0 }); expect(kinds(tri({ apex: 0.25 }))).toHaveLength(8);
+    expect(kinds(tri({ apex: 0 }))).not.toContain('nw');
+    expect(selectionHandles([rect('r', 0)], 1, measureText).some((x) => x.kind.k === 'top')).toBe(false);
+  });
+  it('slides left and right over the base, which stays in place', () => {
+    expect(to(tri(), { x: 20, y: 0 })).toEqual(tri({ apex: 0.2 }));
+    expect(to(tri({ apex: 0.2 }), { x: 50, y: 0 })).toEqual(tri());
+    expect(to(tri(), { x: 80, y: -40 })).toEqual(tri({ apex: 0.8, bounds: { x: 0, y: -40, width: 100, height: 100 } }));
+  });
+  it('keeps the height with Shift', () => {
+    expect(to(tri(), { x: 20, y: -35 }, true)).toEqual(tri({ apex: 0.2 }));
+  });
+  it('follows the pointer anywhere, turned or not, the two other corners fixed', () => {
+    for (const a of [tri(), tri({ rotation: 30, apex: 0.3 })]) {
+      const [, r, l] = corners(a);
+      for (const p of [{ x: 160, y: 5 }, { x: -70, y: 20 }, { x: 40, y: 130 }]) {
+        const b = to(a, p);
+        for (const q of [p, r, l]) has(b, q);
+        expect(b.stroke).toEqual(a.stroke);
+      }
+    }
   });
 });
 

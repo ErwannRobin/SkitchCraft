@@ -7,7 +7,7 @@ import { arrangeList } from './arrange';
 import { arrowBends, bendCount, type BendCount } from './arrowPath';
 import { bakeLines } from './bakeLine';
 import { cropCursor, cropPressAt, drawWithRatio, nearestSnapRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop } from './cropRatio';
-import { resizeRect } from './geometry';
+import { resizeRect, rotatePoint } from './geometry';
 import {
   ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, roundedCornerRadius, isRotatable, hitTest, hitTopmost, newId, normRect,
   straightenArrow, translateAnnotation, type HandleId,
@@ -39,7 +39,7 @@ import {
 import { probeItem } from './rulerPixels';
 import type { Fetch } from './PixelatePreview';
 import {
-  applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCenter, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
+  applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCenter, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, topCornerAt, type HandleDrag, type HandleKind,
 } from './selection';
 import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, borderFor, highlightInk, sizeVariant, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
@@ -499,7 +499,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const t = toolR.current;
     if (t !== 'text' && editorR.current) return; // the blur is committing it
     if (t === 'select') { downSelect(p0, ctx); return; }
-    // Drawing tools: the selection's handles (resize, rotate, bend) and its elements stay grabbable without leaving the tool.
+    // Drawing tools: the selection's handles (resize, rotate, bend, top corner) and its elements stay grabbable without leaving the tool.
     if (GRAB_TOOLS.has(t)) {
       const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
       if (hd) { startHandleDrag(hd, ctx); return; }
@@ -576,6 +576,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   /** The pointer of a resize or scale drag, moved so the dragged edges line up with similar elements (advanced mode). */
   const snapHandle = (dg: Extract<Drag, { t: 'handle' }>, p: Point, shift: boolean, ctx?: ToolPointerCtx): Point => {
     const kind = dg.kind, f = dg.d.frame;
+    if (kind.k === 'top' && f && !ctx?.mod) {
+      // in every mode, the top corner of a triangle snaps over the middle and the ends of its base; the others only in advanced mode
+      const others = snapping(ctx) && !f.rotation ? (dg.snap ??= snapBasis(dg.base, dg.d.ids)).targets : [];
+      const local = rotatePoint(topCornerAt(f, p, shift), f.pivot, -f.rotation);
+      const r = snapPoint(local, [{ box: f.box, only: 'x' }, ...others], SNAP_TOLERANCE_PX / viewScale.current, shift ? 'x' : undefined);
+      setSnapGuides(f.rotation ? [] : r.guides);
+      return rotatePoint(r.p, f.pivot, f.rotation);
+    }
     // a corner dragged with ⇧ keeps the proportions: snapping one edge would pull the other off
     const free = kind.k === 'scale' || (kind.k === 'resize' && !(shift && kind.h.length === 2));
     if (!snapping(ctx) || !free || !f || f.rotation) { setSnapGuides([]); return p; }
