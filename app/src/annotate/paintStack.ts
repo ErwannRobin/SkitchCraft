@@ -40,10 +40,16 @@ export function paintStack(ordered: Annotation[], o: { dimAt?: string; draft?: A
   return out;
 }
 
-/** The area an annotation may paint on: its body, its halo and the tail of its shadow (a generous bound). */
-function reach(a: Annotation, measure?: Measure): Rect {
+const reaches = new WeakMap<Annotation, Rect>();
+/** The area an annotation may paint on: its body, its halo and the tail of its shadow (a generous bound). Kept: an annotation
+ * is never changed in place, and what stands still is asked for at every step of a drag. */
+export function reach(a: Annotation, measure?: Measure): Rect {
+  const hit = reaches.get(a);
+  if (hit) return hit;
   const b = drawnBounds(a, measure), pad = 0.7 * Math.min(b.width, b.height);
-  return padRect(b, (Number.isFinite(pad) ? pad : 0) + 2);
+  const r = padRect(b, (Number.isFinite(pad) ? pad : 0) + 2);
+  reaches.set(a, r);
+  return r;
 }
 
 /** True for what belongs to the picture itself: the image layers and the redactions. A magnifier shows them through its
@@ -59,17 +65,18 @@ export const MAX_NESTING = 3;
  * For every entry of the stack, null when it is not a magnifier that can be drawn, else the places in the stack of what it
  * shows besides the picture: the entries under it that reach its `source`, in order. The dim layer always counts (it
  * covers the picture); what is above the magnifier never does, itself included. The image layers and the redactions are not
- * listed: they are in the picture shown. Worked out once for a stack, not at each drawing of each magnifier.
+ * listed: they are in the picture shown. `room`: also what is that far from the `source`, in parts of its size. Worked out once for a stack, not at each drawing of each magnifier.
  */
-export function shownBehind(stack: StackEntry[], measure?: Measure): (number[] | null)[] {
+export function shownBehind(stack: StackEntry[], measure?: Measure, room = 0): (number[] | null)[] {
   if (!stack.some((e) => e.t === 'item' && isMagnifier(e.a))) return stack.map(() => null);
-  const reaches = stack.map((e) => (e.t === 'dim' || inPicture(e) ? null : reach(e.a, measure)));
+  const areas = stack.map((e) => (e.t === 'dim' || inPicture(e) ? null : reach(e.a, measure)));
   return stack.map((e, index) => {
-    const source = e.t === 'item' && isMagnifier(e.a) ? lensOf(e.a)?.source : null;
-    if (!source) return null;
+    const shown = e.t === 'item' && isMagnifier(e.a) ? lensOf(e.a)?.source : null;
+    if (!shown) return null;
+    const source = room ? { x: shown.x - room * shown.width, y: shown.y - room * shown.height, width: (1 + 2 * room) * shown.width, height: (1 + 2 * room) * shown.height } : shown;
     const under: number[] = [];
     for (let i = 0; i < index; i++) {
-      const r = reaches[i];
+      const r = areas[i];
       if (stack[i].t === 'dim' || (r && rectsIntersect(r, source))) under.push(i);
     }
     return under;

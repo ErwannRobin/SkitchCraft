@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
 import type { Annotation, Rect } from '../lib/types';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
@@ -11,7 +11,10 @@ import { RulerShapes } from './RulerOverlay';
 import { SpotlightLayer } from './SpotlightLayer';
 import { dimLayer } from './spotlight';
 import { MagnifierItem } from './MagnifierItem';
-import { isMagnifier } from './magnifier';
+import { isMagnifier, lensOf } from './magnifier';
+import { warmCells, type PictureSource } from './LivePicture';
+import { LiveEntries, type Scene } from './LiveScene';
+import { useLiveScene } from './useLiveScene';
 import { measureText } from './measure';
 import { MAX_NESTING, pageTextFirst, paintStack, shownBehind, type StackEntry } from './paintStack';
 import type { Annotator } from './useAnnotator';
@@ -30,6 +33,10 @@ function copyFor(a: Annotation, suffix: string): Annotation {
   if (!c) byScope.set(suffix, c = { ...a, id: `${a.id}${suffix}` });
   return c;
 }
+
+const HIDDEN = { display: 'none' } as const;
+/** How far past what a magnifier shows its scene is ready, in parts of its size. */
+const ROOM = 0.5;
 
 interface Props {
   view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx; player?: AnimationPlayer | null;
@@ -114,10 +121,48 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const isEntry = (e: StackEntry) => e.t === 'item' && e.a.id === ordered[lastRedaction]?.id;
   const split = stack.findIndex(isEntry) + 1, top = split + (draftRedaction ? 1 : 0);
   const end = stack.length - (draft && !draftRedaction ? 1 : 0);
-  const run = (from: number, to: number) => to > from && (
-    <g clipPath={cut} data-backdrop-cut={cut ? '' : undefined}>
+  const run = (from: number, to: number, hide = false) => to > from && (
+    <g style={hide ? HIDDEN : undefined} clipPath={cut} data-backdrop-cut={cut ? '' : undefined}>
       {stack.slice(from, to).map((e, k) => draw(e, from + k, 0, ''))}
     </g>
+  );
+  // From the first magnifier up, everything is drawn by the live scene while anything changes: in this layer, one SVG,
+  // the browser would paint all that the magnifiers enlarge again at every step (LiveScene.tsx).
+  const first = stack.findIndex((_, i) => behind[i]), from = first < 0 ? stack.length : Math.max(first, top);
+  const phase = useLiveScene(first >= 0 && chrome && !fade, an.transforming || !!draft || ctx.interacting,
+    [stack, dim, dimArea, layers, paintClip, tilt, s, tx, ty, vp.width, vp.height]);
+  const live = phase !== 'layer', dpr = globalThis.devicePixelRatio || 1;
+  const src = useMemo((): PictureSource => ({ doc: ctx.doc, fetchRef, player, redactions, layers }), [ctx.doc, player, redactions, layers]);
+  const near = useMemo(() => (live ? shownBehind(stack, measureText, ROOM) : behind), [live, stack, behind]);
+  const scene: Scene = { stack, behind: near, src, dim, dimArea };
+  const places = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, k) => a + k);
+  // the tiles the first frame of a move needs, read while nothing moves
+  useEffect(() => {
+    const fetch = fetchRef.current;
+    if (live || first < 0 || !fetch) return;
+    const wait = window.setTimeout(() => {
+      for (const e of stack) { const l = e.t === 'item' && isMagnifier(e.a) ? lensOf(e.a) : null; if (l) warmCells(fetch, ctx.doc, l.source, s * l.zoom * dpr); }
+    }, 100);
+    return () => window.clearTimeout(wait);
+  }, [live, first, stack, ctx.doc, s, dpr]);
+  const cx = ctx.doc.width / 2, cy = ctx.doc.height / 2;
+  const world = `translate(${tx}px, ${ty}px) scale(${s})${tilt ? ` translate(${cx}px, ${cy}px) rotate(${tilt}deg) translate(${-cx}px, ${-cy}px)` : ''}`;
+  const worldStyle = { position: 'absolute', left: 0, top: 0, transformOrigin: '0 0', transform: world } as const;
+  // drawn over the annotations
+  const over = (
+    <>
+      {editor?.line && <rect x={editor.line.box.x} y={editor.line.box.y} width={editor.line.box.width} height={editor.line.box.height}
+        fill={`rgb(${editor.line.paper.r}, ${editor.line.paper.g}, ${editor.line.paper.b})`} />}
+      {chrome && <SelectionOverlay sel={selected} s={s} />}
+      {chrome && <SnapGuidesOverlay guides={an.snapGuides} s={s} />}
+      {chrome && marquee && <MarqueeOverlay rect={marquee} s={s} shape={an.marqueeShape} />}
+      {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} shape={an.pixelShape} />}
+      {/* an applied crop is shown by cutting the picture to it (App); the crop tool shows it as a box over the whole picture */}
+      {cropDraft && <CropOverlay doc={ctx.doc} rect={cropDraft} s={s} />}
+      {/* the Measure tool's overlay: never part of the document (its readout is drawn by the app, outside the crop's clip) */}
+      {chrome && an.tool === 'measure' && an.ruler && <RulerShapes m={an.ruler} s={s} />}
+      {chrome && an.tool === 'measure' && an.rulerHover && <RulerShapes m={an.rulerHover} s={s} preview />}
+    </>
   );
   return (
     <>
@@ -135,22 +180,27 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           {run(0, split)}
           {/* a redaction draft sits with the redactions, below every other annotation but the image layers (as once committed) */}
           {draftRedaction && draw(stack[split], split, 0, '')}
-          {run(top, end)}
-          {end < stack.length && draw(stack[end], end, 0, '')}
+          {run(top, Math.min(from, end))}
+          {phase !== 'live' && run(from, end, live)}
+          {end < stack.length && (!live || end < from) && draw(stack[end], end, 0, '')}
           </g>
-          {editor?.line && <rect x={editor.line.box.x} y={editor.line.box.y} width={editor.line.box.width} height={editor.line.box.height}
-            fill={`rgb(${editor.line.paper.r}, ${editor.line.paper.g}, ${editor.line.paper.b})`} />}
-          {chrome && <SelectionOverlay sel={selected} s={s} />}
-          {chrome && <SnapGuidesOverlay guides={an.snapGuides} s={s} />}
-          {chrome && marquee && <MarqueeOverlay rect={marquee} s={s} shape={an.marqueeShape} />}
-          {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} shape={an.pixelShape} />}
-          {/* an applied crop is shown by cutting the picture to it (App); the crop tool shows it as a box over the whole picture */}
-          {cropDraft && <CropOverlay doc={ctx.doc} rect={cropDraft} s={s} />}
-          {/* the Measure tool's overlay: never part of the document (its readout is drawn by the app, outside the crop's clip) */}
-          {chrome && an.tool === 'measure' && an.ruler && <RulerShapes m={an.ruler} s={s} />}
-          {chrome && an.tool === 'measure' && an.rulerHover && <RulerShapes m={an.rulerHover} s={s} preview />}
+          {!live && over}
         </g>
       </svg>
+      {live && (
+        <>
+          <div className="live-scene" aria-hidden="true" style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
+            <div style={{ ...worldStyle, clipPath: paintClip ? `path(evenodd, "${paintClip}")` : undefined }}>
+              <LiveEntries at={places(from, end)} scene={scene} px={s * dpr} depth={0} scope="~live" />
+            </div>
+            {/* what is being drawn is never cut by the corners of a backdrop */}
+            {end < stack.length && end >= from && <div style={worldStyle}><LiveEntries at={[end]} scene={scene} px={s * dpr} depth={0} scope="~live" /></div>}
+          </div>
+          <svg width={vp.width} height={vp.height} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, overflow: 'hidden', pointerEvents: 'none' }}>
+            <g transform={`matrix(${s} 0 0 ${s} ${tx} ${ty})`}>{over}</g>
+          </svg>
+        </>
+      )}
       {editor && <TextEditor ed={editor} view={view} vp={vp} onCommit={an.commitText} onCancel={an.cancelText} />}
     </>
   );

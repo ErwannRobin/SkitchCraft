@@ -1380,6 +1380,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setPictureScale: (v: number) => { const n = v > 0 && Number.isFinite(v) ? v : 1; pictureScaleR.current = n; setPictureScaleState(n); },
     /** The reader of the picture's tiles, for the Measure tool's edge search (null: none). */
     setTileFetch: (f: Fetch | null) => { tileFetchR.current = f; },
+    /** The selection is being moved, resized or turned. */
+    transforming,
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring
     displayDoc, canvasBindings,
