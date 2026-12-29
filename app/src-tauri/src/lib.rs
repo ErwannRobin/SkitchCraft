@@ -306,6 +306,7 @@ pub fn run() {
             capture::clipboard_image_layer,
             capture::clipboard_files,
             commands::image_file_layer,
+            commands::open_layer_image,
             record::record_screen,
             record::record_region_picked,
             record::record_screen_picked,

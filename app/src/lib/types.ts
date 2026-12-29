@@ -50,6 +50,19 @@ export interface LinkNote {
   removed?: boolean;
 }
 
+/** The base picture of one language: a PNG data URL and its size in px. */
+export interface LanguagePicture { src: string; width: number; height: number }
+/** The languages of a document (issue #258): codes of `LANGUAGES` (i18n). */
+export interface DocumentLanguages {
+  /** The language of the main texts and picture: what the other languages fall back to. */
+  main: string;
+  others: string[];
+  /** The other languages that have a base picture of their own. */
+  pictures?: Record<string, LanguagePicture>;
+  /** The language the annotation list reads in now, when it is not the main one. Never written in a file. */
+  shown?: string;
+}
+
 /**
  * Annotation model v3 (contract: docs/phase0/prototype-architecture.md, "sc-annotate").
  * - `rotation`: degrees, clockwise on screen, around the kind's pivot (absent = 0).
@@ -74,6 +87,8 @@ export type Annotation =
   | { kind: 'ellipse'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color; highlight?: boolean; spotlight?: number; magnify?: number; glass?: boolean; castShadow?: boolean; draft?: number }
   | { kind: 'triangle'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; apex?: number; rotation?: number; outline?: Color; highlight?: boolean; spotlight?: number; draft?: number }
   | { kind: 'text'; id: string; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color;
+      /** The text in the document's other languages, by code; a language without one reads as the main language. */
+      texts?: Record<string, string>;
       /** Edits a line of the PDF page's own text in place (see `PdfLine`): `position` is where the new text sits. */
       line?: PdfLine }
   | { kind: 'marker'; id: string; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color; draft?: number }
@@ -83,7 +98,9 @@ export type Annotation =
   | { kind: 'emoji'; id: string; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
   | { kind: 'highlight'; id: string; bounds: Rect; color: Color; rotation?: number;
       /** Makes it a link note, not something the user sees (see `LinkNote`). */
-      link?: LinkNote }
+      link?: LinkNote;
+      /** Makes it the note that carries the document's languages, not something the user sees (see languages/languages.ts). */
+      languages?: DocumentLanguages }
   | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' | 'erase'; /** pixelate / erase; default rect */ shape?: 'rect' | 'ellipse' }
   | { kind: 'pen'; id: string; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color; draft?: number }
   /** A pasted or lifted picture drawn over the base image, stretched to `bounds`. `src` is a `data:image/png;base64,` URL.

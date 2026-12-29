@@ -8,7 +8,7 @@ import type { NotifyType } from '../ui/notifications';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { ZERO_ADJUSTMENTS, isIdentityAdjust } from './adjust';
-import { commandDisabledReason, type ImageCommand } from './commands';
+import { LANGUAGE_PICTURE_REASON, commandDisabledReason, type ImageCommand } from './commands';
 import { rotateAngleDims } from './editDims';
 import {
   clampMargins, clampPoint, extendPreset, extendProblem, insetQuad, isConvexQuad, type ExtendPreset, type Margins,
@@ -138,8 +138,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const docId = displayDoc?.docId ?? null;
 
   const disabledReason = useCallback(
-    (cmd: ImageCommand) => commandDisabledReason(cmd, { doc: displayDoc, busy: job !== null, capabilities, layers: targets.length }),
-    [displayDoc, job, capabilities, targets.length],
+    (cmd: ImageCommand) => commandDisabledReason(cmd, { doc: displayDoc, busy: job !== null, capabilities, layers: targets.length, languagePicture: !!opts.annotator.languagePicture }),
+    [displayDoc, job, capabilities, targets.length, opts.annotator.languagePicture],
   );
 
   /** Runs one job with the busy gate held; `work` reports failures by throwing. */
@@ -198,6 +198,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const runEdit = useCallback((op: EditOp, after?: (s: ImageSummary) => void, opts?: RunOpts) => {
     const doc = latest.current.displayDoc;
     if (!doc) { opts?.done?.(false); return; }
+    // the crop tool, the pixel selection and the rotation gesture come here without the menu's disabled reason
+    if (latest.current.annotator.languagePicture) { latest.current.notify('edit', t(LANGUAGE_PICTURE_REASON)); opts?.done?.(false); return; }
     const { title, running } = opTitle(op);
     const startEpoch = epoch.current;
     const region = opts?.region ?? null;
@@ -310,7 +312,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
 
   const run = useCallback((cmd: ImageCommand) => {
     const a = latest.current.annotator, layers = selectedLayers(a.annotations, a.selectedIds), ids = layers.map((l) => l.id);
-    if (commandDisabledReason(cmd, { doc: latest.current.displayDoc, busy: busyRef.current, capabilities, layers: layers.length }) !== null) return;
+    if (commandDisabledReason(cmd, { doc: latest.current.displayDoc, busy: busyRef.current, capabilities, layers: layers.length, languagePicture: !!latest.current.annotator.languagePicture }) !== null) return;
     if (layers.length) {
       switch (cmd) {
         case 'removeBackground': return runLayers({ op: 'removeBackground', method: 'auto' }, ids);

@@ -819,7 +819,7 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
         out.push({ kind: 'emoji', ...at(a.center.x, a.center.y), text: a.glyph, width: a.size, height: a.size, rotation: a.rotation });
         break;
       case 'highlight':
-        if (a.link) break;
+        if (a.link || a.languages) break;
         out.push({ kind: 'highlight', ...box(a.bounds), color: hex(a.color), rotation: a.rotation });
         break;
       case 'redaction':

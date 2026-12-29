@@ -222,17 +222,18 @@ export const sameBackdrop = (a: Backdrop | null | undefined, b: Backdrop | null 
   (a ?? null) === (b ?? null) || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
 
 /** The newest `.skitchcraft` version this app reads; a newer file is refused ("saved by a newer SkitchCraft"). `DOC_VERSION` in commands.rs. */
-export const DOCUMENT_VERSION = 4;
+export const DOCUMENT_VERSION = 5;
 
 /**
- * The `.skitchcraft` version a document asks for: 4 with a triangle (an older app does not know it),
+ * The `.skitchcraft` version a document asks for: 5 with several languages (an older app would lose track of the
+ * translations, and could share the picture of a language without its redactions), else 4 with a triangle (an older app does not know it),
  * else 3 with a two-bend arrow (an older app would draw it with one bend),
  * else 2 with a backdrop (an app that only reads version 1 would drop it without a word and lose it at the next save:
  * it refuses the file as "saved by a newer SkitchCraft" instead), else 1. Same rule
  * as `document_version` in app/src-tauri/src/commands.rs: a document is written with the lowest version that reads it.
  */
 export const documentVersion = (b: Backdrop | null | undefined, annotations: readonly Annotation[]): number =>
-  annotations.some((a) => a.kind === 'triangle') ? 4 : annotations.some((a) => a.kind === 'arrow' && a.via && a.via2) ? 3 : b ? 2 : 1;
+  annotations.some((a) => a.kind === 'highlight' && a.languages) ? 5 : annotations.some((a) => a.kind === 'triangle') ? 4 : annotations.some((a) => a.kind === 'arrow' && a.via && a.via2) ? 3 : b ? 2 : 1;
 
 const LAST_KEY = 'sc.backdrop.last';
 /** The backdrop last applied, to start the next one from (the first preset until then). */

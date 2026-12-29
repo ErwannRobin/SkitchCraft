@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Annotation, Backdrop, Color, ImageSummary, PdfLine, Point, Rect, RegionShape } from '../lib/types';
 import type { PdfLineHit } from '../viewer/pdfLine';
 import type { ToolPointerCtx } from '../viewer/ImageCanvas';
+import { fitsPicture, languagesOf } from '../languages/languages';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { arrangeList } from './arrange';
 import { arrowBends, bendCount, type BendCount } from './arrowPath';
@@ -13,7 +14,7 @@ import {
   straightenArrow, translateAnnotation, type HandleId,
 } from './geometry';
 import {
-  EMPTY_HISTORY, historyCommit, historyDocIds, historyForget, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, historyUndoImageEdit, isRedoOf, type History,
+  EMPTY_HISTORY, historyCommit, historyDocIds, historyForget, historyPush, historyRedo, historySetBackdrop, historyShowLanguage, historySetCrop, historyUndo, historyUndoImageEdit, isRedoOf, type History,
 } from './history';
 import { measureText } from './measure';
 import { nextStepNumber, normalizeSteps, setNextStep as shiftToNextStep, setStepNumber as renumberStep, MIN_STEP, MAX_STEP } from './steps';
@@ -225,7 +226,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   /** Where the pointer last moved during a drag, so a modifier pressed or released mid-drag updates it at once. */
   const lastMoveR = useRef<{ p: Point; ctx: ToolPointerCtx } | null>(null);
 
-  const displayDoc = h.image ?? navDoc;
+  /** The picture the document is made of: the file, or the result of its image edits. */
+  const mainDoc = h.image ?? navDoc;
+  /** The base picture of the language shown, open in the engine (App opens it), and the data it was opened from. */
+  const [languageDoc, setLanguageDoc] = useState<{ src: string; doc: ImageSummary } | null>(null);
+  const languages = useMemo(() => languagesOf(h.list), [h.list]);
+  const languagePicture = languages?.shown ? languages.pictures?.[languages.shown] ?? null : null;
+  const displayDoc = languagePicture && mainDoc && languageDoc?.src === languagePicture.src && fitsPicture(languagePicture, mainDoc) ? languageDoc.doc : mainDoc;
   const hR = useRef(h); hR.current = h;
   const toolR = useRef(tool); toolR.current = tool;
   const styleR = useRef(style); styleR.current = style;
@@ -1392,7 +1399,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     transforming,
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring
-    displayDoc, canvasBindings,
+    displayDoc, mainDoc, canvasBindings,
+    /** The document's languages (null: only one), the picture of the one shown (null: the main picture), and its open document. */
+    languages, languagePicture, languageDoc, setLanguageDoc,
+    /** Reads the whole history in `lang`. Not an undo step: only the view changes. */
+    showLanguage: (lang: string) => stepHistory((s) => { const n = historyShowLanguage(s, lang); return n === s ? null : n; }),
+    /** A change of the document's languages (languages/languages.ts): one undo step, none when nothing changes. */
+    changeLanguages: (fn: (l: Annotation[]) => Annotation[]) => commit((s) => { const list = fn(s.list); return list === s.list ? s : historyPush(s, list); }),
     draft, editor, marquee, marqueeShape, docSize: displayDoc,
     cancelText, commitText,
     addDemo: () => { const d = docR.current; if (d) push((l) => [...l, ...demoAnnotations(d.width, d.height)]); },

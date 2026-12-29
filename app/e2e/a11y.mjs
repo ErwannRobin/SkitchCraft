@@ -31,6 +31,15 @@ async function openBackdrop(p) {
   await p.waitForSelector('.backdrop-bar');
 }
 
+/** The Languages panel, opened from the command palette, with French added next to the main language. */
+async function openLanguages(p) {
+  await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0');
+  await p.keyboard.type('Languages'); await p.keyboard.press('Enter');
+  const added = p.locator('.languages-bar select').nth(1);
+  await added.selectOption((await p.locator('.languages-bar select').first().inputValue()) === 'fr' ? 'de' : 'fr');
+  await p.waitForFunction(() => document.querySelectorAll('.languages-bar button').length > 2);
+}
+
 /** Advanced mode, the shape tool with its magnifier option, then with `draw` a magnifier drawn with a drag in the middle of
  * the picture and picked with a click inside it. */
 async function magnifier(p, draw) {
@@ -109,6 +118,9 @@ const SCENES = [
   })),
   { name: 'backdrop panel, color picker', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await openBackdrop(p); await p.click('.backdrop-bar .ctx-sw'); await p.waitForSelector('.backdrop-bar .cp-pop'); } },
   { name: 'backdrop panel, Arabic', url: IMAGE, ready: '.gl-canvas', context: { locale: 'ar' }, act: openBackdrop },
+  ...['light', 'dark'].map((colorScheme) => ({
+    name: `languages panel, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme }, act: openLanguages,
+  })),
   // Enter right after the panel opens applies what it shows: the focus starts where Enter does that (the preset in use,
   // else the padding slider), never on a button that would first change the look. The panel closes, the backdrop stays.
   { name: 'backdrop applied with Enter', url: IMAGE, ready: '.gl-canvas', act: async (p) => {

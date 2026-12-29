@@ -1,5 +1,6 @@
 // Dirty tracking (docs/p0-completion.md "Dirty tracking, prompts and quit"). Pure: no React, no backend.
 import type { History } from '../annotate/history';
+import { mainForm } from '../languages/languages';
 import type { Annotation, Backdrop, Rect } from '../lib/types';
 
 /** What was last opened, restored or saved for one navigation key. `'unsaved'` = a document with no file yet (capture, paste). */
@@ -28,7 +29,8 @@ export function sameList(a: readonly Annotation[], b: readonly Annotation[]): bo
 export function isDirty(h: History, b: Baseline | undefined): boolean {
   if (b === 'unsaved') return true;
   const base = b ?? CLEAN_BASELINE as Exclude<Baseline, 'unsaved'>;
-  return !sameList(h.list, base.list) || !sameCrop(h.crop, base.crop) || (h.image?.docId ?? null) !== base.imageDocId || !sameBackdrop(h.backdrop, base.backdrop);
+  // the language shown on screen is not a change of the document
+  return !sameList(mainForm(h.list), mainForm(base.list)) || !sameCrop(h.crop, base.crop) || (h.image?.docId ?? null) !== base.imageDocId || !sameBackdrop(h.backdrop, base.backdrop);
 }
 
 /** Navigation keys with unsaved changes. `current` (the live annotator state) wins over a stale stored copy. */

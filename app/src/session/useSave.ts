@@ -81,7 +81,7 @@ const SELF_WRITE_MS = 3000;
 const joinPath = (dir: string, name: string): string => (/[\\/]$/.test(dir) ? `${dir}${name}` : `${dir}${dir.includes('\\') && !dir.includes('/') ? '\\' : '/'}${name}`);
 
 /** The stored export options (Settings, "Export defaults"): what the Export sheet starts from. */
-async function storedExportPrefs(backend: Backend): Promise<Required<ExportOptions>> {
+export async function storedExportPrefs(backend: Backend): Promise<Required<ExportOptions>> {
   const [format, quality, lossless, compress] = await Promise.all([
     backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
     backend.prefGet('export.pngCompress').catch(() => null),

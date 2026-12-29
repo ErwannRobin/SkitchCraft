@@ -68,6 +68,8 @@ export interface Backend {
   clipboardFiles(): Promise<string[]>;
   /** The picture in the file at `path` as PNG data for an image annotation; null when it is not a picture (PDF, video...). */
   imageFileLayer(path: string): Promise<ImageLayerData | null>;
+  /** Opens the picture of a data URL (the base picture of one language of a document) as a derived document. */
+  openLayerImage(src: string): Promise<ImageSummary>;
   /** The base-image pixels of `rect` (document px, snapped outward and clipped to the image) as PNG data; no annotations.
    * `shape` 'ellipse': only the inscribed ellipse, the corners are transparent. */
   regionImage(docId: number, rect: Rect, shape?: RegionShape): Promise<ImageLayerData>;
@@ -535,6 +537,7 @@ class TauriBackend implements Backend {
   clipboardImageLayer() { return this.inv!<ImageLayerData | null>('clipboard_image_layer', {}); }
   clipboardFiles() { return this.inv!<string[]>('clipboard_files', {}); }
   imageFileLayer(path: string) { return this.inv!<ImageLayerData | null>('image_file_layer', { path }); }
+  openLayerImage(src: string) { return this.inv!<ImageSummary>('open_layer_image', { src }); }
   regionImage(docId: number, rect: Rect, shape: RegionShape = 'rect') { return this.inv!<ImageLayerData>('region_image', { docId, rect, shape }); }
   async copyRegion(docId: number, rect: Rect, shape: RegionShape = 'rect') { await this.inv!('copy_region', { docId, rect, shape }); }
   async writeClipboardText(text: string) { await this.inv!('write_clipboard_text', { text }); }
@@ -1160,6 +1163,13 @@ class MockBackend implements Backend {
     const own = droppedFiles.get(path)?.picture;
     if (own) return pictureLayer(own);
     return /\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora)$/i.test(path) ? mockLayer(480, 320) : null;
+  }
+  async openLayerImage(src: string): Promise<ImageSummary> {
+    const picture = await decodePicture(await (await fetch(src)).blob());
+    if (!picture) throw { code: 'decode_failed', message: 'the picture of this language cannot be read' };
+    const { c, g } = canvas(picture.naturalWidth, picture.naturalHeight);
+    g.drawImage(picture, 0, 0);
+    return this.newDoc('language', c.width, c.height, c, true);
   }
   async regionImage(docId: number, rect: Rect, shape?: RegionShape): Promise<ImageLayerData> {
     const picture = this.docs.get(docId)?.picture;
