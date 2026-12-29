@@ -10,7 +10,7 @@ import type { CanvasCtx, ToolPointerCtx } from '../viewer/ImageCanvas';
 import type { ToolStyle } from '../annotate/toolState';
 import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import {
-  EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioFade, type StudioKey, type StudioSelection, type StudioShapePick, type StudioShapes, type StudioStyle,
+  EV, listenStudio, liveToolForKey, placeItemOf, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioFade, type StudioKey, type StudioSelection, type StudioShapePick, type StudioShapes, type StudioStyle,
 } from './studio';
 import { Corners } from './Corners';
 import { FADE_OUT_MS, FadeClock } from './fade';
@@ -127,8 +127,11 @@ export function LiveDraw({ backend }: { backend: Backend }) {
         listenStudio<StudioStyle>(EV.style, (p) => {
           gotStyle.current = true;
           const a = annRef.current;
-          // the emoji tool: the stamp tool armed with the bar's emoji
-          if (p.tool === 'stamp') { if (p.emoji && (a.tool !== 'stamp' || a.stampItem?.type !== 'emoji' || a.stampItem.glyph !== p.emoji)) a.armStamp({ type: 'emoji', glyph: p.emoji }); }
+          // the emoji and stamp tools: the stamp tool armed with the bar's emoji or stamp
+          if (p.tool === 'stamp') {
+            const item = placeItemOf(p);
+            if (item && (a.tool !== 'stamp' || JSON.stringify(a.stampItem) !== JSON.stringify(item))) a.armStamp(item);
+          }
           else if (a.tool !== p.tool) a.setTool(p.tool);
           // restyling with a selection would push an undo step: only what changed (a new size leaves the selection's color alone)
           const patch = Object.fromEntries(Object.entries(p.style).filter(([k, v]) => JSON.stringify(a.style[k as keyof ToolStyle]) !== JSON.stringify(v)));
