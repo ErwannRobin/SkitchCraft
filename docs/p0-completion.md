@@ -138,7 +138,7 @@ Arguments are camelCase in JS. Errors are `CmdError { code, message }`; `permiss
 | `capture_permission()` | `"granted"\|"denied"\|"notNeeded"` | never prompts |
 | `request_capture_permission()` | same | macOS prompt, once per app |
 | `open_capture_settings()` | `()` | |
-| `capture_screen(mode, hideWindow, delay?, systemPicker?)` | `ImageSummary \| null` | One at a time (`busy`). When `hideWindow`: hide the calling window, wait 250 ms, capture, then show and focus it again, **even on error**. The pixels become a derived document named `Screenshot YYYY-MM-DD at HH.MM.SS` (local time). `null` = the user dismissed the picker. Errors: `permission_denied`, `unavailable`, `cancelled`, `io`. |
+| `capture_screen(mode, hideWindow, delay?, systemPicker?)` | `{ summary, blocked } \| null` | One at a time (`busy`). When `hideWindow`: hide the calling window, wait 250 ms, capture, then show and focus it again, **even on error**. The pixels become a derived document named `Screenshot YYYY-MM-DD at HH.MM.SS` (local time). `blocked` (macOS, Windows) = `"window"` or `"area"` when the captured window, or one that shows in the captured area, blocks screenshots. `null` = the user dismissed the picker. Errors: `blocked` (macOS: the window captured alone blocks screenshots, there is no picture), `permission_denied`, `unavailable`, `cancelled`, `io`. |
 | `cancel_capture()` | `()` | |
 | `paste_image()` | `ImageSummary \| null` | Derived document `Pasted image YYYY-MM-DD at HH.MM.SS`; `null` = no image on the clipboard |
 | `capture_shortcuts()` | `ShortcutState` | |

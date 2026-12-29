@@ -87,6 +87,7 @@ pub(crate) fn capture_error(e: CaptureError) -> CmdError {
         CaptureError::Unavailable(_) => CmdError::new("unavailable", message),
         CaptureError::Cancelled => CmdError::new("cancelled", message),
         CaptureError::ResizeDenied => CmdError::new("resize_denied", message),
+        CaptureError::Blocked => CmdError::new("blocked", message),
         CaptureError::Failed(_) => CmdError::new("io", message),
     }
 }
@@ -135,6 +136,22 @@ fn register(
     )?)
 }
 
+/// A screenshot.
+#[derive(Debug, Clone, Serialize)]
+pub struct ScreenCapture {
+    summary: ImageSummary,
+    /// What the picture lacks: a window whose app blocks screenshots (macOS, Windows).
+    blocked: Option<Blocked>,
+}
+
+/// The window that blocks screenshots: the one captured, or one in the captured area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Blocked {
+    Window,
+    Area,
+}
+
 /// What `mode` asks for, picked on the app's own overlays; `Ok(None)`: dismissed. A region offers the last one again.
 /// `delay` (zero: none): a countdown between the pick and the picture, to open a menu or show a tooltip there.
 async fn capture_picked(
@@ -144,7 +161,7 @@ async fn capture_picked(
     window: &WebviewWindow,
     state: &Arc<crate::state::AppState>,
     capture: &CaptureState,
-) -> Result<Option<ImageSummary>, CmdError> {
+) -> Result<Option<ScreenCapture>, CmdError> {
     if sc_capture::permission() == Permission::Denied {
         return Err(capture_error(CaptureError::PermissionDenied));
     }
@@ -166,7 +183,7 @@ async fn capture_picked(
     });
     let state = state.clone();
     let app = window.app_handle().clone();
-    let summary = blocking(move || {
+    let shot = blocking(move || {
         let timed = countdown.is_some();
         if let Some(countdown) = countdown {
             run_countdown(countdown, delay, &cancel, || match picked {
@@ -185,7 +202,15 @@ async fn capture_picked(
         }
         .map_err(capture_error)?;
         crate::shutter::play(&app);
-        register(&state, img, "Screenshot")
+        let blocked = match picked {
+            Picked::Region(r) => sc_capture::blocked::in_rect(r.units()).then_some(Blocked::Area),
+            Picked::Screen(r) => sc_capture::blocked::in_rect(r).then_some(Blocked::Area),
+            // macOS gives no picture of such a window alone (`CaptureError::Blocked`): nothing to look up
+            Picked::Window { .. } if cfg!(target_os = "macos") && !timed => None,
+            Picked::Window { id, .. } => sc_capture::blocked::window(id).then_some(Blocked::Window),
+        };
+        let summary = register(&state, img, "Screenshot")?;
+        Ok(ScreenCapture { summary, blocked })
     })
     .await?;
     if let Picked::Region(r) = picked
@@ -193,7 +218,7 @@ async fn capture_picked(
     {
         *l = Some(r);
     }
-    Ok(Some(summary))
+    Ok(Some(shot))
 }
 
 /// Where the picked window `id` is during or after a countdown (it can move meanwhile), cut to its screen; where it was picked
@@ -236,7 +261,7 @@ pub async fn capture_screen(
     hide_window: bool,
     delay: Option<u32>,
     system_picker: Option<bool>,
-) -> Result<Option<ImageSummary>, CmdError> {
+) -> Result<Option<ScreenCapture>, CmdError> {
     if capture.busy.swap(true, Ordering::SeqCst) {
         return Err(CmdError::new("busy", "a capture is already in progress"));
     }
@@ -272,7 +297,11 @@ pub async fn capture_screen(
             match sc_capture::capture(mode, &cancel).map_err(capture_error)? {
                 Some(img) => {
                     crate::shutter::play(&app);
-                    register(&state, img, "Screenshot").map(Some)
+                    // the system's tool does not say which area it took
+                    let blocked = (mode == CaptureMode::Screen && sc_capture::blocked::on_screen())
+                        .then_some(Blocked::Area);
+                    let summary = register(&state, img, "Screenshot")?;
+                    Ok(Some(ScreenCapture { summary, blocked }))
                 }
                 None => Ok(None),
             }
@@ -409,6 +438,8 @@ pub struct SizedCapture {
     summary: ImageSummary,
     /// False when the app kept its window at another size: the image is the window as the app sized it.
     exact: bool,
+    /// The window's app blocks screenshots (Windows; macOS gives `CaptureError::Blocked`): the picture lacks it.
+    blocked: bool,
 }
 
 /// "Capture sized window": the window `id` of [`sizable_windows`], or without one the window the user clicks on the
@@ -505,6 +536,7 @@ pub async fn capture_window_at_size(
             Ok(Some(SizedCapture {
                 summary,
                 exact: shot.exact,
+                blocked: cfg!(windows) && sc_capture::blocked::window(target.id),
             }))
         })
         .await
@@ -867,6 +899,7 @@ mod tests {
             title: format!("{id}"),
             id,
             pid,
+            blocked: false,
         };
         let all = vec![win(1, 10), win(2, 99), win(3, 99), win(4, 0)];
         let ids: Vec<u64> = super::keep_offered(all, 99, |id| id == 3)

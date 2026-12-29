@@ -123,6 +123,22 @@ pub(crate) fn active_displays() -> Vec<DisplayRect> {
         .collect()
 }
 
+/// The display under the mouse, in global points (the main one when there is none there).
+pub(crate) fn screen_rect() -> Option<Rect> {
+    let displays = active_displays();
+    let under = cursor_location().and_then(|p| {
+        displays
+            .iter()
+            .find(|d| p.x >= d.x && p.x < d.x + d.w && p.y >= d.y && p.y < d.y + d.h)
+    });
+    under.or(displays.first()).map(|d| Rect {
+        x: d.x,
+        y: d.y,
+        w: d.w,
+        h: d.h,
+    })
+}
+
 fn display_under_mouse() -> Option<u32> {
     let p = cursor_location()?;
     display_index_at(&active_displays(), p.x, p.y)
