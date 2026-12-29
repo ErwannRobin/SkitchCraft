@@ -1,6 +1,9 @@
 // The recording studio (docs/recording-studio.md): events between the helper windows (`rec-bar`, `rec-draw`, `rec-camera`),
 // the tools the bar offers, the camera bubble's geometry. The bar owns the state; the other windows follow it.
-import { DEFAULT_STYLE, PALETTE, SIZE_FACTORS, TOOL_KEYS, type SizeId, type ToolId, type ToolStyle } from '../annotate/toolState';
+import {
+  DEFAULT_STYLE, fillFor, PALETTE, shapeFillOf, shapeFillPatch, SIZE_FACTORS, STAMPS, TOOL_KEYS,
+  type PlaceItem, type ShapeFill, type SizeId, type StampId, type ToolId, type ToolStyle,
+} from '../annotate/toolState';
 import { isTauri } from '../lib/backend';
 import type { Annotation, Color, PointerMode, Rect, RecordOptions, RegionShape } from '../lib/types';
 import type { SnapGuide } from '../annotate/snap';
@@ -113,7 +116,8 @@ export function cameraChoices(here: { deviceId: string; label: string }[], seen:
 
 /**
  * Tools the live drawing offers: no crop (it needs the picture). The overlay does not see the screen's pixels, so redact
- * covers with a solid box (not a blur); `stamp` places the emoji picked in the bar.
+ * covers with a solid box (not a blur), and there is no magnifier and no measure tool; `stamp` places the emoji or the
+ * stamp picked in the bar.
  */
 export type LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker' | 'redact' | 'stamp';
 export const LIVE_TOOLS: LiveTool[] = ['select', 'arrow', 'text', 'shape', 'pen', 'marker', 'redact', 'stamp'];
@@ -122,8 +126,12 @@ export const START_TOOL: LiveTool = 'pen';
 /** The global shortcut that switches the drawing mode from any app (Rust `STUDIO_DRAW_SHORTCUT`), as shown in tooltips. */
 export const studioDrawShortcut = () => (/Mac/i.test(typeof navigator === 'undefined' ? '' : navigator.platform) ? '⌥⇧⌘D' : 'Ctrl+Alt+Shift+D');
 
-/** `emoji`: the emoji id the stamp tool places. */
-export interface StudioStyle { tool: LiveTool; style: ToolStyle; emoji?: string }
+/** What the stamp tool places. */
+export type Placing = 'emoji' | 'stamp';
+/** `emoji`: the emoji id the stamp tool places; `stamp`: the ready-made stamp it places instead. */
+export interface StudioStyle { tool: LiveTool; style: ToolStyle; emoji?: string; stamp?: StampId }
+/** What the overlay's stamp tool is armed with, or null (nothing told). */
+export const placeItemOf = (p: StudioStyle): PlaceItem | null => (p.stamp ? { type: 'stamp', stamp: p.stamp } : p.emoji ? { type: 'emoji', glyph: p.emoji } : null);
 export interface StudioDraw { on: boolean }
 export interface StudioFade { on: boolean }
 export type DrawCmd = 'undo' | 'redo' | 'clear';
@@ -161,9 +169,9 @@ export async function listenStudio<T>(event: string, cb: (payload: T) => void): 
 
 // ---- the bar's tools and style
 
-export interface ToolItem { id: string; label: string; tool: LiveTool; patch?: Partial<Pick<ToolStyle, 'shape' | 'pen'>> }
+export interface ToolItem { id: string; label: string; tool: LiveTool; patch?: Partial<Pick<ToolStyle, 'shape' | 'pen'>>; /** Stamp tool: what it places. */ places?: Placing }
 /** A button of row 2: one tool, or several of a kind (its small arrow opens a row with the others; the button shows the current one). */
-export interface ToolGroup { id: string; items: ToolItem[] }
+export interface ToolGroup { id: string; items: ToolItem[]; /** Its popup also offers how the shapes are filled (`LIVE_FILLS`). */ fills?: boolean }
 const one = (item: ToolItem): ToolGroup => ({ id: item.id, items: [item] });
 /** Row 2 of the bar, in order (labels are translated where they are shown). */
 export const TOOL_GROUPS: ToolGroup[] = [
@@ -181,12 +189,36 @@ export const TOOL_GROUPS: ToolGroup[] = [
   one({ id: 'text', label: 'Text', tool: 'text' }),
   one({ id: 'marker', label: 'Step marker', tool: 'marker' }),
   one({ id: 'redact', label: 'Redact', tool: 'redact' }),
-  { id: 'emoji', items: [{ id: 'emoji', label: 'Emoji', tool: 'stamp' }] },
+  { id: 'emoji', items: [{ id: 'emoji', label: 'Emoji', tool: 'stamp', places: 'emoji' }] },
 ];
+/** Row 2 in advanced mode: every shape and how it is filled, and the ready-made stamps. */
+const ADVANCED_TOOL_GROUPS: ToolGroup[] = [
+  ...TOOL_GROUPS.map((g): ToolGroup => (g.id !== 'box' ? g : { id: 'box', fills: true, items: [
+    { id: 'roundRect', label: 'Rounded rectangle', tool: 'shape', patch: { shape: 'roundRect' } },
+    { id: 'rect', label: 'Rectangle', tool: 'shape', patch: { shape: 'rect' } },
+    { id: 'ellipse', label: 'Ellipse', tool: 'shape', patch: { shape: 'ellipse' } },
+    { id: 'triangle', label: 'Triangle', tool: 'shape', patch: { shape: 'triangle' } },
+  ] })),
+  { id: 'stamp', items: [{ id: 'stamp', label: 'Stamp', tool: 'stamp', places: 'stamp' }] },
+];
+/** The tools of row 2 in the current mode. */
+export const toolGroups = (advanced: boolean): ToolGroup[] => (advanced ? ADVANCED_TOOL_GROUPS : TOOL_GROUPS);
+/** The fill choices of the live shapes: no magnifier, the overlay does not see what is behind it. */
+export const LIVE_FILLS: { id: ShapeFill; label: string }[] = [
+  { id: 'outline', label: 'Outline' }, { id: 'filled', label: 'Filled' }, { id: 'highlight', label: 'Highlight' }, { id: 'spotlight', label: 'Spotlight' },
+];
+/** The fill the live shapes are drawn with (a magnifier set in the main window is only an outline here). */
+export const liveFill = (style: ToolStyle): ShapeFill => {
+  const f = fillFor(style.shape, shapeFillOf(style));
+  return f === 'magnifier' ? 'outline' : f;
+};
+/** The style after picking a fill in `g`'s popup: its current shape (never the line, which takes none), filled so. */
+export const styleForFill = (g: ToolGroup, fill: ShapeFill, tool: LiveTool, style: ToolStyle): ToolStyle =>
+  ({ ...styleForItem(groupItem(g, tool, style), style), ...shapeFillPatch(fill) });
 /** Every tool of row 2, groups opened, in order. */
 export const TOOL_ITEMS: ToolItem[] = TOOL_GROUPS.flatMap((g) => g.items);
-/** Whether the group's button opens a row of choices (several tools, or the emoji). */
-export const groupHasMenu = (g: ToolGroup) => g.items.length > 1 || g.id === 'emoji';
+/** Whether the group's button opens a popup of choices (several tools, the emoji or the stamps). */
+export const groupHasMenu = (g: ToolGroup) => g.items.length > 1 || !!g.items[0].places;
 /** The item a group's button shows: the picked one, else the group's tool in the current style, else the first. */
 export function groupItem(g: ToolGroup, tool: LiveTool, style: ToolStyle): ToolItem {
   return g.items.find((i) => itemActive(i, tool, style))
@@ -199,10 +231,15 @@ export const LIVE_EMOJI_START = '1f44d';
 /** Per-viewer: the emoji last picked in the bar. */
 export const LIVE_EMOJI_KEY = 'skitch.liveEmoji';
 export const loadLiveEmoji = (): string => loadJson(LIVE_EMOJI_KEY, LIVE_EMOJI_START, (v): v is string => typeof v === 'string' && emojiInfo(v) !== null);
+/** Per-viewer: the stamp last picked in the bar. */
+export const LIVE_STAMP_KEY = 'skitch.liveStamp';
+export const STAMP_IDS = Object.keys(STAMPS) as StampId[];
+export const loadLiveStamp = (): StampId => loadJson(LIVE_STAMP_KEY, STAMP_IDS[0], (v): v is StampId => (STAMP_IDS as unknown[]).includes(v));
 
-/** Whether `item` is the picked tool (shape and pen tools also compare their variant). */
-export function itemActive(item: ToolItem, tool: LiveTool, style: ToolStyle): boolean {
+/** Whether `item` is the picked tool (shape and pen tools also compare their variant, the stamp tool what it places). */
+export function itemActive(item: ToolItem, tool: LiveTool, style: ToolStyle, placing: Placing = 'emoji'): boolean {
   if (item.tool !== tool) return false;
+  if (item.places) return item.places === placing;
   if (item.patch?.shape) return style.shape === item.patch.shape;
   if (item.patch?.pen) return style.pen === item.patch.pen;
   return true;
@@ -215,8 +252,9 @@ export function liveToolForKey(key: string): LiveTool | null {
   return k ? LIVE_TOOLS.find((t) => TOOL_KEYS[t] === k) ?? null : null;
 }
 /** The item a tool key lands on: the current variant of a shape / pen tool keeps its place, else the first item of that tool. */
-export function itemForTool(tool: LiveTool, style: ToolStyle): ToolItem | null {
-  return TOOL_ITEMS.find((i) => itemActive(i, tool, style)) ?? TOOL_ITEMS.find((i) => i.tool === tool) ?? null;
+export function itemForTool(tool: LiveTool, style: ToolStyle, groups: ToolGroup[] = TOOL_GROUPS): ToolItem | null {
+  const items = groups.flatMap((g) => g.items);
+  return items.find((i) => itemActive(i, tool, style)) ?? items.find((i) => i.tool === tool) ?? null;
 }
 
 /** Color swatches of row 2: Pink, Red, Orange, Yellow, Green, Blue, White. */

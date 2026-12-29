@@ -203,9 +203,9 @@ toggles, Esc in the overlay goes to Use apps, and the global shortcut **⌥⇧�
 `STUDIO_DRAW_SHORTCUT` in `shortcuts.rs`) toggles from any app: registered only while the studio is open, it sends
 `studio-toggle-draw` to the bar); while annotating, the bar is outlined in the accent color and `rec-ui` frames the recorded area (neither
 is in the video); while using the apps, the tools are dimmed and picking one goes back to annotating · tool buttons (`TOOL_GROUPS`) Arrow, Rectangle / Ellipse
-(one button), Line (shape line), Pen / Highlighter / Smart draw (one button), Text, Step marker, Redact (B), Emoji · 7 color swatches (Pink, Red, Orange, Yellow, Green, Blue,
+(one button), Line (shape line), Pen / Highlighter / Smart draw (one button), Text, Step marker, Redact (B), Emoji (and, in advanced mode, Stamp) · 7 color swatches (Pink, Red, Orange, Yellow, Green, Blue,
 White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`; with drawings selected in the
-overlay, `studio-selection` makes it show their kind and size, and a click changes theirs) · Undo · Clear · Fade out (a switch, on by default, kept in `skitch.recordFade`) · the pointer
+overlay, `studio-selection` makes it show their kind and size, and a click changes theirs) · in advanced mode, the Draft style (a switch) · Undo · Clear · Fade out (a switch, on by default, kept in `skitch.recordFade`) · the pointer
 control (above). Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`.
 
 A button that holds several choices shows the current one (the picked tool, else the style's variant, else the first)
@@ -214,6 +214,12 @@ and a small arrow. The arrow opens a **popup** of icons (Rectangle, Ellipse; Pen
 picking one draws with it. The popup is HTML in the bar's window, which grows for it (`growForPopup`: under the bar, or
 above it at the bottom of the screen) and shrinks back when it closes (a pick, Esc, a press outside it, the window
 losing the focus). The emoji picked is kept per viewer (`skitch.liveEmoji`).
+
+**Advanced mode** (the switch of the main window, read when the bar opens; `toolGroups(advanced)`): the shapes' popup also
+has the square-cornered Rectangle and the Triangle, and under them the fills Outline, Filled, Highlight and Spotlight (`LIVE_FILLS`;
+with drawings selected, a fill changes theirs). The **Stamp** button places a ready-made stamp, picked in its popup and
+kept in `skitch.liveStamp`: it shares the stamp tool with the emoji (`StudioStyle.stamp` tells which). Not offered live, as
+the overlay does not see the screen's pixels: Magnifier, Measure and Crop.
 
 When an undo brings a smart drawing back, the overlay sends the shapes it can become (`studio-shapes`) and the bar offers
 them in the same kind of popup, under Undo: like the bar, macOS and Windows leave it out of the video. The bar answers with the
@@ -265,7 +271,8 @@ widest row, height 44 pt per row. Shortcut keys while the bar has focus: the too
 - A full-window element takes pointer events and calls `annotator.canvasBindings.onToolDown / Move / Up / Cancel /
   DoubleClick / Hover` with client coords and `{ scale: 1, shift, alt }`; cursor from `canvasBindings.cursor`.
   `<AnnotationLayer>` draws, with `ctx = { doc, interacting: false, fetchTile: () => Promise.reject() }`.
-- Transparent background always (no dimming), so the video shows only the strokes.
+- Transparent background always, so the video shows only the strokes. Only a spotlight (advanced mode) dims the area
+  around it; its dim layer fades out with the last spotlight.
 - `studio-style` → `setTool` / `setStyle`; `studio-cmd` → `undo` / `redo` / `clear` (clear fades the layer out in
   250 ms, then clears); `studio-draw` on/off → `studio_draw` is called by the bar, the overlay only tracks the state.
 - **Fade out** (`studio-fade`; rules in `record/fade.ts`): each drawing made while it is on stays 3 s, then fades out in

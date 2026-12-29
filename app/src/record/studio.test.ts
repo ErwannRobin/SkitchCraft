@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_STYLE } from '../annotate/toolState';
+import { DEFAULT_STYLE, shapeFillOf, shapeFillPatch, STAMPS } from '../annotate/toolState';
 import {
   BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, placeBar, itemActive, itemForTool,
   isPointerMode, liveToolForKey, loadRecordOptions, nextSize, RECORD_POINTER_KEY, RECORD_MIC_DEVICE_KEY, cameraChoices, isDeskView, onRing, RECORD_AUDIO_KEY, RECORD_SYSTEM_AUDIO_KEY, ringCursor, saveRecordPref, scaleBubble, snapBubble,
   anchorAt, discOf, dragAnchor, startBubble, styleForItem, TOOL_GROUPS, TOOL_ITEMS, groupHasMenu, groupItem, wheelFactor, loadToolStyle, TOOL_STYLE_KEY, loadFade, RECORD_FADE_KEY, type Box,
+  LIVE_FILLS, liveFill, loadLiveStamp, LIVE_STAMP_KEY, placeItemOf, styleForFill, toolGroups,
 } from './studio';
 import { saveJson } from '../ui/storage';
 
@@ -157,6 +158,43 @@ describe('bar tools', () => {
     const style = { ...DEFAULT_STYLE, shape: 'line' as const };
     expect(itemForTool('shape', style)?.id).toBe('line');
     expect(itemForTool('pen', { ...DEFAULT_STYLE, pen: 'highlighter' })?.id).toBe('highlighter');
+  });
+  it('advanced mode adds the other shapes, their fills and the stamps; simple mode keeps its tools', () => {
+    expect(toolGroups(false)).toBe(TOOL_GROUPS);
+    const adv = toolGroups(true);
+    expect(adv.map((g) => g.items.map((i) => i.id).join('+'))).toEqual(['arrow', 'roundRect+rect+ellipse+triangle', 'line', 'pen+highlighter+smart', 'text', 'marker', 'redact', 'emoji', 'stamp']);
+    expect(adv.filter((g) => g.fills).map((g) => g.id)).toEqual(['box']);
+    expect(adv.filter(groupHasMenu).map((g) => g.id)).toEqual(['box', 'draw', 'emoji', 'stamp']);
+    expect(LIVE_FILLS.map((f) => f.id)).toEqual(['outline', 'filled', 'highlight', 'spotlight']);
+    const triangle = { ...DEFAULT_STYLE, shape: 'triangle' as const };
+    expect(itemForTool('shape', triangle, adv)?.id).toBe('triangle');
+    expect(itemForTool('shape', triangle)?.id).toBe('roundRect');
+  });
+  it('a fill keeps the shape of the button, and never lands on the line', () => {
+    const box = toolGroups(true).find((g) => g.id === 'box')!;
+    const oval = styleForFill(box, 'spotlight', 'pen', { ...DEFAULT_STYLE, shape: 'ellipse' });
+    expect([oval.shape, shapeFillOf(oval)]).toEqual(['ellipse', 'spotlight']);
+    expect(styleForFill(box, 'filled', 'shape', { ...DEFAULT_STYLE, shape: 'line' }).shape).toBe('roundRect');
+  });
+  it('a magnifier set in the main window shows as an outline', () => {
+    expect(liveFill({ ...DEFAULT_STYLE, ...shapeFillPatch('magnifier') })).toBe('outline');
+    expect(liveFill({ ...DEFAULT_STYLE, ...shapeFillPatch('highlight') })).toBe('highlight');
+  });
+  it('the emoji and the stamps share the stamp tool, one of them active', () => {
+    const [emoji, stamp] = toolGroups(true).slice(-2).map((g) => g.items[0]);
+    expect([itemActive(emoji, 'stamp', DEFAULT_STYLE, 'emoji'), itemActive(stamp, 'stamp', DEFAULT_STYLE, 'emoji')]).toEqual([true, false]);
+    expect([itemActive(emoji, 'stamp', DEFAULT_STYLE, 'stamp'), itemActive(stamp, 'stamp', DEFAULT_STYLE, 'stamp')]).toEqual([false, true]);
+    expect(placeItemOf({ tool: 'stamp', style: DEFAULT_STYLE, emoji: '1f44d', stamp: 'warning' })).toEqual({ type: 'stamp', stamp: 'warning' });
+    expect(placeItemOf({ tool: 'stamp', style: DEFAULT_STYLE, emoji: '1f44d' })).toEqual({ type: 'emoji', glyph: '1f44d' });
+  });
+  it('keeps the last stamp; one it does not know is the first', () => {
+    const load = (stored: string | null) => {
+      vi.stubGlobal('localStorage', { getItem: (k: string) => (k === LIVE_STAMP_KEY ? stored : null), setItem: () => {} });
+      try { return loadLiveStamp(); } finally { vi.unstubAllGlobals(); }
+    };
+    expect(load('"love"')).toBe('love');
+    expect(load('"toString"')).toBe(Object.keys(STAMPS)[0]);
+    expect(load(null)).toBe(Object.keys(STAMPS)[0]);
   });
   it('size cycles S M L XL XXL', () => {
     expect(nextSize('s')).toBe('m');

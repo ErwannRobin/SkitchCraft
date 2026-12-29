@@ -95,8 +95,16 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const stack = useMemo(() => paintStack(ordered, { dimAt: dim?.at, draft, draftAfter: lastRedaction, hidden: editor?.id }),
     [ordered, dim?.at, draft, lastRedaction, editor?.id]);
   const behind = useMemo(() => shownBehind(stack, measureText), [stack]);
+  const fadeGroup = (going: boolean, children: ReactNode) => (
+    <g className={going ? 'annot-fading' : undefined} style={fade?.paused ? { animationPlayState: 'paused' } : undefined}>{children}</g>
+  );
   const draw = (e: StackEntry, i: number, depth: number, scope: string): ReactNode => {
-    if (e.t === 'dim') return dim && <SpotlightLayer key={`dim${scope}`} layer={dim} area={dimArea} />;
+    if (e.t === 'dim') {
+      if (!dim) return null;
+      const layer = <SpotlightLayer layer={dim} area={dimArea} />;
+      // the dim layer goes with the last of its spotlights
+      return <Fragment key={`dim${scope}`}>{fade ? fadeGroup(dim.holes.every((h) => fade.ids.has(h.id)), layer) : layer}</Fragment>;
+    }
     const a = copyFor(e.a, scope), under = depth < MAX_NESTING ? behind[i] : null;
     const item = <AnnotationItem a={a} scale={s} filters={!e.live && filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} live={e.live} />;
     return (
@@ -107,7 +115,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           </MagnifierItem>
         )}
         {/* always in a group where drawings can fade, so an item is not mounted anew when its fade starts */}
-        {fade ? <g className={fade.ids.has(a.id) ? 'annot-fading' : undefined} style={fade.paused ? { animationPlayState: 'paused' } : undefined}>{item}</g> : item}
+        {fade ? fadeGroup(fade.ids.has(a.id), item) : item}
       </Fragment>
     );
   };

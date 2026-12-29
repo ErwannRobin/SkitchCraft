@@ -2,27 +2,29 @@
 // (else below it, else inside it at the top): Cancel (a round ✕ at the top left); Microphone, Sounds, Camera, Fullscreen; elapsed time,
 // Record / Pause (a recording starts paused, the user starts it when ready) and Stop. The choices are kept for the next recording. A second row
 // (the mode: Annotate or Use apps, then the drawing tools, then how the video shows the pointer; rectangle / ellipse,
-// pen / highlighter / smart draw and the emoji share a button whose small arrow opens a popup with the choices, the emoji's a picker)
+// pen / highlighter / smart draw and the emoji share a button whose small arrow opens a popup with the choices, the emoji's a picker;
+// advanced mode adds the other shapes and the fills to the shapes' popup, the stamps and the Draft style)
 // of drawing tools, always there (picking a tool draws with it, picking it again stops drawing; with the camera selected,
 // colors and size go to its border; with drawings selected, the size button shows and changes theirs). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { TOOL_KEYS, sizeVariant, type ToolStyle } from '../annotate/toolState';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { STAMPS, TOOL_KEYS, shapeFillPatch, sizeVariant, type ShapeFill, type StampId, type ToolStyle } from '../annotate/toolState';
 import { t } from '../i18n';
 import { isTauri, type Backend } from '../lib/backend';
 import { emojiInfo } from '../lib/emoji';
 import { emojiImage } from '../lib/nativeEmoji';
 import { ClearAllIcon, GlyphIcon } from '../ui/icons';
 import { EMOJI_GLYPH, SIZE_SCALE_PX, sizeContext, sizeSubject, sizeTitle, sizeToolGlyph } from '../ui/sizeGlyphs';
-import { PEN_GLYPH, toolGlyph } from '../ui/toolGlyphs';
+import { FILL_GLYPH, PEN_GLYPH, STAMP_GLYPH, STYLE_GLYPH, toolGlyph } from '../ui/toolGlyphs';
+import { isAdvanced, useAdvanced } from '../ui/advancedMode';
 import { ShapeChoices } from '../annotate/ShapeSuggestions';
 import { EmojiPicker } from './EmojiPicker';
 import { formatElapsed } from './elapsed';
 import {
-  cameraChoices, EV, groupHasMenu, groupItem, growForPopup, isDeviceId, itemActive, itemForTool, LIVE_EMOJI_KEY, liveToolForKey, listenStudio, loadCameraDevices, loadFade,
-  loadLiveEmoji, loadToolStyle, nextSize, POINTER_MODES, RECORD_AUDIO_KEY, RECORD_CAMERA_DEVICE_KEY, RECORD_CAMERA_KEY, RECORD_FADE_KEY, RECORD_MIC_DEVICE_KEY, RECORD_POINTER_KEY,
-  RECORD_SYSTEM_AUDIO_KEY, resizeWindow, sameColor, saveRecordPref, saveToolStyle, sendTo, shrinkAfterPopup, START_TOOL, studioDrawShortcut, styleForItem, SWATCHES, TOOL_GROUPS,
-  type Box, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type StudioSelection, type StudioShapePick, type StudioShapes, type StudioStyle, type ToolGroup, type ToolItem,
+  cameraChoices, EV, groupHasMenu, groupItem, growForPopup, isDeviceId, itemActive, itemForTool, LIVE_EMOJI_KEY, LIVE_FILLS, LIVE_STAMP_KEY, liveFill, liveToolForKey, listenStudio, loadCameraDevices, loadFade,
+  loadLiveEmoji, loadLiveStamp, loadToolStyle, nextSize, POINTER_MODES, RECORD_AUDIO_KEY, RECORD_CAMERA_DEVICE_KEY, RECORD_CAMERA_KEY, RECORD_FADE_KEY, RECORD_MIC_DEVICE_KEY, RECORD_POINTER_KEY,
+  RECORD_SYSTEM_AUDIO_KEY, resizeWindow, sameColor, saveRecordPref, saveToolStyle, sendTo, shrinkAfterPopup, STAMP_IDS, START_TOOL, studioDrawShortcut, styleForFill, styleForItem, SWATCHES, toolGroups,
+  type Box, type LiveTool, type Placing, type StudioHello, type StudioKey, type StudioLabel, type StudioSelection, type StudioShapePick, type StudioShapes, type StudioStyle, type ToolGroup, type ToolItem,
 } from './studio';
 import { CameraIcon, ChevronDownIcon, FadeIcon, FullscreenIcon, MicIcon, PointerHiddenIcon, PointerIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
 import { popupSourceMenu } from './sourceMenu';
@@ -36,7 +38,8 @@ import './record.css';
 import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 /** What the other windows get of the tool. */
-const stylePayload = (l: { tool: LiveTool; style: ToolStyle; emoji: string }): StudioStyle => ({ tool: l.tool, style: l.style, emoji: l.emoji });
+const stylePayload = (l: { tool: LiveTool; style: ToolStyle; emoji: string; stamp: StampId; placing: Placing }): StudioStyle =>
+  ({ tool: l.tool, style: l.style, emoji: l.emoji, ...(l.placing === 'stamp' ? { stamp: l.stamp } : {}) });
 /** The tool's name with its key, if it has one. */
 const toolLabel = (item: ToolItem) => (TOOL_KEYS[item.tool] ? `${t(item.label)} (${TOOL_KEYS[item.tool].toUpperCase()})` : t(item.label));
 /** The popup of the shapes a smart drawing can become (no tool group has this id). */
@@ -49,19 +52,26 @@ const EmojiFace = ({ id }: { id: string }) => {
   return src ? <img className="rec-emoji" src={src} alt="" draggable={false} /> : <GlyphIcon g={EMOJI_GLYPH} size={18} />;
 };
 
-function ToolFace({ item, style, emoji }: { item: ToolItem; style: ToolStyle; emoji: string }) {
+/** A stamp's disc: its color and its symbol. */
+const StampFace = ({ id }: { id: StampId }) => {
+  const { color: c, symbol } = STAMPS[id];
+  return <span className="stamp-disc" style={{ '--stamp': `rgb(${c.r}, ${c.g}, ${c.b})` } as CSSProperties} aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[symbol]} size={11} /></span>;
+};
+
+function ToolFace({ item, style, emoji, stamp }: { item: ToolItem; style: ToolStyle; emoji: string; stamp: StampId }) {
+  if (item.places === 'stamp') return <StampFace id={stamp} />;
   if (item.tool === 'stamp') return <EmojiFace id={emoji} />;
   return <GlyphIcon g={toolGlyph(item.tool, item.patch?.shape ?? style.shape, item.patch?.pen ?? style.pen, style.redact)} size={18} />;
 }
 
 /** A button of row 2: the group's current tool; a group with choices has a small arrow that opens them in a popup. */
-function GroupButton({ group, item, active, open, style, emoji, onPick, onMenu }: {
-  group: ToolGroup; item: ToolItem; active: boolean; open: boolean; style: ToolStyle; emoji: string; onPick(i: ToolItem): void; onMenu(g: ToolGroup, anchor: HTMLElement): void;
+function GroupButton({ group, item, active, open, style, emoji, stamp, onPick, onMenu }: {
+  group: ToolGroup; item: ToolItem; active: boolean; open: boolean; style: ToolStyle; emoji: string; stamp: StampId; onPick(i: ToolItem): void; onMenu(g: ToolGroup, anchor: HTMLElement): void;
 }) {
-  const label = item.tool === 'stamp' ? `${t('Emoji')}: ${emojiName(emoji)}` : toolLabel(item);
+  const label = item.places === 'stamp' ? `${t('Stamp')}: ${t(STAMPS[stamp].label)}` : item.places ? `${t('Emoji')}: ${emojiName(emoji)}` : toolLabel(item);
   const tool = (
     <button type="button" className="rec-tool" aria-pressed={active} title={label} aria-label={label} onClick={() => onPick(item)}>
-      <ToolFace item={item} style={style} emoji={emoji} />
+      <ToolFace item={item} style={style} emoji={emoji} stamp={stamp} />
     </button>
   );
   if (!groupHasMenu(group)) return tool;
@@ -81,6 +91,11 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const [style, setStyle] = useState<ToolStyle>(loadToolStyle);
   /** The emoji the emoji tool places. */
   const [emoji, setEmoji] = useState(loadLiveEmoji);
+  /** The stamp the stamp button places, and which of the two the stamp tool places now. */
+  const [stamp, setStamp] = useState(loadLiveStamp);
+  const [placing, setPlacing] = useState<Placing>('emoji');
+  const [advanced] = useAdvanced();
+  const groups = toolGroups(advanced);
   const [drawOn, setDrawOn] = useState(false);
   /** New drawings fade out by themselves. */
   const [fade, setFadeState] = useState(loadFade);
@@ -114,8 +129,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const winQueue = useRef<Promise<void>>(Promise.resolve());
   /** Fullscreen was asked with the camera off: the bubble goes fullscreen as soon as it says hello. */
   const fullOnHello = useRef(false);
-  const live = useRef({ tool, style, drawOn, camSel, emoji, fade });
-  live.current = { tool, style, drawOn, camSel, emoji, fade };
+  const live = useRef({ tool, style, drawOn, camSel, emoji, stamp, placing, fade });
+  live.current = { tool, style, drawOn, camSel, emoji, stamp, placing, fade };
   const root = useRef<HTMLDivElement>(null);
 
   // initial studio state, and the other windows' events
@@ -165,9 +180,9 @@ export function RecordBar({ backend }: { backend: Backend }) {
     return () => { alive = false; offs.forEach((f) => f()); };
   }, [backend]);
 
-  const pushStyle = useCallback((nextTool: LiveTool, nextStyle: ToolStyle, nextEmoji = live.current.emoji) => {
+  const pushStyle = useCallback((nextTool: LiveTool, nextStyle: ToolStyle) => {
     setTool(nextTool); setStyle(nextStyle); saveToolStyle(nextStyle);
-    const p: StudioStyle = { tool: nextTool, style: nextStyle, emoji: nextEmoji };
+    const p = stylePayload({ ...live.current, tool: nextTool, style: nextStyle });
     void sendTo('rec-draw', EV.style, p);
     // the camera's border keeps its look once shown: it changes only while the camera is selected
     if (live.current.camSel) void sendTo('rec-camera', EV.style, p);
@@ -183,21 +198,35 @@ export function RecordBar({ backend }: { backend: Backend }) {
   // rec-ui frames the area while drawing is on; the camera shows its selection there while selected
   useEffect(() => { void sendTo('rec-ui', EV.draw, { on: drawOn }); if (!drawOn) setSelItem(null); }, [drawOn]);
   useEffect(() => { void sendTo('rec-camera', EV.cameraSelected, { on: camSel }); }, [camSel]);
+  // the emoji and the stamps share the stamp tool: it places what was picked last
+  const place = (item: ToolItem) => { if (item.places) { setPlacing(item.places); live.current.placing = item.places; } };
   // picking a tool draws with it (and leaves the camera's border alone); the tool in use again stops drawing, so the
   // apps under the overlay take the clicks (no Draw button: D still toggles)
   const pickItem = (item: ToolItem) => {
-    if (drawOn && !camSel && itemActive(item, tool, style)) { setDraw(false); return; }
+    if (drawOn && !camSel && itemActive(item, tool, style, placing)) { setDraw(false); return; }
     setCamSel(false); live.current.camSel = false;
+    place(item);
     pushStyle(item.tool, styleForItem(item, style));
     if (!drawOn) setDraw(true);
   };
   // a choice of a tool's popup: draws with it (even when it is already the tool) and closes the popup
-  const pickChoice = (item: ToolItem, nextEmoji = live.current.emoji) => {
+  const pickChoice = (item: ToolItem) => {
     setPop(null);
-    if (nextEmoji !== live.current.emoji) { setEmoji(nextEmoji); live.current.emoji = nextEmoji; saveJson(LIVE_EMOJI_KEY, nextEmoji); }
     setCamSel(false); live.current.camSel = false;
-    pushStyle(item.tool, styleForItem(item, live.current.style), nextEmoji);
+    place(item);
+    pushStyle(item.tool, styleForItem(item, live.current.style));
     if (!live.current.drawOn) setDraw(true);
+  };
+  const pickEmoji = (item: ToolItem, id: string) => { setEmoji(id); live.current.emoji = id; saveJson(LIVE_EMOJI_KEY, id); pickChoice(item); };
+  const pickStamp = (item: ToolItem, id: StampId) => { setStamp(id); live.current.stamp = id; saveJson(LIVE_STAMP_KEY, id); pickChoice(item); };
+  // a fill goes to the selected drawings and leaves the tool alone (another tool would unselect them), else the shapes are drawn with it
+  const pickFill = (g: ToolGroup, fill: ShapeFill) => {
+    setPop(null);
+    setCamSel(false); live.current.camSel = false;
+    const l = live.current;
+    if (selItem) pushStyle(l.tool, { ...l.style, ...shapeFillPatch(fill) });
+    else pushStyle('shape', styleForFill(g, fill, l.tool, l.style));
+    if (!l.drawOn) setDraw(true);
   };
   const openChoices = (g: ToolGroup, anchor: HTMLElement) => {
     const left = Math.max(0, anchor.getBoundingClientRect().left - 6);
@@ -300,7 +329,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
     if (k.key === ' ' && !k.fromOverlay) { r.togglePause(); return true; }
     const picked = liveToolForKey(k.key);
     if (!picked) return false;
-    const item = itemForTool(picked, live.current.style);
+    const item = itemForTool(picked, live.current.style, toolGroups(isAdvanced()));
     setCamSel(false); live.current.camSel = false;
     pushStyle(picked, item ? styleForItem(item, live.current.style) : live.current.style);
     if (!live.current.drawOn) setDraw(true);
@@ -350,12 +379,13 @@ export function RecordBar({ backend }: { backend: Backend }) {
     );
   }
   const paused = r.phase === 'paused' || r.phase === 'pausing';
+  const placesEmoji = tool === 'stamp' && placing === 'emoji';
   // the selected drawings' size (they change with it), else the tool's
   const ctx = selItem ? sizeContext('select', undefined, sizeSubject(selItem.item))
-    : tool === 'stamp' ? sizeContext('select', undefined, 'emoji') : sizeContext(tool, sizeVariant(tool, style));
+    : placesEmoji ? sizeContext('select', undefined, 'emoji') : sizeContext(tool, sizeVariant(tool, style));
   const shownSize = selItem?.size ?? style.size;
   const sizeLabel = ctx ? sizeTitle(ctx, shownSize) : t('Size');
-  const sizeGlyph = selItem ? sizeToolGlyph('select', style.shape, style.pen, selItem.item) : tool === 'stamp' ? EMOJI_GLYPH : sizeToolGlyph(tool, style.shape, style.pen);
+  const sizeGlyph = selItem ? sizeToolGlyph('select', style.shape, style.pen, selItem.item) : placesEmoji ? EMOJI_GLYPH : sizeToolGlyph(tool, style.shape, style.pen);
   const toggle = (on: boolean, label: string, icon: ReactNode, onClick: () => void, key?: string, extra = '', tip = keyTip(label, key)) => (
     <button type="button" className={`rec-toggle${extra}`} aria-pressed={on} title={tip} onClick={onClick}>{icon}<span>{label}</span></button>
   );
@@ -371,7 +401,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const recLabel = r.seconds > 0 ? t('Resume') : t('Record');
   const playTitle = paused ? keyTip(recLabel, t('Space')) : keyTip(t('Pause'), t('Space'));
 
-  const popGroup = pop && TOOL_GROUPS.find((g) => g.id === pop.group);
+  const popGroup = pop && groups.find((g) => g.id === pop.group);
   const popTop = popUp ? 0 : null;
   return (
     <>
@@ -416,10 +446,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
             onClick={() => { if (drawOn) setDraw(false); }}><PointerIcon size={16} /></button>
         </div>
         <span className="rec-sep" aria-hidden="true" />
-        {TOOL_GROUPS.map((g) => {
+        {groups.map((g) => {
           const item = groupItem(g, tool, style);
-          return <GroupButton key={g.id} group={g} item={item} active={drawOn && !camSel && itemActive(item, tool, style)} open={pop?.group === g.id}
-            style={style} emoji={emoji} onPick={pickItem} onMenu={openChoices} />;
+          return <GroupButton key={g.id} group={g} item={item} active={drawOn && !camSel && itemActive(item, tool, style, placing)} open={pop?.group === g.id}
+            style={style} emoji={emoji} stamp={stamp} onPick={pickItem} onMenu={openChoices} />;
         })}
         <span className="rec-sep" aria-hidden="true" />
         {SWATCHES.map((s) => (
@@ -431,6 +461,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
           onClick={() => pushStyle(tool, { ...style, size: nextSize(shownSize) })}>
           <GlyphIcon g={sizeGlyph} size={SIZE_SCALE_PX[shownSize]} />
         </button>
+        {advanced && (
+          <button type="button" className="rec-tool rec-style" aria-pressed={style.draft} title={`${t('Style')}: ${t(style.draft ? 'Draft' : 'Clean')}`} aria-label={`${t('Style')}: ${t('Draft')}`}
+            onClick={() => pushStyle(tool, { ...style, draft: !style.draft })}><GlyphIcon g={STYLE_GLYPH.draft} size={18} /></button>
+        )}
         <span className="rec-sep" aria-hidden="true" />
         <button ref={undoBtn} type="button" className="rec-tool" title={keyTip(t('Undo'), '⌘Z')} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
         <button type="button" className="rec-tool" title={t('Clear')} aria-label={t('Clear')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'clear' })}><ClearAllIcon size={16} /></button>
@@ -460,14 +494,30 @@ export function RecordBar({ backend }: { backend: Backend }) {
       <div ref={popEl} className="rec-pop" role="dialog" aria-label={t('More choices')}
         style={{ left: pop!.left, ...(popTop === 0 ? { top: 0 } : { top: (root.current?.offsetHeight ?? 88) + 8 }) }}>
         {popGroup.id === 'emoji'
-          ? <EmojiPicker current={emoji} onPick={(id) => pickChoice(popGroup.items[0], id)} />
-          : (
+          ? <EmojiPicker current={emoji} onPick={(id) => pickEmoji(popGroup.items[0], id)} />
+          : popGroup.id === 'stamp' ? (
+            <div className="rec-stamps">
+              {STAMP_IDS.map((id) => (
+                <button key={id} type="button" className="rec-stamp" aria-pressed={id === stamp} onClick={() => pickStamp(popGroup.items[0], id)}><StampFace id={id} />{t(STAMPS[id].label)}</button>
+              ))}
+            </div>
+          ) : (
+            <>
             <div className="rec-pop-row">
               {popGroup.items.map((i) => (
                 <button key={i.id} type="button" className="rec-tool" aria-pressed={itemActive(i, tool, style)} title={toolLabel(i)} aria-label={toolLabel(i)}
-                  onClick={() => pickChoice(i)}><ToolFace item={i} style={style} emoji={emoji} /></button>
+                  onClick={() => pickChoice(i)}><ToolFace item={i} style={style} emoji={emoji} stamp={stamp} /></button>
               ))}
             </div>
+            {popGroup.fills && (
+              <div className="rec-pop-row rec-fills" role="group" aria-label={t('Fill')}>
+                {LIVE_FILLS.map((f) => (
+                  <button key={f.id} type="button" className="rec-tool" aria-pressed={liveFill(style) === f.id} title={t(f.label)} aria-label={t(f.label)}
+                    onClick={() => pickFill(popGroup, f.id)}><GlyphIcon g={FILL_GLYPH[f.id]} size={18} /></button>
+                ))}
+              </div>
+            )}
+            </>
           )}
       </div>
     )}
