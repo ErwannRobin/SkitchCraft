@@ -748,10 +748,9 @@ fn render_impl(
             && let Some(dim) = spotlight_of(a)
             && !dim_layer(&mut cv, annotations, dim)
         {
-            report.warnings.push(format!(
-                "{}: spotlight skipped (too large)",
-                annotation_id(a)
-            ));
+            report
+                .warnings
+                .push(format!("{}: spotlight skipped (too large)", a.id()));
         }
         if let Some((lens, path, tf)) = lens_of(a) {
             magnify(&mut cv, a, &lens, &path, tf, below);
@@ -1258,16 +1257,16 @@ fn draw_one(
     warned_font: &mut bool,
 ) {
     let outcome = draw(cv, a, fonts, report, warned_font);
-    record(report, annotation_id(a), outcome);
+    record(report, a.id(), outcome);
     if std::mem::take(&mut cv.shadow_skipped) {
         report
             .warnings
-            .push(format!("{}: shadow skipped (too large)", annotation_id(a)));
+            .push(format!("{}: shadow skipped (too large)", a.id()));
     }
     if std::mem::take(&mut cv.layer_skipped) {
         report.warnings.push(format!(
             "{}: translucency layer skipped (too large), drawn directly",
-            annotation_id(a)
+            a.id()
         ));
     }
 }
@@ -1277,23 +1276,6 @@ fn record(report: &mut RenderReport, id: &str, outcome: Draw) {
         Draw::Done => report.drawn += 1,
         Draw::Skipped(why) => report.warnings.push(format!("{id}: skipped ({why})")),
         Draw::Silent => {}
-    }
-}
-
-fn annotation_id(a: &Annotation) -> &str {
-    match a {
-        Annotation::Arrow { id, .. }
-        | Annotation::Rect { id, .. }
-        | Annotation::Ellipse { id, .. }
-        | Annotation::Triangle { id, .. }
-        | Annotation::Text { id, .. }
-        | Annotation::Marker { id, .. }
-        | Annotation::Stamp { id, .. }
-        | Annotation::Emoji { id, .. }
-        | Annotation::Highlight { id, .. }
-        | Annotation::Redaction { id, .. }
-        | Annotation::Image { id, .. }
-        | Annotation::Pen { id, .. } => id,
     }
 }
 
