@@ -35,6 +35,7 @@ mod pin;
 mod protocol;
 mod publish;
 mod record;
+mod record_extras;
 mod scroll;
 mod selftest;
 mod session;
@@ -319,6 +320,8 @@ pub fn run() {
             record::studio_camera,
             record::studio_draw,
             record::studio_blur,
+            record::studio_drawings,
+            record::studio_camera_picture,
             record::studio_camera_full,
             record::studio_audio,
             record::studio_system_audio,

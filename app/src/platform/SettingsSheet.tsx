@@ -20,6 +20,7 @@ import { AUTO_UPDATE_PREF } from '../support/useSupport';
 import type { WheelMode } from '../ui/commands';
 import { formatAccelerator, recordKey } from './accelerator';
 import { SAVE_FOLDER_PREF } from '../session/saveFolder';
+import { windowFollowNote } from './windowFollow';
 import './platform.css';
 
 /** Pref: copy each new screenshot to the system clipboard (absent: on). */
@@ -61,6 +62,7 @@ interface Props {
 }
 
 export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts, onWheelMode }: Props) {
+  const followNote = capabilities && windowFollowNote(capabilities);
   const root = useRef<HTMLDivElement>(null);
   const [shortcuts, setShortcuts] = useState<CaptureShortcuts>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<ShortcutKey, string>>>({});
@@ -366,6 +368,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
               <label className="set-check"><input type="checkbox" checked={systemPicker} onChange={(e) => setSystemPickerPref(e.target.checked)} />{t('Choose what to capture with the system’s own tool')}</label>
             )}
             {(capabilities?.notes ?? []).map((n) => <p key={n} className="set-note">{n}</p>)}
+            {followNote && <p className="set-note">{t(followNote)}</p>}
           </section>
             </>)}
             {pane === 'shortcuts' && <ShortcutList mac={mac} captureShortcuts={shortcuts} />}
