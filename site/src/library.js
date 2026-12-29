@@ -479,11 +479,12 @@ ${actionForm("delete", x.id, t("Delete"), "danger", ` data-confirm="${escapeHtml
 
 // ---- storage and account (/library/account, decision 18) ----
 
-/** The owner's largest files: each picture and each editable copy apart, so that a copy alone can be deleted. */
+/** The owner's largest files: each picture (with its versions in other languages) and each editable copy apart, so that a copy alone can be deleted. */
 async function largestFiles(env, ownerId, n = 10) {
   const { results } = await env.SHARE_DB.prepare(
     `SELECT public_id, title, kind, size, rendition_width, rendition_height FROM (
-       SELECT public_id, title, 'picture' AS kind, bytes AS size, rendition_width, rendition_height, created_at FROM publications WHERE owner_id = ?1 AND status = 'active'
+       SELECT public_id, title, 'picture' AS kind, bytes + (SELECT COALESCE(SUM(v.bytes), 0) FROM publications v WHERE v.base_id = p.id AND v.status = 'active') AS size,
+         rendition_width, rendition_height, created_at FROM publications p WHERE owner_id = ?1 AND status = 'active' AND base_id IS NULL
        UNION ALL
        SELECT public_id, title, 'copy' AS kind, document_bytes AS size, rendition_width, rendition_height, created_at FROM publications WHERE owner_id = ?1 AND status = 'active' AND document_bytes > 0
      ) ORDER BY size DESC, created_at DESC LIMIT ?2`,

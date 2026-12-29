@@ -248,6 +248,62 @@
         "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
       }
     },
+    "/api/share/exports/{id}/languages/{lang}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/PublicId" },
+        { "name": "lang", "in": "path", "required": true, "description": "A language code of the site (`en`, `fr`…), not the one of the main version.", "schema": { "type": "string" } }
+      ],
+      "put": {
+        "tags": ["publications"],
+        "operationId": "publishLanguage",
+        "summary": "Send or replace the version of a picture in another language (its owner only)",
+        "description": "The same form, limits and storage as `POST /api/share/exports`; the title is the main version's. The share page shows the version in the visitor's language, else the English one, else the main one. A version is never listed and ends with the main one. Only when `features.languages` is true.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/UserAgent" },
+          { "$ref": "#/components/parameters/AcceptLanguage" },
+          { "name": "Content-Length", "in": "header", "required": true, "description": "As for `POST /api/share/exports`.", "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["image"],
+                "properties": {
+                  "image": { "type": "string", "contentMediaType": "application/octet-stream" },
+                  "meta": { "$ref": "#/components/schemas/UploadMeta" }
+                }
+              },
+              "encoding": { "meta": { "contentType": "application/json" } }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Published; the version it replaces ends.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LanguageVersion" } } } },
+          "200": { "description": "The same picture was already there in this language.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LanguageVersion" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "411": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "415": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": {
+          "bad_request": 400, "not_found": 404, "bad_sidecar": 400, "sidecar_too_new": 400, "document_separate": 400, "unauthorized": 401, "key_revoked": 401,
+          "suspended": 403, "refused": 403, "quota_exceeded": 403, "method_not_allowed": 405, "length_required": 411, "too_large": 413,
+          "too_many_pixels": 413, "unsupported_format": 415, "animated": 415, "malformed": 422, "upgrade_required": 426,
+          "rate_limited": 429, "busy": 429, "unavailable": 503
+        }
+      }
+    },
     "/api/share/thumb/{id}": {
       "parameters": [
         { "$ref": "#/components/parameters/PublicId" },
@@ -878,7 +934,20 @@
         "properties": {
           "title": { "type": "string", "description": "Cut to `limits.title_length`." },
           "app_version": { "type": "string" },
+          "language": { "type": ["string", "null"], "description": "The language of the picture's texts, when it has versions in others (issue #258)." },
+          "languages": { "type": "array", "items": { "type": "string" }, "description": "The full list of the other languages: the versions not in it end. Absent: nothing changes." },
           "sidecar": { "$ref": "#/components/schemas/Sidecar" }
+        }
+      },
+      "LanguageVersion": {
+        "type": "object",
+        "description": "The version of a picture in another language.",
+        "required": ["id", "language", "url", "raw_url"],
+        "properties": {
+          "id": { "type": "string" },
+          "language": { "type": "string" },
+          "url": { "type": "string", "description": "The main page, in that language." },
+          "raw_url": { "type": "string", "description": "The file of this version." }
         }
       },
       "Sidecar": {
@@ -1064,7 +1133,8 @@
             "required": ["publish", "documents", "purchases", "upload_sessions", "video"],
             "properties": {
               "publish": { "type": "boolean" }, "documents": { "type": "boolean" }, "purchases": { "type": "boolean" },
-              "upload_sessions": { "type": "boolean" }, "video": { "type": "boolean" }
+              "upload_sessions": { "type": "boolean" }, "video": { "type": "boolean" },
+              "languages": { "type": "boolean", "description": "A picture may have one version per language (`PUT /api/share/exports/{id}/languages/{lang}`)." }
             }
           },
           "urls": {

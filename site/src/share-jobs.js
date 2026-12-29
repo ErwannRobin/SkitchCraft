@@ -14,7 +14,8 @@ import { emptyTrash } from "./account.js";
 import { runMailJobs } from "./messages.js";
 
 // Publications that can expire: those of owners who are not Pro.
-const EXPIRABLE = "status = 'active' AND expires_at < ? AND owner_id NOT IN (SELECT id FROM owners WHERE plan != 'free')";
+// A version in another language ends with its main one.
+const EXPIRABLE = "status = 'active' AND base_id IS NULL AND expires_at < ? AND owner_id NOT IN (SELECT id FROM owners WHERE plan != 'free')";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -38,7 +39,7 @@ export async function runShareJobs(env, at = Date.now(), origin = env.SITE_ORIGI
   } else if (due > 0) {
     const { results } = await db.prepare(`SELECT id, rendition_key, rendition_version FROM publications WHERE ${EXPIRABLE} LIMIT ?`).bind(at, BATCH).all();
     for (const row of results) {
-      await db.prepare("UPDATE publications SET status = 'expired', ended_at = ?, end_reason = 'no_views' WHERE id = ? AND status = 'active'").bind(at, row.id).run();
+      await db.prepare("UPDATE publications SET status = 'expired', ended_at = ?, end_reason = 'no_views' WHERE (id = ? OR base_id = ?) AND status = 'active'").bind(at, row.id, row.id).run();
       await purgeCache(row);
       report.expired++;
     }
