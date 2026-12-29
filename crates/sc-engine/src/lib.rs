@@ -5,6 +5,7 @@ mod decode;
 mod encode;
 mod error;
 mod formats;
+mod gif_video;
 mod media;
 mod pyramid;
 mod store;
@@ -18,6 +19,7 @@ pub use decode::{DecodeOptions, DecodeTimings, Raster, SourceInfo, decode_bytes,
 pub use encode::{EncodedImage, ExportFormat, encode, export_format_for_path, thumbnail};
 pub use error::EngineError;
 pub use formats::{HEIF_EXTENSIONS, RAW_EXTENSIONS};
+pub use gif_video::{GifOptions, VideoPart, estimate_video_gif, video_to_gif};
 /// Frame type used by [`rewrite_animation`].
 pub use image::RgbaImage;
 pub use media::{

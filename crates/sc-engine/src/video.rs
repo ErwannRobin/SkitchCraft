@@ -434,6 +434,117 @@ pub fn video_poster(path: &Path) -> Result<RgbaImage, EngineError> {
     poster_ffmpeg(path)
 }
 
+/// The moments of a video to look at: `count` of them, from `start` (seconds), `speed / fps` seconds apart.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SampleTimes {
+    pub start: f64,
+    pub speed: f64,
+    pub fps: f64,
+    pub count: usize,
+}
+
+/// Gets the number of a moment (0: the start, again when another backend starts over) and the upright frame on screen
+/// then; `None`: still the one before.
+pub(crate) type SampleFn<'a> = dyn FnMut(usize, Option<RgbaImage>) -> Result<(), EngineError> + 'a;
+
+/// How long the video is, in seconds.
+pub(crate) fn video_duration(path: &Path) -> Result<f64, EngineError> {
+    #[cfg(target_os = "macos")]
+    if !force_ffmpeg()
+        && let Ok(d) = crate::video_mac::duration(path)
+        && d > 0.0
+    {
+        return Ok(d);
+    }
+    let bin = find_ffmpeg().ok_or_else(need_ffmpeg)?;
+    let d = probe_ffmpeg(&bin, path).duration;
+    if d > 0.0 {
+        Ok(d)
+    } else {
+        Err(EngineError::Decode("the video has no length".into()))
+    }
+}
+
+/// Goes through the frames of `src` shown at `times`, in order and one at a time, `times.count` calls of `emit` in all
+/// (the last frame stays when the video ends before). `lead`: seconds read before the first moment, to find a frame that was already on screen then.
+pub(crate) fn sample_video(
+    src: &Path,
+    times: SampleTimes,
+    lead: f64,
+    emit: &mut SampleFn,
+) -> Result<(), EngineError> {
+    #[cfg(target_os = "macos")]
+    if !force_ffmpeg() {
+        match crate::video_mac::sample(src, times, emit) {
+            Ok(()) => return Ok(()),
+            Err(Fail::Final(e)) => return Err(e),
+            Err(Fail::Backend(msg)) => {
+                if find_ffmpeg().is_none() {
+                    return Err(EngineError::Decode(format!("video: {msg}")));
+                }
+            }
+        }
+    }
+    let _ = force_ffmpeg;
+    sample_ffmpeg(src, times, lead, emit)
+}
+
+fn sample_ffmpeg(
+    src: &Path,
+    times: SampleTimes,
+    lead: f64,
+    emit: &mut SampleFn,
+) -> Result<(), EngineError> {
+    let bin = find_ffmpeg().ok_or_else(need_ffmpeg)?;
+    let (w, h) = poster_ffmpeg(src)?.dimensions();
+    let SampleTimes {
+        start,
+        speed,
+        fps,
+        count,
+    } = times;
+    let lead = lead.min(start);
+    let mut reader = ffmpeg_base(&bin)
+        .arg("-ss")
+        .arg(format!("{:.3}", start - lead))
+        .arg("-i")
+        .arg(src)
+        // the first moment is time 0; frames before it only say what is on screen then
+        .args(["-map", "0:v:0", "-an", "-vf"])
+        .arg(format!(
+            "setpts=(PTS-{lead:.6}/TB)/{speed:.6},fps=fps={fps}:start_time=0:round=up"
+        ))
+        .args(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut rd = reader.stdout.take().expect("piped stdout");
+    let mut buf = vec![0u8; w as usize * h as usize * 4];
+    let mut last: Vec<u8> = Vec::new();
+    let result = (|| {
+        let mut ended = false;
+        for i in 0..count {
+            ended = ended || !read_full(&mut rd, &mut buf)?;
+            if ended && last.is_empty() {
+                return Err(EngineError::Decode("the video has no frames".into()));
+            }
+            if ended || buf == last {
+                emit(i, None)?;
+                continue;
+            }
+            last.clone_from(&buf);
+            let img = RgbaImage::from_raw(w, h, buf.clone())
+                .ok_or_else(|| EngineError::Decode("frame size mismatch".into()))?;
+            emit(i, Some(img))?;
+        }
+        Ok(())
+    })();
+    let _ = reader.kill();
+    let _ = reader.wait();
+    result
+}
+
 /// Re-encodes `src` to `dst` (same container as `dst`'s extension): every frame, upright, goes through `f`
 /// (frame index, RGBA) and the returned image is encoded. All returned frames must share one size (it may differ from
 /// the source, e.g. a crop); odd sizes are trimmed to even. Audio tracks are copied unchanged.
@@ -482,7 +593,7 @@ fn rewrite_inner(
     rewrite_ffmpeg(src, dst, tmp, f, progress)
 }
 
-fn tmp_path(dst: &Path) -> PathBuf {
+pub(crate) fn tmp_path(dst: &Path) -> PathBuf {
     let name = dst.file_name().and_then(|n| n.to_str()).unwrap_or("video");
     let ext = dst.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
     sc_savefile::temp_path(dst, &format!(".{name}.sc-tmp.{ext}"))
