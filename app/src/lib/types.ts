@@ -362,6 +362,11 @@ export interface PdfLineEdit {
 }
 /** An editable `.skitchcraft` document opened: its picture (a temporary file) and the annotations and crop saved with it. */
 export interface OpenedDocument { sourcePath: string; annotations: Annotation[]; crop: Rect | null; backdrop?: Backdrop | null }
+/** A video saved as GIF: frames per second, the widest it may be (0: as the video), and whether it plays again and again. */
+export interface GifOptions { fps: number; maxWidth: number; loop: boolean }
+/** The options and the part of the video kept (seconds; `end` null: to its end), `speed` times as fast. */
+export interface GifRequest extends GifOptions { start: number; end: number | null; speed: number }
+
 /** An animation decoded for playback; frame `i` is raw RGBA at frameWidth x frameHeight. */
 export interface AnimationInfo { id: number; width: number; height: number; frameWidth: number; frameHeight: number; delays: number[] }
 export interface MediaInfo extends MediaProbe { path: string; fileName: string; fileSize: number; /** URL the web view plays. */ url: string }

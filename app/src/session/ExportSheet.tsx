@@ -9,7 +9,7 @@ import type { SendGroup, SendTarget } from './sendTargets';
 import { shareUsage, usedFirst } from './shareUsage';
 import { MARK_VIEWBOX } from './socialMarks';
 import { shareModePref } from '../lib/cloud';
-import { LossNotes, Note, PictureOptions, SheetActions, extraName, formatName, useExportChoice, type ExportChoiceState, type ExportSheetProps } from './exportChoice';
+import { GifOptionsFields, LossNotes, Note, PictureOptions, SheetActions, extraName, formatName, useExportChoice, type ExportChoiceState, type ExportSheetProps } from './exportChoice';
 import './session.css';
 
 const NONE: readonly ExportFormatId[] = [];
@@ -83,7 +83,7 @@ export function ExportSheet(p: ExportSheetProps) {
     return (Object.keys(by) as (keyof typeof by)[]).filter((k) => by[k].length > 0).map((k) => ({ key: k, items: by[k] }));
   }, [targets, used]);
   /** Only a picture can be copied, posted or put in a cloud folder: with a document destination chosen those tiles wait. */
-  const offFor = (g: SendGroup): string | undefined => (c.extra && g !== 'system' ? t('Choose a picture format to use this') : undefined);
+  const offFor = (g: SendGroup): string | undefined => (c.chosenExtra?.estimateGif ? t('Save the GIF, then share the file') : c.extra && g !== 'system' ? t('Choose a picture format to use this') : undefined);
 
 
   // Share link: the picture only, or also its editable document (full sync); starts from the default of Settings.
@@ -102,6 +102,7 @@ export function ExportSheet(p: ExportSheetProps) {
           <LossNotes p={p} c={c} />
           {!c.extra && c.format === 'ora' && p.sourceOra && <Note>{t(ORA_MERGE_NOTE)}</Note>}
           {!p.simple && <PictureOptions c={c} />}
+          <GifOptionsFields p={p} c={c} />
           {sections.length > 0 && (
             <div className="export-send share">
               <span className="dlg-label">{t('Share')}</span>

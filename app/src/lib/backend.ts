@@ -1,4 +1,4 @@
-import type { Backdrop, TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
+import type { GifRequest, Backdrop, TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, ScrollCapture, ScrollInfo, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
@@ -106,6 +106,10 @@ export interface Backend {
   /** Annotated copy of an animated GIF / APNG / WebP: the annotations on every frame, same format. */
   exportAnimated(sourcePath: string, annotations: Annotation[], crop: Rect | null, outPath: string): Promise<void>;
   prepareAnimatedDrag?(sourcePath: string, annotations: Annotation[], crop: Rect | null, fileName: string): Promise<DragFile>;
+  /** Annotated copy of a video as GIF; reports its progress and stops with `cancelEdit`, as `exportAnimated` does. */
+  exportGif(sourcePath: string, annotations: Annotation[], crop: Rect | null, gif: GifRequest, outPath: string): Promise<void>;
+  /** Estimated size in bytes of `exportGif` with the same arguments (some seconds for a long video). */
+  estimateGif(sourcePath: string, annotations: Annotation[], crop: Rect | null, gif: GifRequest): Promise<number>;
   /** A turned / mirrored copy of a whole animation in a temporary file; resolves to its path. */
   transformAnimation(path: string, transform: MediaTransform): Promise<string>;
   /** Decodes an animated GIF / APNG / WebP for playback by the app (its frames come from `fetchFrame`). */
@@ -720,6 +724,14 @@ class TauriBackend implements Backend {
   async exportAnimated(sourcePath: string, annotations: Annotation[], crop: Rect | null, outPath: string) {
     await this.syncEmoji(annotations);
     await this.inv!('export_animated', { sourcePath, annotations, crop, outPath });
+  }
+  async exportGif(sourcePath: string, annotations: Annotation[], crop: Rect | null, gif: GifRequest, outPath: string) {
+    await this.syncEmoji(annotations);
+    await this.inv!('export_gif', { sourcePath, annotations, crop, gif, outPath });
+  }
+  async estimateGif(sourcePath: string, annotations: Annotation[], crop: Rect | null, gif: GifRequest) {
+    await this.syncEmoji(annotations);
+    return this.inv!<number>('estimate_gif', { sourcePath, annotations, crop, gif });
   }
   async prepareAnimatedDrag(sourcePath: string, annotations: Annotation[], crop: Rect | null, fileName: string) {
     await this.syncEmoji(annotations);
@@ -1408,6 +1420,12 @@ class MockBackend implements Backend {
   async exportAnimated(sourcePath: string) {
     if (droppedFiles.has(sourcePath)) throw unavailable('Annotated animations and videos can be saved in the desktop app only');
     await sleep(50);
+  }
+  async exportGif(sourcePath: string) { await this.exportAnimated(sourcePath); }
+  async estimateGif(sourcePath: string, _a: Annotation[], _crop: Rect | null, gif: GifRequest) {
+    if (droppedFiles.has(sourcePath)) throw unavailable('Annotated animations and videos can be saved in the desktop app only');
+    await sleep(300);
+    return (gif.fps * (gif.maxWidth || MOCK_W) ** 2) / 4;
   }
   async revealInFolder() {
     if (webHost()) throw unavailable('The browser cannot show where its files are');

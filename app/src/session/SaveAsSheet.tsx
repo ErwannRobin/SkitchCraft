@@ -6,7 +6,7 @@ import { useModal } from '../ui/useModal';
 import type { ExportFormatId } from '../lib/types';
 import { FORMATS, ORA_MERGE_NOTE } from './save';
 import { formatBytes } from './fileSize';
-import { LossNotes, Note, PictureOptions, SheetActions, extraCaption, extraName, formatCaption, formatName, useExportChoice, type ExportSheetProps } from './exportChoice';
+import { GifOptionsFields, LossNotes, Note, PictureOptions, SheetActions, extraCaption, extraName, formatCaption, formatName, useExportChoice, type ExportSheetProps } from './exportChoice';
 import './session.css';
 
 const ALL = FORMATS.map((f) => f.id);
@@ -71,6 +71,7 @@ export function SaveAsSheet(p: ExportSheetProps) {
             </>)}
           </div>
           {simple && c.pictures && <button type="button" className="link-btn" onClick={() => setExpanded(true)}>{t('More formats…')}</button>}
+          <GifOptionsFields p={p} c={c} />
           {!simple && (<>
             <PictureOptions c={c} notes />
             {c.chosenExtra?.note && <Note>{c.chosenExtra.note}</Note>}
