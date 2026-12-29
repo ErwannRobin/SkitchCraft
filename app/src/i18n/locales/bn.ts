@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "বৃত্ত",
   "Similar shapes": "অনুরূপ আকৃতি",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "সোজা তীর, কোণ স্ন্যাপ করা: 0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "নিজে নিজেই চলে · শব্দ নেই",
+  "Frames per second": "প্রতি সেকেন্ডে ফ্রেম",
+  "Picture width": "ছবির প্রস্থ",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF-এ শব্দ থাকে না এবং এর আকার দ্রুত বাড়ে: কম ফ্রেম, কম প্রস্থ বা ছোট ভিডিও এটিকে ছোট করে।",
+  "Save the GIF, then share the file": "আগে GIF সংরক্ষণ করুন, তারপর ফাইলটি শেয়ার করুন",
+  "Saving GIF…": "GIF সংরক্ষণ করা হচ্ছে…",
 };
 export default strings;

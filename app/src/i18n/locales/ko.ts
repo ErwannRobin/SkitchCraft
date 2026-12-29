@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "원",
   "Similar shapes": "비슷한 도형",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "곧은 화살표, 각도 맞춤: 0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "자동 재생 · 소리 없음",
+  "Frames per second": "초당 프레임 수",
+  "Picture width": "그림 너비",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF에는 소리가 없고 용량이 금방 커집니다. 프레임 수나 너비를 줄이거나 비디오를 짧게 하면 작아집니다.",
+  "Save the GIF, then share the file": "GIF를 저장한 다음 파일을 공유하세요",
+  "Saving GIF…": "GIF 저장 중…",
 };
 export default strings;

@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "円",
   "Similar shapes": "似ている図形",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "まっすぐな矢印、角度をスナップ：0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "自動で再生 · 音声なし",
+  "Frames per second": "1 秒あたりのフレーム数",
+  "Picture width": "画像の幅",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF には音声がなく、サイズがすぐに大きくなります。フレーム数や幅を減らすか、ビデオを短くすると小さくなります。",
+  "Save the GIF, then share the file": "GIF を保存してからファイルを共有してください",
+  "Saving GIF…": "GIF を保存中…",
 };
 export default strings;

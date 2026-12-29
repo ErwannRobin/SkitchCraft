@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "Cirkel",
   "Similar shapes": "Vergelijkbare vormen",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Rechte pijl, hoek uitgelijnd: 0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "Speelt vanzelf af · geen geluid",
+  "Frames per second": "Beelden per seconde",
+  "Picture width": "Breedte van de afbeelding",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "Een GIF heeft geen geluid en wordt snel groot: minder beelden, een kleinere breedte of een kortere video maken hem kleiner.",
+  "Save the GIF, then share the file": "Bewaar de GIF en deel daarna het bestand",
+  "Saving GIF…": "GIF bewaren…",
 };
 export default strings;

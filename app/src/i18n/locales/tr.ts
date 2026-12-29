@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "Daire",
   "Similar shapes": "Benzer şekiller",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Düz ok, açı yaslanır: 0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "Kendiliğinden oynar · sessiz",
+  "Frames per second": "Saniyedeki kare sayısı",
+  "Picture width": "Resim genişliği",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF’te ses yoktur ve dosya hızla büyür: daha az kare, daha küçük genişlik veya daha kısa bir video onu küçültür.",
+  "Save the GIF, then share the file": "GIF’i kaydedin, sonra dosyayı paylaşın",
+  "Saving GIF…": "GIF kaydediliyor…",
 };
 export default strings;

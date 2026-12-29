@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "Hình tròn",
   "Similar shapes": "Hình tương tự",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Mũi tên thẳng, khớp góc: 0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "Tự phát · không có âm thanh",
+  "Frames per second": "Số khung hình mỗi giây",
+  "Picture width": "Chiều rộng ảnh",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF không có âm thanh và nhanh chóng trở nên nặng: ít khung hình hơn, chiều rộng nhỏ hơn hoặc video ngắn hơn sẽ giúp tệp nhỏ lại.",
+  "Save the GIF, then share the file": "Lưu GIF rồi chia sẻ tệp",
+  "Saving GIF…": "Đang lưu GIF…",
 };
 export default strings;
