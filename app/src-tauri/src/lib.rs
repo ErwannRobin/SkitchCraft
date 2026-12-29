@@ -246,6 +246,8 @@ pub fn run() {
             commands::save_media,
             commands::prepare_media_drag,
             commands::export_animated,
+            commands::export_gif,
+            commands::estimate_gif,
             commands::prepare_animated_drag,
             commands::transform_animation,
             commands::load_animation,

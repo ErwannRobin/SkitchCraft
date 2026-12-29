@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "วงกลม",
   "Similar shapes": "รูปทรงที่คล้ายกัน",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "ลูกศรตรง ยึดมุม: 0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "เล่นเองอัตโนมัติ · ไม่มีเสียง",
+  "Frames per second": "เฟรมต่อวินาที",
+  "Picture width": "ความกว้างของภาพ",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF ไม่มีเสียงและไฟล์ใหญ่ขึ้นเร็ว: ลดจำนวนเฟรม ลดความกว้าง หรือใช้วิดีโอที่สั้นลงเพื่อให้ไฟล์เล็กลง",
+  "Save the GIF, then share the file": "บันทึก GIF ก่อน แล้วจึงแชร์ไฟล์",
+  "Saving GIF…": "กำลังบันทึก GIF…",
 };
 export default strings;

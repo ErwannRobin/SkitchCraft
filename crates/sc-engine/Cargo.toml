@@ -11,9 +11,10 @@ publish.workspace = true
 sc-ffmpeg = { path = "../sc-ffmpeg" }
 sc-savefile = { path = "../sc-savefile" }
 bytemuck = "1.25.2"
-color_quant = "2.0" # NeuQuant: the color palette of compressed PNG exports
+color_quant = "2.0" # NeuQuant: the color palette of compressed PNG and GIF exports
 dunce = "1.0.5"
 flate2 = "1"
+gif = { version = "0.14", default-features = false, features = ["std", "raii_no_panic"] } # videos saved as GIF, frame by frame
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "ico", "tga", "exr", "hdr", "qoi", "pnm"] }
 jxl-oxide = { version = "0.12", default-features = false, features = ["lcms2", "rayon"] } # JPEG XL, color converted to sRGB by lcms2
 psd = "0.3" # the flattened image of Photoshop documents

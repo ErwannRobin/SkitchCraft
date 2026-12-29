@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "圆形",
   "Similar shapes": "相似形状",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "直箭头，吸附角度：0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "自动播放 · 无声音",
+  "Frames per second": "每秒帧数",
+  "Picture width": "图片宽度",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF 没有声音，而且文件很快会变大：减少帧数、缩小宽度或缩短视频可以让它更小。",
+  "Save the GIF, then share the file": "先保存 GIF，再分享文件",
+  "Saving GIF…": "正在保存 GIF…",
 };
 export default strings;

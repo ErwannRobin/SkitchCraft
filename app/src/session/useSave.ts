@@ -3,13 +3,14 @@ import { useCallback, useRef } from 'react';
 import type { History } from '../annotate/history';
 import type { Backend } from '../lib/backend';
 import type { ExportSnapshot } from '../lib/shortcuts';
-import type { ExportOptions, ImageSummary } from '../lib/types';
+import type { ExportOptions, GifOptions, ImageSummary } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import { t } from '../i18n';
 import { backdropHasAlpha } from '../backdrop/backdrop';
 import { beside } from '../ui/commands';
 import type { Dialogs } from './Dialogs';
 import type { ExportChoice, ExportExtra } from './exportChoice';
+import { rememberGifOptions } from './gif';
 import { parseSendId, type SendTarget } from './sendTargets';
 import { folderSaveTarget, saveDialogFolder, unusableFolderMessage } from './saveFolder';
 import { noteShareUse } from './shareUsage';
@@ -49,6 +50,9 @@ interface Deps {
   saveDocument?(): Promise<boolean>;
   savePdf?(): Promise<boolean>;
   saveAnimated?(): Promise<boolean>;
+  /** The video as a GIF. */
+  saveGif?(o: GifOptions): Promise<boolean>;
+  estimateGif?(o: GifOptions): Promise<number>;
   /** The share tiles of the Export sheet (built by App from the backend's share services and cloud folders). */
   sendTargets?(): Promise<SendTarget[]>;
   /** Performs a send chosen in the export sheet (copy, system service, social site): `choice.send` is the target id. Cloud folders are handled here. */
@@ -62,8 +66,8 @@ export type SaveDestination =
   | { kind: 'picture' }
   /** A page of a PDF (1-based `page` of `count`): the PDF itself, or the page as a picture. */
   | { kind: 'pdf'; page: number; count: number }
-  /** An animation: written in its own format (`ext`), the only one the engine can write frames to. */
-  | { kind: 'animation'; ext: string };
+  /** An animation: written in its own format (`ext`); a `video` also as a GIF. */
+  | { kind: 'animation'; ext: string; video?: boolean };
 
 /** `force`: the save was chosen in a prompt that is itself raised while busy (an open in flight, an editor open). */
 export interface SaveOpts { force?: boolean }
@@ -158,6 +162,7 @@ export function useSave(d: Deps) {
       const pdfBytes = dest.kind === 'pdf' && item.sourcePath ? (await backend.fileStat(item.sourcePath).catch(() => null))?.size : undefined;
       if (dest.kind === 'pdf') extras.push({ id: 'pdf', label: 'PDF', bytes: pdfBytes, note: dest.count > 1 ? t('The whole PDF is written, every page with its annotations.') : undefined });
       if (dest.kind === 'animation') extras.push({ id: 'animation', label: dest.ext.toUpperCase(), note: t('The animation keeps its format; annotations are drawn on every frame.'), estimate: sourceBytes });
+      if (dest.kind === 'animation' && dest.video && deps.current.estimateGif) extras.push({ id: 'gif', label: 'GIF', estimateGif: (o) => deps.current.estimateGif!(o) });
       if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.'),
         estimate: async () => (await backend.estimateExport(item.snapshot.docId, item.snapshot.annotations, item.snapshot.crop, { format: 'ora' }, item.snapshot.pad ?? null)) + (await sourceBytes()) });
       const onePage = dest.kind === 'pdf' && dest.count > 1;
@@ -200,8 +205,12 @@ export function useSave(d: Deps) {
       if (chosen.extra === 'skitchcraft') return (await deps.current.saveDocument?.()) ?? false;
       if (chosen.extra === 'pdf') return (await deps.current.savePdf?.()) ?? false;
       if (chosen.extra === 'animation') return (await deps.current.saveAnimated?.()) ?? false;
+      if (chosen.extra === 'gif' && chosen.gif) {
+        rememberGifOptions(chosen.gif);
+        return (await deps.current.saveGif?.(chosen.gif)) ?? false;
+      }
       if (dest.kind === 'pdf' && onePage && !(await confirmOnePage(dialogs, dest))) return false;
-      const { send: _s, extra: _x, ...picked } = chosen;
+      const { send: _s, extra: _x, gif: _g, ...picked } = chosen;
       const ok = await pickAndWrite(item, picked, cloudDir);
       return cloudDir && chosen.send ? counted(chosen.send, ok) : ok;
     } catch (e) { fail(e); return false; }

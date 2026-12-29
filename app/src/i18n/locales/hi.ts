@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "वृत्त",
   "Similar shapes": "मिलती-जुलती आकृतियाँ",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "सीधा तीर, कोण स्नैप किया गया: 0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "अपने आप चलता है · बिना ध्वनि",
+  "Frames per second": "फ़्रेम प्रति सेकंड",
+  "Picture width": "चित्र की चौड़ाई",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF में ध्वनि नहीं होती और उसका आकार जल्दी बढ़ता है: कम फ़्रेम, कम चौड़ाई या छोटा वीडियो उसे छोटा बनाते हैं।",
+  "Save the GIF, then share the file": "पहले GIF सहेजें, फिर फ़ाइल साझा करें",
+  "Saving GIF…": "GIF सहेजा जा रहा है…",
 };
 export default strings;

@@ -120,6 +120,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 ### 💾 Files and sharing
 - Export to **PNG, JPEG, WebP, TIFF, BMP, OpenRaster** and **PDF**, and animated **GIF / APNG / WebP**.
+- **Save a video or a screen recording as GIF**: frames per second, width, loop, with the estimated size.
 - **`.skitchcraft` editable documents**: reopen later and every arrow is still an arrow. They are OpenRaster files underneath, so other apps can still show them.
 - **Copy** the flattened picture (⌘C), **drag** it straight out of the window into a chat or an e-mail, or use the system **Share** menu.
 - **Save folder**: choose one in Settings, and Save writes new pictures there without a dialog.

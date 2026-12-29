@@ -42,7 +42,7 @@ use rayon::prelude::*;
 
 use crate::error::EngineError;
 use crate::media::FrameFn;
-use crate::video::{Fail, trim_even};
+use crate::video::{Fail, SampleFn, SampleTimes, trim_even};
 
 type Dict = Retained<NSDictionary<NSString, AnyObject>>;
 
@@ -127,6 +127,11 @@ struct VideoReader {
 }
 
 fn make_reader(src: &Source, with_audio: bool) -> Result<VideoReader, Fail> {
+    make_reader_from(src, with_audio, 0.0)
+}
+
+/// A reader of `src` from `start` (seconds) on.
+fn make_reader_from(src: &Source, with_audio: bool, start: f64) -> Result<VideoReader, Fail> {
     // SAFETY: as above.
     unsafe {
         let reader = AVAssetReader::assetReaderWithAsset_error(&src.asset)
@@ -161,6 +166,12 @@ fn make_reader(src: &Source, with_audio: bool) -> Result<VideoReader, Fail> {
                 reader.addOutput(&out);
                 aout.push((out, t));
             }
+        }
+        if start > 0.0 {
+            reader.setTimeRange(CMTimeRange {
+                start: CMTime::with_seconds(start, 600),
+                duration: CMTime::with_seconds((src.duration - start).max(0.01), 600),
+            });
         }
         if !reader.startReading() {
             let why = reader.error().map(|e| err_text(&e)).unwrap_or_default();
@@ -207,6 +218,13 @@ fn to_image(pb: &CVPixelBuffer) -> Result<RgbaImage, Fail> {
 }
 
 fn next_frame(v: &VideoReader) -> Result<Option<(RgbaImage, CMTime)>, Fail> {
+    match next_buffer(v)? {
+        Some((pb, pts)) => Ok(Some((to_image(&pb)?, pts))),
+        None => Ok(None),
+    }
+}
+
+fn next_buffer(v: &VideoReader) -> Result<Option<(CFRetained<CVPixelBuffer>, CMTime)>, Fail> {
     autoreleasepool(|_| {
         // SAFETY: copyNextSampleBuffer is valid after startReading.
         let sb: Option<Retained<CMSampleBuffer>> = unsafe { v.vout.copyNextSampleBuffer() };
@@ -218,7 +236,7 @@ fn next_frame(v: &VideoReader) -> Result<Option<(RgbaImage, CMTime)>, Fail> {
         let Some(ib) = ib else {
             return Err(Fail::Backend("sample without an image".into()));
         };
-        Ok(Some((to_image(&ib)?, pts)))
+        Ok(Some((ib, pts)))
     })
 }
 
@@ -247,6 +265,51 @@ pub(crate) fn poster(path: &Path) -> Result<RgbaImage, Fail> {
             )),
         }
     })
+}
+
+/// How long the video is, in seconds.
+pub(crate) fn duration(path: &Path) -> Result<f64, Fail> {
+    autoreleasepool(|_| Ok(open(path)?.duration))
+}
+
+/// The frame on screen at each of `times`; see `sample_video`.
+pub(crate) fn sample(path: &Path, times: SampleTimes, emit: &mut SampleFn) -> Result<(), Fail> {
+    autoreleasepool(|_| {
+        let src = open(path)?;
+        let r = make_reader_from(&src, false, times.start)?;
+        let result = sample_frames(&r, times, emit);
+        // SAFETY: the reader is ours.
+        unsafe { r.reader.cancelReading() };
+        result
+    })
+}
+
+fn sample_frames(r: &VideoReader, times: SampleTimes, emit: &mut SampleFn) -> Result<(), Fail> {
+    let mut next = next_buffer(r)?;
+    let mut started = false;
+    for i in 0..times.count {
+        let t = times.start + i as f64 * times.speed / times.fps;
+        let mut on_screen = None;
+        // the last frame that began by `t` (a little slack: times are in 1/600 s); the first one whenever it begins
+        while let Some((pb, pts)) = next.take() {
+            if secs(pts) > t + 0.002 && (started || on_screen.is_some()) {
+                next = Some((pb, pts));
+                break;
+            }
+            on_screen = Some(pb);
+            next = next_buffer(r)?;
+        }
+        if let Some(why) = reader_failure(&r.reader) {
+            return Err(Fail::Backend(format!("reader: {why}")));
+        }
+        started |= on_screen.is_some();
+        if !started {
+            return Err(Fail::Backend("the video has no frames".into()));
+        }
+        let img = on_screen.map(|pb| to_image(&pb)).transpose()?;
+        emit(i, img).map_err(Fail::Final)?;
+    }
+    Ok(())
 }
 
 struct AudioPipe {

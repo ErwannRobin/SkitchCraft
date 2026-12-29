@@ -1451,5 +1451,11 @@ const strings: Record<string, string> = {
   "Circle": "Lingkaran",
   "Similar shapes": "Bentuk serupa",
   "Straight arrow, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Panah lurus, sudut terkunci: 0°, 30°, 45°, 60°, 90°…",
+  "Plays by itself · no sound": "Berputar sendiri · tanpa suara",
+  "Frames per second": "Bingkai per detik",
+  "Picture width": "Lebar gambar",
+  "A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.": "GIF tidak bersuara dan cepat membesar: lebih sedikit bingkai, lebar lebih kecil, atau video lebih pendek membuatnya lebih kecil.",
+  "Save the GIF, then share the file": "Simpan GIF, lalu bagikan berkasnya",
+  "Saving GIF…": "Menyimpan GIF…",
 };
 export default strings;

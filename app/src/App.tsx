@@ -30,7 +30,7 @@ import { SESSION_KEY_CATEGORY, displayShortcut, isLinuxPlatform, isMacPlatform, 
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import { isPdfPagePicture, isPlainPicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
-import type { AngleFill, Annotation, Backdrop, EditOp, PdfPageSpec, TextLine, CodeHit, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageLayerData, ImageSummary, Point, Rect, RecoverySession } from './lib/types';
+import type { AngleFill, Annotation, Backdrop, EditOp, PdfPageSpec, TextLine, CodeHit, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, GifOptions, GifRequest, ImageLayerData, ImageSummary, Point, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -1015,12 +1015,18 @@ export default function App({ backend }: { backend: Backend }) {
       const info = pdfPages.current.get(k);
       if (info) return { kind: 'pdf', page: info.index + 1, count: pdfDocs.current.get(info.pdf)?.pages.length ?? info.index + 1 };
       const d = annot.current.displayDoc;
-      if (d && animated.current.has(d.path)) return { kind: 'animation', ext: d.path.split('.').pop()?.toLowerCase() || 'gif' };
+      if (d && animated.current.has(d.path)) return { kind: 'animation', ext: d.path.split('.').pop()?.toLowerCase() || 'gif', video: animated.current.get(d.path)?.kind === 'video' };
       return { kind: 'picture' };
     },
     saveDocument: async () => { await saveDocument(true); return true; },
     savePdf: () => savePdf(true),
-    saveAnimated: async () => { await saveAnimated(); return true; },
+    saveAnimated: () => saveAnimated(),
+    saveGif: (o) => saveAnimated(o),
+    estimateGif: async (o) => {
+      const d = annot.current.displayDoc, snap = exportSnap(d);
+      if (!d || !snap) throw new Error('no video');
+      return backend.estimateGif(d.path, snap.pictureAnnotations, snap.crop ?? null, gifRequest(d.path, o));
+    },
     advanced: isAdvanced,
     sendTargets: () => sendTargetsRef.current(),
     send: (c) => sendRef.current(c),
@@ -1318,20 +1324,29 @@ export default function App({ backend }: { backend: Backend }) {
       await openFile(d.sourcePath);
     } finally { setBusy(false); busyRef.current = false; }
   }, [backend, openFile, markSaved, push, editBusy]);
-  const saveAnimated = useCallback(async () => {
-    const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav) return;
-    const snap = exportSnap(d); if (!snap) return;
-    const ext = d.path.split('.').pop()?.toLowerCase() || 'gif';
+  /** The marks and the speed of the transport bar go into the GIF at once: no cut copy is made first, as for a video. */
+  const gifRequest = (path: string, o: GifOptions): GifRequest => {
+    const cut = videoCutsRef.current[path];
+    return { ...o, start: cut?.range?.start ?? 0, end: cut?.range?.end ?? null, speed: cut?.speed ?? 1 };
+  };
+  /** Saves the animation or video shown, in its own format, or a video as a GIF with the options `gif`.
+   * False when nothing was written (canceled, or an error, which is shown). */
+  const saveAnimated = useCallback(async (gif?: GifOptions): Promise<boolean> => {
+    const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav) return false;
+    const snap = exportSnap(d); if (!snap) return false;
+    const ext = gif ? 'gif' : d.path.split('.').pop()?.toLowerCase() || 'gif';
     const stem = nav.fileName.replace(/\.[^.]+$/, '');
-    const out = await backend.pickMediaSavePath(beside(ownFile(nav), `${stem}-annotated.${ext}`), ext).catch(() => null);
-    if (!out) return;
+    const out = await backend.pickMediaSavePath(beside(ownFile(nav), gif ? `${stem}.gif` : `${stem}-annotated.${ext}`), ext).catch(() => null);
+    if (!out) return false;
     setBusy(true); busyRef.current = true;
     try {
-      await withVideoProgress(d.path, 'Saving video…', async () => backend.exportAnimated(await savedSource(d.path), snap.pictureAnnotations, snap.crop ?? null, out));
+      if (gif) await withVideoProgress(d.path, 'Saving GIF…', () => backend.exportGif(d.path, snap.pictureAnnotations, snap.crop ?? null, gifRequest(d.path, gif), out));
+      else await withVideoProgress(d.path, 'Saving video…', async () => backend.exportAnimated(await savedSource(d.path), snap.pictureAnnotations, snap.crop ?? null, out));
       markSaved(nav.path, annot.current.snapshot());
       push('save', t('Saved'), out, revealAction(out));
       exported.current();
-    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit canceled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
+      return true;
+    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit canceled'); else fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail, withVideoProgress, savedSource, revealAction]);
 
   // ---- media: save a rotated / flipped copy (same format)

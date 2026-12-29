@@ -4667,6 +4667,7 @@ dependencies = [
  "color_quant 2.0.0",
  "dunce",
  "flate2",
+ "gif",
  "image",
  "jxl-oxide",
  "lcms2",

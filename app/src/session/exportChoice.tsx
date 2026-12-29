@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { Svg } from '../ui/icons';
-import type { ExportFormatId, ExportOptions } from '../lib/types';
+import type { ExportFormatId, ExportOptions, GifOptions } from '../lib/types';
 import { FORMATS, buildExportOptions, dropsAlpha, usesQuality } from './save';
 import { formatBytes } from './fileSize';
+import { GIF_FPS, gifOptions, gifSize, gifWidths } from './gif';
 import type { SendTarget } from './sendTargets';
 
 export interface ExportSheetProps {
@@ -44,17 +45,20 @@ export interface ExportExtra {
   bytes?: number;
   /** Estimates the size of what this destination writes (when `bytes` is unknown; rejects: nothing is shown). */
   estimate?: () => Promise<number>;
+  /** The video as a GIF, which has options of its own: estimates its size with them, once it is chosen (it takes some seconds). */
+  estimateGif?: (o: GifOptions) => Promise<number>;
 }
 /**
  * The chosen picture options; `extra` is set when an extra destination was chosen instead (options are then the
  * defaults); `send` is the id of a share tile; `fullSync`, for the Share link tile, whether the editable file is
- * synced too.
+ * synced too; `gif` the options of a GIF.
  */
-export type ExportChoice = ExportOptions & { extra?: string; send?: string; fullSync?: boolean };
+export type ExportChoice = ExportOptions & { extra?: string; send?: string; fullSync?: boolean; gif?: GifOptions };
 
 const ESTIMATE_DELAY_MS = 200;
 const pictureKey = (o: ExportOptions) => `p:${JSON.stringify(o)}`;
 const extraKey = (id: string) => `x:${id}`;
+const gifKey = (o: GifOptions) => `x:gif:${JSON.stringify(o)}`;
 
 /** Short card captions (English keys, translated). */
 export function formatCaption(id: ExportFormatId): string {
@@ -73,6 +77,7 @@ export function extraCaption(x: ExportExtra): string {
   if (x.id === 'pdf') return t('Portable document');
   if (x.id === 'skitchcraft') return t('Editable annotations');
   if (x.id === 'animation') return t('Keeps the animation');
+  if (x.id === 'gif') return t('Plays by itself · no sound');
   return '';
 }
 export const extraName = (x: ExportExtra) => (x.id === 'skitchcraft' ? t('SkitchCraft') : x.label);
@@ -100,6 +105,7 @@ export function useExportChoice(p: ExportSheetProps, listed: readonly ExportForm
   const [quality, setQuality] = useState(p.defaults.quality);
   const [lossless, setLossless] = useState(p.defaults.lossless);
   const [compress, setCompress] = useState(p.defaults.compress);
+  const [gif, setGif] = useState<GifOptions>(gifOptions);
   const chosenExtra = extras.find((x) => x.id === extra) ?? null;
 
   // Estimated sizes, one request at a time (each renders a reduced image): the selected card first, the others after,
@@ -118,10 +124,11 @@ export function useExportChoice(p: ExportSheetProps, listed: readonly ExportForm
       }
     }
     for (const x of extras) if (x.bytes == null && x.estimate && (listExtras || extra === x.id)) list.push({ key: extraKey(x.id), selected: extra === x.id, run: () => x.estimate!() });
+    if (chosenExtra?.estimateGif) list.push({ key: gifKey(gif), selected: true, run: () => chosenExtra.estimateGif!(gif) });
     list.sort((a, b) => Number(b.selected) - Number(a.selected));
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estimate, pictures, extras, quality, lossless, compress, format, extra, listedKey, listExtras]);
+  }, [estimate, pictures, extras, quality, lossless, compress, format, extra, gif, listedKey, listExtras]);
   const sizes = useRef(new Map<string, number | null>());
   const chain = useRef<Promise<void>>(Promise.resolve());
   const [, bump] = useState(0);
@@ -144,17 +151,18 @@ export function useExportChoice(p: ExportSheetProps, listed: readonly ExportForm
   const sizeOf = (key: string): number | null => sizes.current.get(key) ?? null;
   const pictureSize = (f: ExportFormatId) => (estimate ? sizeOf(pictureKey(buildExportOptions({ format: f, quality, lossless, compress }))) : null);
 
-  const selKey = chosenExtra ? extraKey(chosenExtra.id) : pictureKey(pictureOptions);
+  const keyOf = (x: ExportExtra) => (x.estimateGif ? gifKey(gif) : extraKey(x.id));
+  const selKey = chosenExtra ? keyOf(chosenExtra) : pictureKey(pictureOptions);
   return {
-    extras, pictures, extra, chosenExtra, format, quality, lossless, compress, setQuality, setLossless, setCompress,
+    extras, pictures, extra, chosenExtra, format, quality, lossless, compress, gif, setGif, setQuality, setLossless, setCompress,
     selectPicture: (f: ExportFormatId) => { setExtra(null); setFormat(f); },
     selectExtra: (id: string) => setExtra(id),
     pictureSize,
-    extraSize: (x: ExportExtra) => x.bytes ?? sizeOf(extraKey(x.id)),
+    extraSize: (x: ExportExtra) => x.bytes ?? sizeOf(keyOf(x)),
     /** Size of the selected destination: known, still being estimated, or neither (nothing to show). */
     size: chosenExtra ? chosenExtra.bytes ?? sizeOf(selKey) : estimate ? sizeOf(selKey) : null,
-    sizePending: !chosenExtra && !!estimate && !sizes.current.has(selKey),
-    choice: (): ExportChoice => (extra ? { ...buildExportOptions(p.defaults), extra } : pictureOptions),
+    sizePending: (chosenExtra ? !!chosenExtra.estimateGif : !!estimate) && !sizes.current.has(selKey),
+    choice: (): ExportChoice => (extra ? { ...buildExportOptions(p.defaults), extra, ...(chosenExtra?.estimateGif ? { gif } : {}) } : pictureOptions),
   };
 }
 export type ExportChoiceState = ReturnType<typeof useExportChoice>;
@@ -184,6 +192,31 @@ export function PictureOptions({ c, notes }: { c: ExportChoiceState; notes?: boo
   </>);
 }
 
+/** The options of a GIF, in every mode: they decide how big the file gets. */
+export function GifOptionsFields({ p, c }: { p: ExportSheetProps; c: ExportChoiceState }) {
+  if (!c.chosenExtra?.estimateGif) return null;
+  const { gif, setGif } = c;
+  const widths = gifWidths(p.width);
+  return (<>
+    <div className="dlg-pair">
+      <label className="dlg-field">
+        <span className="dlg-label">{t('Frames per second')}</span>
+        <select className="dlg-select" value={gif.fps} onChange={(e) => setGif({ ...gif, fps: Number(e.target.value) })}>
+          {GIF_FPS.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <label className="dlg-field">
+        <span className="dlg-label">{t('Picture width')}</span>
+        <select className="dlg-select" value={widths.includes(gif.maxWidth) ? gif.maxWidth : 0} onChange={(e) => setGif({ ...gif, maxWidth: Number(e.target.value) })}>
+          {widths.map((w) => <option key={w} value={w}>{`${w || p.width} px`}</option>)}
+        </select>
+      </label>
+    </div>
+    <label className="dlg-check"><input type="checkbox" checked={gif.loop} onChange={(e) => setGif({ ...gif, loop: e.target.checked })} /> {t('Loop')}</label>
+    <Note>{t('A GIF has no sound, and gets big fast: fewer frames, a smaller width or a shorter video make it smaller.')}</Note>
+  </>);
+}
+
 /** What the chosen destination loses: transparency, the other pages of a PDF. Shown in every mode. */
 export function LossNotes({ p, c }: { p: ExportSheetProps; c: ExportChoiceState }) {
   if (c.extra) return null;
@@ -195,10 +228,11 @@ export function LossNotes({ p, c }: { p: ExportSheetProps; c: ExportChoiceState 
 
 /** Size line, Cancel and Save…: in the footer, so always visible when the body scrolls. */
 export function SheetActions({ p, c, focusSave }: { p: ExportSheetProps; c: ExportChoiceState; focusSave?: boolean }) {
+  const size = c.chosenExtra?.estimateGif ? gifSize(p.width, p.height, c.gif.maxWidth) : p;
   return (
     <footer className="dlg-actions">
       <div className="export-summary">
-        <span className="sum-dims">{`${p.width} × ${p.height} px`}{p.cropped ? ` (${t('crop applied')})` : ''}</span>
+        <span className="sum-dims">{`${size.width} × ${size.height} px`}{p.cropped ? ` (${t('crop applied')})` : ''}</span>
         {(c.size != null || c.sizePending) && (<>
           <span className="sum-sep" aria-hidden="true">·</span>
           <span className={`sum-size${c.sizePending ? ' pending' : ''}`} aria-live="polite">{c.size != null ? `≈ ${formatBytes(c.size)}` : t('Estimating…')}</span>

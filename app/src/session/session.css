@@ -11,6 +11,8 @@
 .dlg-note.warn svg { color: #c77d0a; opacity: 1; }
 .dlg-field { display: flex; flex-direction: column; gap: 6px; }
 .dlg-label { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.dlg-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dlg-select { height: 28px; padding: 0 8px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--hover); color: var(--text); font: inherit; }
 .dlg-check { display: flex; align-items: center; gap: 8px; }
 .dlg-range { display: flex; align-items: center; gap: 12px; }
 .dlg-range input { flex: 1; accent-color: var(--accent); }
