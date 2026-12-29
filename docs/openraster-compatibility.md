@@ -31,6 +31,7 @@ Layer attributes we write: `src`, `name`, `x`, `y`, `opacity` (0–1), `visibili
 | Blend: normal / multiply / screen | `svg:src-over` / `svg:multiply` / `svg:screen` | ✅ Preserved | ✅ where supported |
 | Arrows, shapes, markers, highlights, pen | **Rasterized** into one transparent layer named `Annotations` | ⚠️ Pixels only, objects no longer editable | ✅ As pixels |
 | Text annotations and text layers | **Rasterized** | ⚠️ Pixels only | ✅ As pixels |
+| Languages (D28) | One language: the one shown when exporting | ⚠️ The other languages are not in the file (`.skitchcraft` keeps them) | ✅ As pixels |
 | Spotlights | **Rasterized** into the `Annotations` layer: one black, partly transparent dim layer with a hole per spotlight (a rectangle or an ellipse with the Spotlight option) (over the annotations drawn before it) | ⚠️ Pixels only | ✅ As pixels |
 | Magnifiers | **Rasterized** into the `Annotations` layer: a rectangle or an ellipse with the Magnifier option holds the enlarged pixels of the picture and of the annotations drawn before it (redactions applied) | ⚠️ Pixels only (it does not follow later edits of the picture layer) | ✅ As pixels |
 | Solid redactions | **Burned into every layer beneath**, `mergedimage.png` and the thumbnail | ✅ Original pixels are gone | ✅ |

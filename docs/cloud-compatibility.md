@@ -140,7 +140,7 @@ with `future_sample!`, the TypeScript ones with `import.meta.glob`. The same fal
 | error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5), `sidecar_too_new` (1.7), `document_separate` (1.6) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "SkitchCraft Cloud could not do this." (since 1.9), 5xx "Sharing failed. Try again later."; honor `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
-| `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
+| `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `languages` (#258), `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
 | health `status` (new, 5.3 S) | `/api/health` | `ok`, `degraded`, `down` | `degraded` |
 | health check `status` (1.8) | `/api/health` `checks.*` | `ok`, `degraded`, `down` | `degraded` |
 | observed part `status` (1.8) | `/api/health` `observed.*` | `ok`, `failed`, `stale`, `unknown` | `unknown` |
@@ -321,7 +321,7 @@ Accept-Language`, never gated by `min_app_version` (it is what tells an old app 
   available}`. `storage` in bytes; `retention_days` null means no expiry; `features` a list of ids; `prices` is
   `{month, year}` as display strings in the buyer's currency (the same form as the account's `prices`), or null for a
   free plan; `available` false means listed but never offered for sale (Studio until its Stripe prices are set);
-- `features`: `publish`, `documents`, `purchases`, `upload_sessions`, `video` (booleans);
+- `features`: `publish`, `documents`, `languages`, `purchases`, `upload_sessions`, `video` (booleans);
 - `urls`: `cloud`, `pricing`, `terms`, `privacy`, `help`, `status`, `download` (an address or null);
 - `notices`: `[{id, level, text, action?: {label, url}}]`, in the language asked for.
 
@@ -473,6 +473,15 @@ Owner decision 11, built in mission 1.6.
   hour per owner (`429`).
 - `DELETE /api/share/exports/<id>/document` removes the copy only (`204`, also when there was none).
 - `GET …/document` and `/library/document/<id>` now stream the copy from R2 with its `Content-Length`.
+
+**One version per language** (issue #258, `features.languages`, migration `0009_languages.sql`):
+
+- The upload's `meta` may say `language` (the picture's own) and `languages` (the full list of the others). The versions
+  that are not in the list end. An app that sends neither changes nothing.
+- `PUT /api/share/exports/<id>/languages/<lang>` sends or replaces one version: the same form, checks, limits and
+  storage as `POST /api/share/exports`. It answers `{id, language, url, raw_url}`.
+- An older app sees one picture, the main one: the versions are in no list. Its raw address never changes with the
+  visitor's language. An older service has no `features.languages`: the app shares the main language only and says so.
 - **The app** (`publish.rs`, `cloud_upload.rs`): `cloud_publish` sends the picture alone and answers once the link is
   ready; the copy, built from the same state, waits in memory (3 at most) for `cloud_upload_document`, which the UI
   calls right after (and again from "Try again"). Both bodies are sent in 64 KiB slices with
