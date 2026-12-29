@@ -85,3 +85,21 @@ matrix.
 - Strings: new user-facing strings go through `t()`; add them to every locale file the way existing keys are.
 - Mock backend (`lib/backend.ts` mock): `probeMedia` reports `.mov/.mp4` as video; `openImage` on one returns a summary
   sized like the mock video; a sample `app/public/mock/sample.mp4` only if one is already there or tiny (<300 KB).
+
+## Save as GIF
+
+A video open for annotation can also be saved as an animated GIF (Save As / Export, issue #343): 5, 10 or 15 frames per
+second, a width, loop or not. The sheet shows the estimated size of the chosen options.
+
+- `crates/sc-engine/src/gif_video.rs`: `video_to_gif` and `estimate_video_gif`. The marks and the speed of the transport
+  bar are applied while reading (`sample_video`: the frame on screen at each moment of the GIF), so no cut copy is
+  encoded first. Order for each frame: annotations, crop, then the width.
+- **Memory** does not grow with the length: only the picture on screen and the one frame waiting for its delay are kept.
+- **Time**: a GIF counts in 1/100 s. Each frame's time is rounded from the start of the GIF, so 15 fps gives delays of 7,
+  6, 7… and the errors do not add up. A picture that does not change is one frame with a longer delay.
+- **Colors**: each frame holds only the pixels that changed, with up to 255 colors of its own. The most common colors are
+  kept exactly (paper and ink of a text), the others are learned, and the rare ones farthest from all of these are added.
+  No dithering: text stays sharp and the file small, but a smooth gradient can show bands.
+- **Estimate**: exact for a short GIF, else worked out from 5 pieces of 8 frames spread over the video.
+- Commands: `export_gif` (`edit-progress`, `cancel_edit`, like `export_animated`) and `estimate_gif`.
+- Not done yet: **Record as GIF** in the record bar, animated WebP, sharing the GIF without saving it first.
