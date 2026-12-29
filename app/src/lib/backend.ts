@@ -17,7 +17,7 @@ import { DOCUMENT_VERSION, NEWER_DOCUMENT, documentBackdrop } from '../backdrop/
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
-import { batchResultsFromWire, folderFromWire, foldersFromWire, listPageFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type ListPageQuery, type Published, type UploadProgress, uploadProgressFromWire, type Sidecar, type WireAccount, type WireConfig, type WireSignIn } from './cloud';
+import { batchResultsFromWire, folderFromWire, foldersFromWire, listPageFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type ListPageQuery, type PictureLanguages, type Published, type UploadProgress, uploadProgressFromWire, type Sidecar, type WireAccount, type WireConfig, type WireSignIn } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** A sized capture or recording: the window `id` of `sizableWindows` (null: the window the user clicks), made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -148,6 +148,7 @@ export interface Backend {
   cloudFolders?(): Promise<CloudFolder[]>;
   /** SkitchCraft Cloud (lib/cloud.ts): publish to skitchcraft.com, list and delete this device's links. Desktop only. */
   cloudPublish?: CloudBackend['cloudPublish'];
+  cloudPublishLanguage?: CloudBackend['cloudPublishLanguage'];
   cloudUploadDocument?: CloudBackend['cloudUploadDocument'];
   cloudCancelUpload?: CloudBackend['cloudCancelUpload'];
   onCloudUploadProgress?: CloudBackend['onCloudUploadProgress'];
@@ -589,10 +590,14 @@ class TauriBackend implements Backend {
   shareFile(title: string, path: string) { return this.inv!<void>('share_file', { title, path }); }
   shareServices() { return this.inv!<ShareService[]>('share_services', {}); }
   cloudFolders() { return this.inv!<CloudFolder[]>('cloud_folders', {}); }
-  async cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null, upload: string) {
+  async cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null, upload: string, languages: PictureLanguages | null = null) {
     await this.syncEmoji(annotations);
     if (document) await this.syncEmoji(document);
-    return this.inv!<Published>('cloud_publish', { docId, annotations, crop, pad, title, sidecar, document, upload });
+    return this.inv!<Published>('cloud_publish', { docId, annotations, crop, pad, title, sidecar, document, upload, languages });
+  }
+  async cloudPublishLanguage(id: string, language: string, docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, sidecar: Sidecar | null, upload: string) {
+    await this.syncEmoji(annotations);
+    await this.inv!('cloud_publish_language', { id, language, docId, annotations, crop, pad, sidecar, upload });
   }
   async cloudUploadDocument(upload: string, id: string) { return mustRead(publicationFromWire(await this.inv!<unknown>('cloud_upload_document', { upload, id }))); }
   async cloudCancelUpload(upload: string) { await this.inv!('cloud_cancel_upload', { upload }); }

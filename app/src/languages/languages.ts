@@ -158,3 +158,9 @@ export function inShownLanguage(items: Annotation[], into: readonly Annotation[]
 /** The list with the pictures of its languages left out (what is kept where several megabytes do not fit). */
 export const withoutPictures = (list: Annotation[]): Annotation[] =>
   list.map((a) => (isLanguagesNote(a) && a.languages.pictures ? { ...a, languages: withPictures(a.languages, {}) } : a));
+
+/** The languages that differ from the main version: a text or a picture of their own. The others need no copy of it. */
+export function ownLanguages(list: Annotation[]): string[] {
+  const l = languagesOf(list);
+  return l ? l.others.filter((lang) => l.pictures?.[lang] || untranslated(list, lang) < mainForm(list).filter((a) => a.kind === 'text' && !a.line).length) : [];
+}

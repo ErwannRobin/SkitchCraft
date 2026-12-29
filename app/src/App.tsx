@@ -87,8 +87,8 @@ import { contentCrop } from './annotate/contentCrop';
 import { canvasExtent, isGrown } from './annotate/extent';
 import { BackdropBar } from './backdrop/BackdropBar';
 import { LanguagesBar, languageName } from './languages/LanguagesBar';
-import { exportLanguages, languageFiles } from './languages/exportLanguages';
-import { addLanguage, fitsPicture, inShownLanguage, languagesOf, mainForm, removeLanguage, renameMain, setLanguagePicture, unfitPictures, withoutPictures } from './languages/languages';
+import { exportLanguages, languageFiles, languageSnapshot, type LanguagesSource } from './languages/exportLanguages';
+import { addLanguage, fitsPicture, inShownLanguage, languagesOf, mainForm, ownLanguages, removeLanguage, renameMain, setLanguagePicture, unfitPictures, withoutPictures } from './languages/languages';
 import { annotationClipPath, backdropLayout, documentBackdrop, lastBackdrop, normalizeBackdrop, rememberBackdrop } from './backdrop/backdrop';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
@@ -504,11 +504,14 @@ export default function App({ backend }: { backend: Backend }) {
 
   /** The pictures of the document's languages open in the engine, by their data URL; closed with the document. */
   const languageDocs = useRef(new Map<string, ImageSummary>());
+  /** The pictures whose other languages are being uploaded: closed only once they are sent. */
+  const sharingDocs = useRef<number[]>([]);
   const liveDocIds = useCallback(() => {
     const live = new Set<number>(annot.current.referencedDocIds());
     for (const h of store.current.values()) for (const id of historyDocIds(h)) live.add(id);
     for (const c of parked.current) for (const id of parkIds(c)) live.add(id);
     for (const s of languageDocs.current.values()) live.add(s.docId);
+    for (const id of sharingDocs.current) live.add(id);
     return live;
   }, []);
   const isReferenced = useCallback((id: number) => liveDocIds().has(id), [liveDocIds]);
@@ -2522,6 +2525,42 @@ export default function App({ backend }: { backend: Backend }) {
     }
   }, [backend, updateResult]);
   const sendCopyRef = useRef(sendCopy); sendCopyRef.current = sendCopy;
+  /** One share's languages after the other: a picture shared again ends with its newest versions. */
+  const languageQueue = useRef<Promise<void>>(Promise.resolve());
+  /**
+   * The versions of a picture just published (`id`) in its other languages, in the background: the share page shows each
+   * visitor theirs. A version that fails never undoes the link: it stays as it was, and the user is told.
+   */
+  const sendLanguages = (id: string, all: LanguagesSource, langs: string[]) => {
+    const docId = all.mainDoc.docId, pictures = languagesOf(all.annotations)?.pictures;
+    sharingDocs.current.push(docId);
+    const run = async () => {
+      const opened: number[] = [];
+      let sent = 0;
+      try {
+        if (!backend.cloudPublishLanguage || !(await cloudConfig()).features.languages) { record('share', t('Only the main language was shared'), t('The service does not take several languages yet.')); return; }
+        for (const lang of langs) {
+          const pic = pictures?.[lang];
+          let own: ImageSummary | null = null;
+          if (pic && fitsPicture(pic, all.mainDoc)) { own = await backend.openLayerImage(pic.src); opened.push(own.docId); }
+          const s = languageSnapshot(all, lang, own);
+          const width = s.size?.width ?? s.crop?.width ?? all.mainDoc.width, height = s.size?.height ?? s.crop?.height ?? all.mainDoc.height;
+          await backend.cloudPublishLanguage(id, lang, s.docId, s.annotations, s.crop, s.pad ?? null, buildSidecar(s.annotations, s.crop, width, height, s.backdropPad ?? 0), newUploadId());
+          sent++;
+        }
+        record('share', t('Languages shared: {n}', { n: sent + 1 }));
+      } catch (e) {
+        push('error', t('Languages not shared: {list}', { list: langs.slice(sent).map(languageName).join(', ') }), cloudErrorMessage(e));
+      } finally {
+        sharingDocs.current.splice(sharingDocs.current.indexOf(docId), 1); // another share may still need it
+        const live = liveDocIds();
+        for (const x of [...opened, docId]) if (x !== docRef.current?.docId && !live.has(x)) backend.closeImage(x).catch(() => {});
+      }
+    };
+    languageQueue.current = languageQueue.current.then(run);
+    return languageQueue.current;
+  };
+  const sendLanguagesRef = useRef(sendLanguages); sendLanguagesRef.current = sendLanguages;
   /**
    * Publishes the current picture to skitchcraft.com and copies its link (one action; the first-share sheet the first
    * time only). `mode`: the picture only, or also its editable copy; the default share mode of Settings otherwise.
@@ -2532,11 +2571,14 @@ export default function App({ backend }: { backend: Backend }) {
     if (sharingRef.current) { setResultOpen(true); return false; }
     if (mediaRef.current) { push('share', t('Share link is not available for animations and videos')); return false; }
     if (coveredRef.current || busyRef.current || firstShareOpen.current || annot.current.isEditing) return false;
-    const d = annot.current.displayDoc;
+    // the link is the main language's version; the others follow (sendLanguages)
+    const d = annot.current.mainDoc;
     if (d && animated.current.has(d.path)) { push('share', t('Share link is not available for animations and videos')); return false; }
-    const snap = exportSnap(d);
+    const all: LanguagesSource | null = d && { mainDoc: d, annotations: mainForm(annot.current.annotations), crop: annot.current.crop, backdrop: annot.current.backdrop };
+    const snap = all && snapshotForExport(d, all, undefined, { grow: isPlainPicture(all.mainDoc.path, pdfPages.current, animated.current) });
     const nav = docRef.current;
     if (!snap || !d || !nav) return false;
+    const languages = { main: languagesOf(all.annotations)?.main ?? null, others: ownLanguages(all.annotations) };
     const keyboard = lastInput.current === 'keyboard';
     const width = snap.size?.width ?? snap.crop?.width ?? d.width ?? 0, height = snap.size?.height ?? snap.crop?.height ?? d.height ?? 0;
     // The first time (or the first time with an editable copy) the sheet shows what is shared; afterwards it goes straight.
@@ -2564,7 +2606,7 @@ export default function App({ backend }: { backend: Backend }) {
     setBusy(true); busyRef.current = true; shareHold.current = upload;
     try {
       const sidecar = buildSidecar(snap.annotations, snap.crop ?? null, width, height, snap.backdropPad ?? 0);
-      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload);
+      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload, languages);
       releaseShare(upload);
       startPreview(upload, snap);
       chipPaired(docKey, r, fingerprint);
@@ -2577,6 +2619,7 @@ export default function App({ backend }: { backend: Backend }) {
       void loadFiling(upload, r);
       // The editable copy, in the background: the editor is free, and a copy that fails never undoes the link.
       if (r.copyPending && backend.cloudUploadDocument) void sendCopyRef.current(upload, r.id);
+      if (languages.others.length) void sendLanguagesRef.current(r.id, all, languages.others);
       // Free (§3.8 moment 1): the picture with its strip and "Without the strip", at most once per period.
       if (r.watermarked) {
         void accountP.then((a) => {

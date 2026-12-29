@@ -6,7 +6,7 @@ import { isDirty } from '../session/dirty';
 import type { Annotation, ImageSummary } from '../lib/types';
 import { exportLanguages, languageFiles, languageSnapshot } from './exportLanguages';
 import {
-  addLanguage, allLanguages, inShownLanguage, isLanguagesNote, languagesOf, mainForm, removeLanguage, renameMain, setLanguagePicture, showLanguage, unfitPictures,
+  addLanguage, allLanguages, inShownLanguage, isLanguagesNote, languagesOf, mainForm, ownLanguages, removeLanguage, renameMain, setLanguagePicture, showLanguage, unfitPictures,
   untranslated, withoutLanguages, withoutPictures,
 } from './languages';
 
@@ -70,6 +70,11 @@ describe('the languages of a document', () => {
     expect(languagesOf(setLanguagePicture(l, 'fr', null))!.pictures).toBeUndefined();
     expect(setLanguagePicture(l, 'en', pic)).toBe(l);
     expect(languagesOf(withoutPictures(l))).toEqual({ main: 'en', others: ['fr'] });
+  });
+  it('names the languages that differ from the main version', () => {
+    const l = addLanguage(addLanguage(translated(), 'de', 'en'), 'it', 'en');
+    expect(ownLanguages(setLanguagePicture(l, 'de', pic))).toEqual(['fr', 'de']);
+    expect(ownLanguages([box])).toEqual([]);
   });
   it('pastes texts in the language shown', () => {
     const fr = showLanguage(translated(), 'fr'), copied = mainForm(fr).filter((a) => a.id === '1');

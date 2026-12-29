@@ -269,7 +269,7 @@ describe('configuration (5.3 B)', () => {
     expect(c.plans[2]).toMatchObject({ available: false, prices: { month: '€9.99', year: '€99' } });
     expect(c.limits.maxBytes).toBe(30 * 1024 ** 2);
     expect(c.limits.foldersMax).toBe(DEFAULT_CONFIG.limits.foldersMax);
-    expect(c.features).toEqual({ publish: true, documents: true, purchases: true, uploadSessions: false, video: false });
+    expect(c.features).toEqual({ publish: true, documents: true, purchases: true, uploadSessions: false, video: false, languages: false });
     expect(c.urls.terms).toBeNull();
     expect(c.urls.download).toBe(DEFAULT_CONFIG.urls.download);
     expect(c.notices.map((n) => [n.id, n.level])).toEqual([['n1', 'warning'], ['n2', 'info']]);
@@ -582,7 +582,7 @@ describe('future answers from the shared samples (5.4)', () => {
     expect(c.limits.titleLength).toBe(DEFAULT_CONFIG.limits.titleLength);
     expect(c.limits.folderNameLength).toBe(DEFAULT_CONFIG.limits.folderNameLength);
     expect(c.plans.map((p) => [p.id, p.rank, p.available])).toEqual([['free', 0, true], ['pro', 1, true], ['team', 3, true]]);
-    expect(c.features).toEqual({ publish: true, documents: true, purchases: true, uploadSessions: true, video: true });
+    expect(c.features).toEqual({ publish: true, documents: true, purchases: true, uploadSessions: true, video: true, languages: false });
     expect(c.urls.cloud).toBe('https://skitchcraft.com/cloud');
     expect(c.notices.map((n) => n.level)).toEqual(['info']);
   });

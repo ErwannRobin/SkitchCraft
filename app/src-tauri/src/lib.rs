@@ -208,6 +208,7 @@ pub fn run() {
             pin::pin_every_desktop,
             commands::feedback_image,
             publish::cloud_publish,
+            publish::cloud_publish_language,
             publish::cloud_preview,
             publish::cloud_upload_document,
             cloud_upload::cloud_cancel_upload,
