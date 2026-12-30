@@ -16,7 +16,8 @@
     // /library and /library/*: the web library (src/library.js).
     // /changelog: the releases and the open ideas, written into public/changelog.html (src/changelog.js).
     // /github: the "Star on GitHub" link, counted, then redirected (src/clicks.js).
-    "run_worker_first": ["/api/*", "/download/*", "/github", "/changelog", "/*/changelog", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*", "/library", "/library/*"]
+    // /img/*.mp4: the animated link previews, answered in parts when asked (src/video.js).
+    "run_worker_first": ["/api/*", "/download/*", "/github", "/changelog", "/*/changelog", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*", "/library", "/library/*", "/img/*.mp4"]
   },
   "kv_namespaces": [
     {

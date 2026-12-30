@@ -19,6 +19,7 @@ import { handleFeedback, handleScreenshot } from "./feedback.js";
 import { handleDownload } from "./downloads.js";
 import { CLICK_LINKS, handleClick } from "./clicks.js";
 import { handleChangelog } from "./changelog.js";
+import { handleVideo, isVideo } from "./video.js";
 import { handleAdmin, isAdmin } from "./admin.js";
 import { API_CATALOG, handleApiCatalog, handlePage, isPage } from "./agents.js";
 import { handleShareApi } from "./share.js";
@@ -132,6 +133,7 @@ async function route(request, env, ctx) {
   if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
   if (pathname === API_CATALOG) return handleApiCatalog(request);
   if (pathname === "/library" || pathname.startsWith("/library/")) return handleLibrary(request, env, ctx);
+  if (isVideo(pathname)) return handleVideo(request, env);
   if (isPage(pathname)) return handlePage(request, env);
   if (isSharePath(pathname)) return handleSharePublic(request, env, ctx);
   if (pathname.startsWith("/account/")) return handleAccountPage(request, env);
