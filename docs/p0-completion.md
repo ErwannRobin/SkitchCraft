@@ -161,11 +161,12 @@ On press (`ShortcutState::Pressed` only) emit `capture-shortcut { mode }` to the
 | `pref_set(key, value)` | `()` | |
 | `recovery_begin()` | `string` | `<pid>-<window label>-<unix ms>` |
 | `recovery_save(sessionId, items)` | `()` | Empty `items` deletes the session. For items with `imageDocId`, the PNG comes from `ImageStore::full_image`. |
-| `recovery_list()` | `RecoverySession[]` | orphaned sessions only |
+| `recovery_list()` | `RecoverySession[]` | orphaned and released sessions only |
 | `recovery_restore(sessionId)` | `RecoveredItem[]` | PNGs re-open as derived documents (`ImageStore::insert_derived`). `sourceChanged` compares the source's size and mtime with the snapshot. The session stays on disk until `recovery_discard`. |
 | `recovery_discard(sessionId)` | `()` | deletes the directory and the row |
+| `recovery_release(sessionId)` | `RecoverySession \| null` | drops the owner lock and keeps the files: the session is then listed and restored like an orphaned one. A later `recovery_save` takes it back. |
 
-`session::setup` opens the database. If that fails, log it and keep running: commands then return `unavailable`, except reads, which return empty results. Helpers for other modules: `pref_value`, `set_pref_value`, `discard_own_recovery` (deletes this process's sessions).
+`session::setup` opens the database. If that fails, log it and keep running: commands then return `unavailable`, except reads, which return empty results. Helpers for other modules: `pref_value`, `set_pref_value`, `discard_own_recovery` (deletes the sessions this process still owns; released ones stay).
 
 **Files and windows** (`files.rs`, `windows.rs`)
 
@@ -320,7 +321,8 @@ Preferences live in the DB through `prefGet` / `prefSet` (keys above). UI-only c
 - An item (navigation key) is **dirty** when its History `list`, `crop` or `image` differs by reference or value from its baseline. The baseline is set when the item is opened, restored or saved. Undoing back to the baseline makes it clean again.
 - The window's dirty count covers the current annotator plus the per-path store. Report it with `setWindowDirty(count)` on every change.
 - The top bar shows a dot (`dirty`) for the current item.
-- **Close image** (✕, `file.close`) and **close window** (`onCloseRequested`, `file.closeWindow`): if anything is dirty, show a dialog.
+- **Close image** (✕, `file.close`): no question. ⌘Z reopens the image. Its unsaved changes are written and released (`recoveryRelease`), and stay listed with the recent files until they are restored or discarded.
+- **Close window** (`onCloseRequested`, `file.closeWindow`): if anything is dirty, show a dialog.
   - One item: "Save changes to “name”?" with Save… (Save flow, then continue) / Don't Save / Cancel.
   - Several items: "N images have unsaved changes" with Discard Changes / Cancel.
   - Continuing discards the recovery session (`recoveryDiscard`).

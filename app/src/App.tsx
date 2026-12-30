@@ -248,6 +248,8 @@ interface Parked {
   statCache: Map<string, { modifiedMs: number | null; size: number | null }>; derived: Map<number, { born: number }>;
   listing: FolderListing | null; index: number | null; strip: boolean; virtual: number | null; virtualBase: { id: number; paths: string[] } | null;
   replacedBy: number | null;
+  /** The recovery session its unsaved changes were left in when it was closed. */
+  session?: string;
 }
 /** Animated GIF / APNG / WebP and MP4 / M4V / MOV videos open in the annotation workspace; other videos and AVIF stay in the media viewer. */
 const annotatable = (p: MediaProbe) => (p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format))
@@ -1469,6 +1471,7 @@ export default function App({ backend }: { backend: Backend }) {
     const c = parked.current[parked.current.length - 1], cur = docRef.current;
     if (!c || (cur ? c.replacedBy !== cur.docId : c.replacedBy !== null)) return false;
     parked.current.pop();
+    if (c.session) { recovery.adopt(c.session); recoveryList.remove([c.session]); }
     if (mediaRef.current) resetMedia();
     if (cur) {
       // the screenshot / pasted image goes away (it had nothing left to undo)
@@ -1488,7 +1491,8 @@ export default function App({ backend }: { backend: Backend }) {
     setRev((r) => r + 1);
     return true;
   };
-  /** Close image (✕, file.close): no question; ⌘Z (or the toast's Undo) reopens it. */
+  const closing = useRef(false);
+  /** Close image (✕, file.close): no question; ⌘Z (or the toast's Undo) reopens it, and unsaved changes stay listed with the recent files. */
   const closeDoc = useCallback(async () => {
     const m = mediaRef.current;
     if (m && !docRef.current) {
@@ -1498,13 +1502,23 @@ export default function App({ backend }: { backend: Backend }) {
     }
     const d = docRef.current;
     if (!d) return;
-    await recovery.discardOwn();
-    forgetLastImage();
-    doCloseDoc(true);
+    if (closing.current) return;
+    closing.current = true;
+    try {
+      // unsaved changes stay with the recent files until they are restored or discarded
+      const kept = await recovery.release();
+      forgetLastImage();
+      doCloseDoc(true);
+      if (kept) {
+        recoveryList.add(kept);
+        const last = parked.current[parked.current.length - 1];
+        if (last) last.session = kept.id;
+      }
+    } finally { closing.current = false; }
     push('edit', t('Closed “{name}”', { name: d.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { reopenRef.current(); } });
     // back to the start screen: no tool armed, nothing selected
     annot.current.setTool('arrow');
-  }, [recovery, doCloseDoc, push, mac, resetMedia, openMediaDoc]);
+  }, [recovery, recoveryList, doCloseDoc, push, mac, resetMedia, openMediaDoc]);
   openMediaRef.current = openMediaDoc;
   /** true = the window may close. */
   const requestCloseWindow = useCallback(async (): Promise<boolean> => {

@@ -361,6 +361,7 @@ pub fn run() {
             session::recovery_list,
             session::recovery_restore,
             session::recovery_discard,
+            session::recovery_release,
             files::list_paths,
             files::file_stat,
             files::save_folder_target,
