@@ -116,7 +116,7 @@ The product owner asked for advanced commands in the top bar (remove background,
 ## D14 — Saving flat images is exporting; recovery snapshots protect unsaved work
 
 - ⌘S writes to the item's last save target, otherwise it asks like Save As. The original file is replaced only after an explicit confirmation (PRD §9.5).
-- While anything is unsaved, versioned recovery snapshots (annotations plus the pixels of edited, captured or pasted images) are written to the app data directory. After a crash, the next launch offers to restore them. Closing or quitting with unsaved work asks first.
+- While anything is unsaved, versioned recovery snapshots (annotations plus the pixels of edited, captured or pasted images) are written to the app data directory. After a crash, the next launch offers to restore them. Closing the window or quitting with unsaved work asks first. Closing only the image does not ask: its snapshot stays listed with the recent files until it is restored or discarded.
 - Undo history is never persisted (PRD §9.4). ORA "Save in place" arrives with layers in wave 2.
 
 ## D15 — SQLite holds application metadata

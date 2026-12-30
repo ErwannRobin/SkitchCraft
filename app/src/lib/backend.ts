@@ -387,6 +387,8 @@ export interface Backend {
   recoveryList(): Promise<RecoverySession[]>;
   recoveryRestore(sessionId: string): Promise<RecoveredItem[]>;
   recoveryDiscard(sessionId: string): Promise<void>;
+  /** Lets go of this window's session without deleting it (an image closed without saving): it can be restored like an orphaned one. null = nothing on disk. */
+  recoveryRelease(sessionId: string): Promise<RecoverySession | null>;
 
   // windows and app
   newWindow(paths?: string[]): Promise<void>;
@@ -484,6 +486,11 @@ function mustRead<T>(value: T | null): T {
 const DRAG_FADE_LIMIT_MS = 60_000;
 /** Unsaved sessions the mock offers at startup (like the host); older orphans are deleted. */
 const RECOVERY_LISTED = 10;
+interface MockSession { owner: string; createdMs: number; updatedMs: number; items: RecoveryItem[] }
+const mockSessionInfo = (id: string, s: MockSession): RecoverySession => ({
+  id, createdMs: s.createdMs, updatedMs: s.updatedMs,
+  items: s.items.map((i) => ({ key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotationCount: i.annotations.length, edited: i.imageDocId != null, sourceMissing: false, sourceChanged: false })),
+});
 
 class TauriBackend implements Backend {
   readonly isMock = false;
@@ -826,6 +833,7 @@ class TauriBackend implements Backend {
   recoveryList() { return this.inv!<RecoverySession[]>('recovery_list', {}); }
   recoveryRestore(sessionId: string) { return this.inv!<RecoveredItem[]>('recovery_restore', { sessionId }); }
   async recoveryDiscard(sessionId: string) { await this.inv!('recovery_discard', { sessionId }); }
+  recoveryRelease(sessionId: string) { return this.inv!<RecoverySession | null>('recovery_release', { sessionId }); }
   async newWindow(paths: string[] = []) { await this.inv!('new_window', { paths }); }
   async setWindowDirty(count: number) { await this.inv!('set_window_dirty', { count }); }
   async confirmQuit() { await this.inv!('confirm_quit', {}); }
@@ -1787,6 +1795,8 @@ class MockBackend implements Backend {
   };
   /** Identifies this tab's recovery sessions (they are "owned by a running process" for recoveryList). */
   private tab = Math.random().toString(36).slice(2);
+  /** Sessions released on the site: a page keeps its pictures in memory only, so they are not offered after a reload. */
+  private released = new Map<string, MockSession>();
   private stamp() { return new Date().toISOString().slice(0, 19).replace('T', ' at ').replace(/:/g, '.'); }
   private newDoc(fileName: string, width: number, height: number, picture?: Picture, hasAlpha = false): ImageSummary {
     const levels = mockLevels(width, height);
@@ -2112,34 +2122,44 @@ class MockBackend implements Backend {
   async prefSet(key: string, value: unknown) { this.store.set(`pref.${key}`, value); }
   async recoveryBegin() { return `${this.tab}-${Date.now()}`; }
   async recoverySave(sessionId: string, items: RecoveryItem[]) {
-    const all = this.store.get<Record<string, { owner: string; createdMs: number; updatedMs: number; items: RecoveryItem[] }>>('recovery', {});
+    const all = this.store.get<Record<string, MockSession>>('recovery', {});
+    this.released.delete(sessionId);
     if (!items.length) delete all[sessionId];
     else all[sessionId] = { owner: this.tab, createdMs: all[sessionId]?.createdMs ?? Date.now(), updatedMs: Date.now(), items };
     this.store.set('recovery', all);
   }
   async recoveryList(): Promise<RecoverySession[]> {
-    const all = this.store.get<Record<string, { owner: string; createdMs: number; updatedMs: number; items: RecoveryItem[] }>>('recovery', {});
+    const all = this.store.get<Record<string, MockSession>>('recovery', {});
     // like the host: the newest RECOVERY_LISTED orphans; the older ones are deleted
     const orphans = Object.entries(all).filter(([, s]) => s.owner !== this.tab).sort(([, a], [, b]) => b.updatedMs - a.updatedMs);
     if (orphans.length > RECOVERY_LISTED) {
       for (const [id] of orphans.slice(RECOVERY_LISTED)) delete all[id];
       this.store.set('recovery', all);
     }
-    return orphans.slice(0, RECOVERY_LISTED).map(([id, s]) => ({
-      id, createdMs: s.createdMs, updatedMs: s.updatedMs,
-      items: s.items.map((i) => ({ key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotationCount: i.annotations.length, edited: i.imageDocId != null, sourceMissing: false, sourceChanged: false })),
-    }));
+    return orphans.slice(0, RECOVERY_LISTED).map(([id, s]) => mockSessionInfo(id, s));
   }
   async recoveryRestore(sessionId: string): Promise<RecoveredItem[]> {
-    const all = this.store.get<Record<string, { items: RecoveryItem[] }>>('recovery', {});
-    const s = all[sessionId];
+    const s = this.released.get(sessionId) ?? this.store.get<Record<string, MockSession>>('recovery', {})[sessionId];
     if (!s) throw { code: 'not_found', message: 'No such recovery session' };
-    return s.items.map((i) => ({
-      key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotations: i.annotations, crop: i.crop, backdrop: i.backdrop ?? null, sourceChanged: false,
-      image: i.imageDocId != null ? this.newDoc(i.fileName, 4000, 3000) : null,
-    }));
+    // a session of this page still has its pictures; those of another page are gone (a stand-in is shown)
+    const own = sessionId.startsWith(`${this.tab}-`);
+    return s.items.map((i) => {
+      const d = own && i.imageDocId != null ? this.docs.get(i.imageDocId) : undefined;
+      return {
+        key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotations: i.annotations, crop: i.crop, backdrop: i.backdrop ?? null, sourceChanged: false,
+        image: i.imageDocId != null ? this.newDoc(i.fileName, d?.width ?? 4000, d?.height ?? 3000, d?.picture) : null,
+      };
+    });
   }
   async recoveryDiscard(sessionId: string) { await this.recoverySave(sessionId, []); }
+  async recoveryRelease(sessionId: string): Promise<RecoverySession | null> {
+    const all = this.store.get<Record<string, MockSession>>('recovery', {});
+    const s = all[sessionId];
+    if (!s) return null;
+    if (webHost()) { this.released.set(sessionId, s); delete all[sessionId]; } else s.owner = '';
+    this.store.set('recovery', all);
+    return mockSessionInfo(sessionId, s);
+  }
   async newWindow(paths: string[] = []) {
     const u = new URL(window.location.href); u.searchParams.delete('demo');
     u.searchParams.delete('open');

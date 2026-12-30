@@ -345,22 +345,11 @@ impl RecoveryStore {
         }
     }
 
-    /// Sessions whose owner is gone. Sessions of this process are never returned.
+    /// Sessions nobody owns: their process is gone, or it released them (dropped the owner lock).
     pub fn list_orphaned(&self) -> Vec<Manifest> {
-        let own = std::process::id();
         self.list_sessions()
             .into_iter()
-            .filter(|m| m.pid != own && self.is_orphaned(m))
-            .collect()
-    }
-
-    /// Ids of this process's sessions.
-    pub fn own_session_ids(&self) -> Vec<String> {
-        let own = std::process::id();
-        self.list_sessions()
-            .into_iter()
-            .filter(|m| m.pid == own)
-            .map(|m| m.session_id)
+            .filter(|m| self.is_orphaned(m))
             .collect()
     }
 
@@ -636,7 +625,6 @@ mod tests {
             .map(|m| m.session_id)
             .collect();
         assert_eq!(ids, ["dead-new", "dead-old"]);
-        assert_eq!(store.own_session_ids(), ["own"]);
         assert!(store.list_sessions().len() >= 3);
     }
 

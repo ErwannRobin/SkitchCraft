@@ -27,4 +27,25 @@ describe('the browser mock', () => {
     const box = await backend.contentBounds(photo.docId);
     expect(box).toMatchObject({ width: Math.round(photo.width * 0.84), height: Math.round(photo.height * 0.84) });
   });
+
+  it('lists a released session until it is discarded, and not one still in use', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } });
+    const doc = await backend.openImage('/mock/photos/a.jpg');
+    const item = { key: 'capture:1', sourcePath: null, fileName: 'Shot.png', annotations: [], crop: null, backdrop: null, imageDocId: doc.docId, sourceModifiedMs: null, sourceSize: null };
+    const id = await backend.recoveryBegin();
+    expect(await backend.recoveryRelease(id)).toBeNull();
+    await backend.recoverySave(id, [item]);
+    expect(await backend.recoveryList()).toEqual([]);
+    expect(await backend.recoveryRelease(id)).toMatchObject({ id, items: [{ fileName: 'Shot.png', edited: true }] });
+    expect((await backend.recoveryList()).map((s) => s.id)).toEqual([id]);
+    const [back] = await backend.recoveryRestore(id);
+    expect([back.image!.width, back.image!.height]).toEqual([doc.width, doc.height]);
+    // saving to it again takes it back
+    await backend.recoverySave(id, [item]);
+    expect(await backend.recoveryList()).toEqual([]);
+    await backend.recoveryRelease(id);
+    await backend.recoveryDiscard(id);
+    expect(await backend.recoveryList()).toEqual([]);
+  });
 });

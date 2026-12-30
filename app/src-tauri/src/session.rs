@@ -220,11 +220,13 @@ pub fn set_pref_value(app: &AppHandle, key: &str, value: Value) {
     }
 }
 
-/// Deletes every recovery session owned by this process (the user chose to quit and discard).
+/// Deletes every recovery session owned by this process (the user chose to quit and discard). Released sessions
+/// (images closed earlier without saving) are no longer owned and stay.
 pub fn discard_own_recovery(app: &AppHandle) {
     let Some(s) = state_of(app) else { return };
     let mut owned = s.lock_owned();
-    for id in s.store.own_session_ids() {
+    let ids: Vec<String> = owned.keys().cloned().collect();
+    for id in ids {
         if let Err(e) = s.delete_session(&mut owned, &id) {
             log::warn!("cannot delete recovery session {id}: {}", e.message);
         }
@@ -697,6 +699,28 @@ pub async fn recovery_discard(
     .await
 }
 
+/// Lets go of a session without deleting it (an image closed without saving): from now on it is listed and
+/// restored like an orphaned one. `None` when it has no snapshot. A later `recovery_save` takes it back.
+#[tauri::command]
+pub async fn recovery_release(
+    session: State<'_, SessionState>,
+    session_id: String,
+) -> Result<Option<RecoverySession>, CmdError> {
+    let Some(inner) = session.0.clone() else {
+        return Ok(None);
+    };
+    blocking(move || release_session(&inner, &session_id)).await
+}
+
+fn release_session(inner: &Inner, session_id: &str) -> Result<Option<RecoverySession>, CmdError> {
+    inner.lock_owned().remove(session_id);
+    match inner.store.load_manifest(session_id) {
+        Ok(m) => Ok(Some(session_info(&m))),
+        Err(sc_db::DbError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(db_err(e)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -954,6 +978,26 @@ mod tests {
     }
 
     #[test]
+    fn a_released_session_is_listed_and_can_be_taken_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = inner(dir.path());
+        let id = sid();
+        assert!(release_session(&s, &id).unwrap().is_none());
+        save_session(&s, &id, vec![item("a", Some(1), None)], &|d| px(d)).unwrap();
+        assert!(list_recoverable(&s, 10).is_empty());
+        let info = release_session(&s, &id).unwrap().unwrap();
+        assert_eq!((info.id.as_str(), info.items.len()), (id.as_str(), 1));
+        // Not owned any more: quitting with "discard" does not delete it, and it is offered again.
+        assert!(s.lock_owned().is_empty());
+        assert_eq!(list_recoverable(&s, 10)[0].id, id);
+        assert_eq!(load_session(&s, &id, u64::MAX).unwrap().len(), 1);
+        // Saving to it again takes it back.
+        save_session(&s, &id, vec![item("b", Some(1), None)], &|d| px(d)).unwrap();
+        assert!(s.lock_owned().contains_key(&id));
+        assert!(list_recoverable(&s, 10).is_empty());
+    }
+
+    #[test]
     fn info_counts_annotations_and_flags() {
         let dir = tempfile::tempdir().unwrap();
         let s = inner(dir.path());
@@ -975,7 +1019,7 @@ mod tests {
         assert!(!info.items[1].edited);
         assert!(info.items[1].source_missing);
         assert!(!info.items[1].source_changed);
-        // Own-process sessions are never listed as orphaned.
+        // Sessions this process holds are never listed as orphaned.
         assert!(s.store.list_orphaned().is_empty());
     }
 
