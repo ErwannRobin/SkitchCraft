@@ -60,6 +60,7 @@
           "features": {
             "publish": true,
             "documents": true,
+            "languages": true,
             "purchases": "<boolean>",
             "upload_sessions": "<boolean>",
             "video": "<boolean>"

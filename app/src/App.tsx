@@ -37,11 +37,11 @@ import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './ses
 import { indexByPath } from './session/fsChange';
 import { PDF_LOSS_TEXT, pagesLabel, pdfExportLosses } from './session/pdfExport';
 import { buildRecoveryItems, planRestore, type OriginInfo, type RecoveryEntry } from './session/recoveryItems';
-import { extFor, normalizeExportPrefs, stemOf } from './session/save';
+import { buildExportOptions, extFor, normalizeExportPrefs, stemOf } from './session/save';
 import type { CloudFolder as SyncedFolder, DragFile, ShareService } from './lib/backend';
 import { useFileWatch } from './session/useFileWatch';
 import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
-import { useSave } from './session/useSave';
+import { storedExportPrefs, useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { quickShareTargets, useShareUsage } from './session/shareUsage';
 import { AccountSheet } from './cloud/account/AccountSheet';
@@ -86,6 +86,9 @@ import { measureText } from './annotate/measure';
 import { contentCrop } from './annotate/contentCrop';
 import { canvasExtent, isGrown } from './annotate/extent';
 import { BackdropBar } from './backdrop/BackdropBar';
+import { LanguagesBar, languageName } from './languages/LanguagesBar';
+import { exportLanguages, languageFiles, languageSnapshot, type LanguagesSource } from './languages/exportLanguages';
+import { addLanguage, fitsPicture, inShownLanguage, languagesOf, mainForm, ownLanguages, removeLanguage, renameMain, setLanguagePicture, unfitPictures, withoutPictures } from './languages/languages';
 import { annotationClipPath, backdropLayout, documentBackdrop, lastBackdrop, normalizeBackdrop, rememberBackdrop } from './backdrop/backdrop';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
@@ -230,8 +233,8 @@ function loadLastImage(): LastImage | null {
 }
 function rememberLastImage(v: LastImage) {
   try { localStorage.setItem(LAST_IMAGE_KEY, JSON.stringify(v)); return; } catch { /* storage full (pasted pictures are big data URLs) or off */ }
-  // never leave a stale entry: retry without the pasted pictures
-  try { localStorage.setItem(LAST_IMAGE_KEY, JSON.stringify({ ...v, annotations: v.annotations.filter((a) => a.kind !== 'image') })); } catch { /* storage off */ }
+  // never leave a stale entry: retry without the pasted pictures and those of the languages
+  try { localStorage.setItem(LAST_IMAGE_KEY, JSON.stringify({ ...v, annotations: withoutPictures(v.annotations.filter((a) => a.kind !== 'image')) })); } catch { /* storage off */ }
 }
 function forgetLastImage() { try { localStorage.removeItem(LAST_IMAGE_KEY); } catch { /* storage off */ } }
 
@@ -499,10 +502,16 @@ export default function App({ backend }: { backend: Backend }) {
   /** Late-bound members (defined below): lets the callbacks above them stay stable. */
   const later = useRef({} as { save(): Promise<boolean>; addRecent(s: ImageSummary): void; rememberSource(key: string): Promise<void>; replacedOriginal(key: string): Promise<void> });
 
+  /** The pictures of the document's languages open in the engine, by their data URL; closed with the document. */
+  const languageDocs = useRef(new Map<string, ImageSummary>());
+  /** The pictures whose other languages are being uploaded: closed only once they are sent. */
+  const sharingDocs = useRef<number[]>([]);
   const liveDocIds = useCallback(() => {
     const live = new Set<number>(annot.current.referencedDocIds());
     for (const h of store.current.values()) for (const id of historyDocIds(h)) live.add(id);
     for (const c of parked.current) for (const id of parkIds(c)) live.add(id);
+    for (const s of languageDocs.current.values()) live.add(s.docId);
+    for (const id of sharingDocs.current) live.add(id);
     return live;
   }, []);
   const isReferenced = useCallback((id: number) => liveDocIds().has(id), [liveDocIds]);
@@ -577,6 +586,9 @@ export default function App({ backend }: { backend: Backend }) {
   /** The backdrop being set in the Backdrop panel (null: the panel is closed). */
   const [backdropDraft, setBackdropDraft] = useState<Backdrop | null>(null);
   const openBackdropRef = useRef<() => void>(() => {});
+  /** The Languages panel is open. */
+  const [languagesOpen, setLanguagesOpen] = useState(false);
+  const openLanguagesRef = useRef<() => void>(() => {});
   const editsRef = useRef(edits); editsRef.current = edits;
   /** Copy, cut, delete, lift and filters of the pixel selection (pointer tool). */
   const pixel = usePixelOps({ backend, annot, edits: editsRef, notify, fail });
@@ -1076,7 +1088,7 @@ export default function App({ backend }: { backend: Backend }) {
   const copyAnnotations = useCallback((): boolean => {
     const a = annot.current;
     if (!a.selectedIds.length || a.isEditing) return false;
-    const ids = new Set(a.selectedIds), list = a.annotations.filter((x) => ids.has(x.id));
+    const ids = new Set(a.selectedIds), list = mainForm(a.annotations).filter((x) => ids.has(x.id));
     if (!list.length) return false;
     const text = encodeAnnotations(list);
     annotClip.current = { text, pastes: 0 };
@@ -1198,7 +1210,8 @@ export default function App({ backend }: { backend: Backend }) {
   /** Picture file -> the `.skitchcraft` document it came from (or was last saved to): ⌘S saves back there. */
   const docFiles = useRef(new Map<string, string>());
   const saveDocument = useCallback(async (ask: boolean) => {
-    const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav || busyRef.current) return;
+    // the document is written in its main language, whatever is on screen
+    const d = annot.current.mainDoc, nav = docRef.current; if (!d || !nav || busyRef.current) return;
     const snap = exportSnap(d); if (!snap) return;
     const known = docFiles.current.get(nav.path);
     const out = !ask && known ? known : await backend.pickDocumentSavePath(known ?? beside(ownFile(nav), `${stemOf(nav.fileName)}.skitchcraft`)).catch(() => null);
@@ -1210,7 +1223,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       // a video keeps only the part between the marks, at the speed picked
       const stored = source && cutsVideo(videoCutsRef.current[source]) ? await withVideoProgress(source, 'Saving video…', () => savedSource(source)) : source;
-      await backend.saveDocument(d.docId, stored, snap.pictureAnnotations, snap.crop ?? null, target, snap.backdrop ?? null);
+      await backend.saveDocument(d.docId, stored, mainForm(snap.pictureAnnotations), snap.crop ?? null, target, snap.backdrop ?? null);
       docFiles.current.set(nav.path, target);
       markSaved(nav.path, annot.current.snapshot());
       // the document is now the saved file: title and path (re-render), recent files, and the image restored at launch
@@ -1793,7 +1806,7 @@ export default function App({ backend }: { backend: Backend }) {
         const clip = annotClip.current?.text === clipText ? annotClip.current! : (annotClip.current = { text: clipText!, pastes: 0 });
         clip.pastes += 1;
         const step = 2 * defaultStrokeWidth(cur.width, cur.height);
-        annot.current.insertAnnotations(keepRedactionsInside(pasteCopies(copied, step * clip.pastes, cur, canvas.current?.viewCenter() ?? null), cur, 'move'));
+        annot.current.insertAnnotations(keepRedactionsInside(pasteCopies(inShownLanguage(copied, annot.current.annotations), step * clip.pastes, cur, canvas.current?.viewCenter() ?? null), cur, 'move'));
         return true;
       }
       if (!takesImageLayers()) return false;
@@ -1986,7 +1999,7 @@ export default function App({ backend }: { backend: Backend }) {
     const page = pdfPages.current.get(doc.path);
     const docFile = page ? undefined : docFiles.current.get(doc.path); // an editable document comes back as that file
     if (docFile) { rememberLastImage({ path: docFile, annotations: [], crop: null }); return; }
-    rememberLastImage({ path: page ? page.pdf : doc.path, ...(page ? { page: page.index } : {}), annotations: ann.image ? [] : ann.annotations, crop: ann.image ? null : ann.crop, ...(ann.backdrop && !ann.image && !page ? { backdrop: ann.backdrop } : {}) });
+    rememberLastImage({ path: page ? page.pdf : doc.path, ...(page ? { page: page.index } : {}), annotations: ann.image ? [] : mainForm(ann.annotations), crop: ann.image ? null : ann.crop, ...(ann.backdrop && !ann.image && !page ? { backdrop: ann.backdrop } : {}) });
   }, [doc, ann.annotations, ann.crop, ann.image, ann.backdrop]);
 
   // self-test: once the initial open has produced an ImageSummary, run the probes once
@@ -2019,6 +2032,7 @@ export default function App({ backend }: { backend: Backend }) {
       return;
     }
     if (id === 'backdrop') { openBackdropRef.current(); return; }
+    if (id === 'languages') { openLanguagesRef.current(); return; }
     if (!coveredRef.current) editsRef.current.run(id);
   }, [runMediaOp, turnAnimation]);
 
@@ -2511,6 +2525,42 @@ export default function App({ backend }: { backend: Backend }) {
     }
   }, [backend, updateResult]);
   const sendCopyRef = useRef(sendCopy); sendCopyRef.current = sendCopy;
+  /** One share's languages after the other: a picture shared again ends with its newest versions. */
+  const languageQueue = useRef<Promise<void>>(Promise.resolve());
+  /**
+   * The versions of a picture just published (`id`) in its other languages, in the background: the share page shows each
+   * visitor theirs. A version that fails never undoes the link: it stays as it was, and the user is told.
+   */
+  const sendLanguages = (id: string, all: LanguagesSource, langs: string[]) => {
+    const docId = all.mainDoc.docId, pictures = languagesOf(all.annotations)?.pictures;
+    sharingDocs.current.push(docId);
+    const run = async () => {
+      const opened: number[] = [];
+      let sent = 0;
+      try {
+        if (!backend.cloudPublishLanguage || !(await cloudConfig()).features.languages) { record('share', t('Only the main language was shared'), t('The service does not take several languages yet.')); return; }
+        for (const lang of langs) {
+          const pic = pictures?.[lang];
+          let own: ImageSummary | null = null;
+          if (pic && fitsPicture(pic, all.mainDoc)) { own = await backend.openLayerImage(pic.src); opened.push(own.docId); }
+          const s = languageSnapshot(all, lang, own);
+          const width = s.size?.width ?? s.crop?.width ?? all.mainDoc.width, height = s.size?.height ?? s.crop?.height ?? all.mainDoc.height;
+          await backend.cloudPublishLanguage(id, lang, s.docId, s.annotations, s.crop, s.pad ?? null, buildSidecar(s.annotations, s.crop, width, height, s.backdropPad ?? 0), newUploadId());
+          sent++;
+        }
+        record('share', t('Languages shared: {n}', { n: sent + 1 }));
+      } catch (e) {
+        push('error', t('Languages not shared: {list}', { list: langs.slice(sent).map(languageName).join(', ') }), cloudErrorMessage(e));
+      } finally {
+        sharingDocs.current.splice(sharingDocs.current.indexOf(docId), 1); // another share may still need it
+        const live = liveDocIds();
+        for (const x of [...opened, docId]) if (x !== docRef.current?.docId && !live.has(x)) backend.closeImage(x).catch(() => {});
+      }
+    };
+    languageQueue.current = languageQueue.current.then(run);
+    return languageQueue.current;
+  };
+  const sendLanguagesRef = useRef(sendLanguages); sendLanguagesRef.current = sendLanguages;
   /**
    * Publishes the current picture to skitchcraft.com and copies its link (one action; the first-share sheet the first
    * time only). `mode`: the picture only, or also its editable copy; the default share mode of Settings otherwise.
@@ -2521,11 +2571,14 @@ export default function App({ backend }: { backend: Backend }) {
     if (sharingRef.current) { setResultOpen(true); return false; }
     if (mediaRef.current) { push('share', t('Share link is not available for animations and videos')); return false; }
     if (coveredRef.current || busyRef.current || firstShareOpen.current || annot.current.isEditing) return false;
-    const d = annot.current.displayDoc;
+    // the link is the main language's version; the others follow (sendLanguages)
+    const d = annot.current.mainDoc;
     if (d && animated.current.has(d.path)) { push('share', t('Share link is not available for animations and videos')); return false; }
-    const snap = exportSnap(d);
+    const all: LanguagesSource | null = d && { mainDoc: d, annotations: mainForm(annot.current.annotations), crop: annot.current.crop, backdrop: annot.current.backdrop };
+    const snap = all && snapshotForExport(d, all, undefined, { grow: isPlainPicture(all.mainDoc.path, pdfPages.current, animated.current) });
     const nav = docRef.current;
     if (!snap || !d || !nav) return false;
+    const languages = { main: languagesOf(all.annotations)?.main ?? null, others: ownLanguages(all.annotations) };
     const keyboard = lastInput.current === 'keyboard';
     const width = snap.size?.width ?? snap.crop?.width ?? d.width ?? 0, height = snap.size?.height ?? snap.crop?.height ?? d.height ?? 0;
     // The first time (or the first time with an editable copy) the sheet shows what is shared; afterwards it goes straight.
@@ -2553,7 +2606,7 @@ export default function App({ backend }: { backend: Backend }) {
     setBusy(true); busyRef.current = true; shareHold.current = upload;
     try {
       const sidecar = buildSidecar(snap.annotations, snap.crop ?? null, width, height, snap.backdropPad ?? 0);
-      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload);
+      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload, languages);
       releaseShare(upload);
       startPreview(upload, snap);
       chipPaired(docKey, r, fingerprint);
@@ -2566,6 +2619,7 @@ export default function App({ backend }: { backend: Backend }) {
       void loadFiling(upload, r);
       // The editable copy, in the background: the editor is free, and a copy that fails never undoes the link.
       if (r.copyPending && backend.cloudUploadDocument) void sendCopyRef.current(upload, r.id);
+      if (languages.others.length) void sendLanguagesRef.current(r.id, all, languages.others);
       // Free (§3.8 moment 1): the picture with its strip and "Without the strip", at most once per period.
       if (r.watermarked) {
         void accountP.then((a) => {
@@ -2706,7 +2760,7 @@ export default function App({ backend }: { backend: Backend }) {
     // the file itself when the step shows the file's own picture; otherwise the picture as edited
     const source = !state.image && !origins.current.has(nav.path) && !nav.derived ? nav.path : null;
     try {
-      const path = await backend.forkDocument(docId, source, state.list, state.crop, `${nav.fileName.replace(/\.[^.]+$/, '')} (${t('fork')})`, state.backdrop ?? null);
+      const path = await backend.forkDocument(docId, source, mainForm(state.list), state.crop, `${nav.fileName.replace(/\.[^.]+$/, '')} (${t('fork')})`, state.backdrop ?? null);
       platform.newWindow([path]);
     } catch (e) { fail(e); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2998,6 +3052,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (!backdropAllowed || busy || edits.busy) return;
     edits.cancel();
     if (ann.tool === 'crop') ann.setTool('select');
+    setLanguagesOpen(false);
     setBackdropDraft((d) => d ?? ann.backdrop ?? lastBackdrop());
   };
   const docPath = doc?.path;
@@ -3022,7 +3077,97 @@ export default function App({ backend }: { backend: Backend }) {
     ann.setBackdrop(b);
     setBackdropDraft(null);
   };
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: c.id === 'backdrop' && pdfPicture && !media && !covered ? 'Not available for PDF pages' : media || anim ? (MEDIA_OPS.has(c.id) || (anim && !media && ANIM_EDITS.has(c.id)) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
+  // ---- the languages of a picture (issue #258): the list reads in the language shown (languages/languages.ts); a language
+  // with a picture of its own shows it in the place of the main one, opened in the engine like the result of an edit
+  openLanguagesRef.current = () => {
+    if (!backdropAllowed || busy || edits.busy) return;
+    if (ann.tool === 'crop') ann.setTool('select');
+    setBackdropDraft(null);
+    setLanguagesOpen(true);
+  };
+  const openLanguageDoc = async (src: string): Promise<ImageSummary> => {
+    const open = languageDocs.current.get(src);
+    if (open) return open;
+    const path = docRef.current?.path, s = await backend.openLayerImage(src);
+    onDocCreated(s);
+    if (docRef.current?.path === path) languageDocs.current.set(src, s); // else the sweep closes it
+    return s;
+  };
+  useEffect(() => { setLanguagesOpen(false); return () => { languageDocs.current.clear(); annot.current.setLanguageDoc(null); }; }, [docPath]);
+  useEffect(() => { if (edits.mode || ann.tool === 'crop' || !backdropAllowed) setLanguagesOpen(false); }, [edits.mode, ann.tool, backdropAllowed]);
+  const languageSrc = ann.languagePicture?.src ?? null;
+  useEffect(() => {
+    if (!languageSrc || ann.languageDoc?.src === languageSrc) return;
+    let live = true;
+    openLanguageDoc(languageSrc).then((s) => { if (live) annot.current.setLanguageDoc({ src: languageSrc, doc: s }); }, (e) => { if (live) fail(e); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [languageSrc, docPath]);
+  /** Shows the document in `lang`; its picture is opened first, so its texts are never on the wrong picture. */
+  const showDocLanguage = async (lang: string) => {
+    const src = languagesOf(ann.annotations)?.pictures?.[lang]?.src, path = docRef.current?.path;
+    try {
+      if (src) {
+        const s = await openLanguageDoc(src);
+        if (docRef.current?.path !== path) return;
+        annot.current.setLanguageDoc({ src, doc: s });
+      }
+      annot.current.showLanguage(lang);
+    } catch (e) { fail(e); }
+  };
+  const addDocLanguage = (lang: string, main: string) => { ann.changeLanguages((l) => addLanguage(l, lang, main)); void showDocLanguage(lang); };
+  const pickLanguagePicture = async (lang: string, set: boolean) => {
+    const main = ann.mainDoc, path = docRef.current?.path;
+    if (!main) return;
+    if (!set) { ann.changeLanguages((l) => setLanguagePicture(l, lang, null)); return; }
+    try {
+      const file = await backend.pickFile();
+      const layer = file ? await backend.imageFileLayer(file) : null;
+      if (!file || docRef.current?.path !== path) return;
+      if (!layer) { push('edit', t('This file is not a picture SkitchCraft can use here')); return; }
+      if (!fitsPicture(layer, main)) {
+        push('edit', t('The picture must have the size of the main picture'), `${layer.width}×${layer.height} ≠ ${main.width}×${main.height}`);
+        return;
+      }
+      annot.current.changeLanguages((l) => setLanguagePicture(l, lang, { src: layer.dataUrl, width: layer.width, height: layer.height }));
+    } catch (e) { fail(e); }
+  };
+  /** One file per language in a folder, in the format of the export settings. */
+  const exportAllLanguages = async () => {
+    const mainDoc = ann.mainDoc, nav = docRef.current, l = languagesOf(ann.annotations);
+    if (!mainDoc || !nav || !l || busyRef.current) return;
+    const source = { mainDoc, annotations: ann.annotations, crop: ann.crop, backdrop: ann.backdrop };
+    const unfit = unfitPictures(l, mainDoc);
+    if (unfit.length) { push('error', t('The picture must have the size of the main picture'), unfit.map(languageName).join(', ')); return; }
+    try {
+      const folder = await backend.pickFolder();
+      if (!folder || busyRef.current) return;
+      const options = buildExportOptions(await storedExportPrefs(backend));
+      const files = languageFiles(source.annotations, folder, nav.fileName, options);
+      const there = (await Promise.all(files.map((f) => backend.fileStat(f.path).then((st) => st.exists, () => false)))).flatMap((x, i) => (x ? [files[i].path] : []));
+      if (there.length) {
+        const r = await dialogsRef.current.confirm({
+          title: t('Replace the existing files?'), message: there.map((p) => p.split(/[\\/]/).pop()).join('\n'),
+          buttons: [{ id: 'cancel', label: 'Cancel', kind: 'primary' }, { id: 'replace', label: 'Replace', kind: 'danger' }], cancelId: 'cancel',
+        });
+        if (r !== 'replace' || busyRef.current) return;
+      }
+      setBusy(true); busyRef.current = true;
+      const written: string[] = [], warnings = new Set<string>();
+      try {
+        await exportLanguages(
+          (snap, path) => backend.exportFlattened(snap.docId, snap.annotations, path, snap.crop, options, snap.pad ?? null), source, files,
+          async (lang) => { const pic = l.pictures?.[lang]; return pic ? await openLanguageDoc(pic.src) : null; },
+          (r) => { written.push(r.outPath); r.warnings.forEach((w) => warnings.add(w)); if (!r.redactionsVerified) warnings.add('Redactions NOT verified'); },
+        );
+        push('save', t('Languages exported: {n}', { n: written.length }), [...written, ...warnings].join('\n'), revealAction(written[0]));
+      } catch (e) {
+        if (written.length) push('save', t('Languages exported: {n}', { n: written.length }), written.join('\n'), revealAction(written[0]));
+        throw e;
+      } finally { setBusy(false); busyRef.current = false; }
+    } catch (e) { fail(e); }
+  };
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: (c.id === 'backdrop' || c.id === 'languages') && pdfPicture && !media && !covered ? 'Not available for PDF pages' : media || anim ? (MEDIA_OPS.has(c.id) || (anim && !media && ANIM_EDITS.has(c.id)) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
@@ -3225,6 +3370,13 @@ export default function App({ backend }: { backend: Backend }) {
             <div className="mode-bar-slot">
               <BackdropBar value={backdropDraft} size={backdropBox ? { width: backdropBox.frame.width, height: backdropBox.frame.height } : null} canRemove={!!ann.backdrop}
                 onChange={setBackdropDraft} onApply={() => applyBackdrop(backdropDraft)} onCancel={() => setBackdropDraft(null)} onRemove={() => applyBackdrop(null)} />
+            </div>
+          )}
+          {languagesOpen && backdropAllowed && ann.mainDoc && !edits.modeBar && (
+            <div className="mode-bar-slot">
+              <LanguagesBar annotations={ann.annotations} main={ann.mainDoc} disabled={busy || edits.busy} onShow={(lang) => { void showDocLanguage(lang); }}
+                onAdd={addDocLanguage} onMain={(lang) => ann.changeLanguages((l) => renameMain(l, lang))} onRemove={(lang) => ann.changeLanguages((l) => removeLanguage(l, lang))}
+                onPicture={(lang, set) => { void pickLanguagePicture(lang, set); }} onExport={() => { void exportAllLanguages(); }} onClose={() => setLanguagesOpen(false)} />
             </div>
           )}
           {ann.tool === 'stamp' && ann.stampItem && displayDoc && !covered && <StampPreview item={ann.stampItem} />}

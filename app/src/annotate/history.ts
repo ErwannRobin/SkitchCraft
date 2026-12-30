@@ -1,3 +1,4 @@
+import { showLanguage } from '../languages/languages';
 import type { Annotation, Backdrop, ImageSummary, Rect } from '../lib/types';
 
 /**
@@ -44,6 +45,12 @@ export function historySetCrop(s: History, crop: Rect | null): History {
 /** Sets, changes or removes (null) the backdrop: one undo step, none when nothing changes. */
 export function historySetBackdrop(s: History, backdrop: Backdrop | null): History {
   return JSON.stringify(s.backdrop) === JSON.stringify(backdrop) ? s : historyPush(s, s.list, s.crop, s.image, backdrop);
+}
+/** Every state, the past and future ones too, read in `lang` (languages/languages.ts). Not an undo step: only the view changes. */
+export function historyShowLanguage(s: History, lang: string): History {
+  const show = (l: Annotation[]) => showLanguage(l, lang);
+  const list = show(s.list);
+  return list === s.list ? s : { ...s, list, past: s.past.map(show), future: s.future.map(show) };
 }
 export function historyUndo(s: History): History {
   if (!s.past.length) return s;

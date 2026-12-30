@@ -42,8 +42,8 @@ export function linkText(link: PdfLink, max = 80): string | null {
 /** The link change an annotation carries, or null for any other annotation. */
 const noteOf = (a: Annotation): LinkNote | null => (a.kind === 'highlight' && a.link ? a.link : null);
 
-/** True for the annotation that carries a link change. */
-export const isLinkNote = (a: Annotation): boolean => noteOf(a) !== null;
+/** True for an annotation that is a note, not something the user sees or picks: a link change, or the document's languages. */
+export const isLinkNote = (a: Annotation): boolean => noteOf(a) !== null || (a.kind === 'highlight' && !!a.languages);
 
 /** The links of a page as they are now: the PDF's own (`own`) without those a note replaces or removes, then the notes that are links (not `removed`), each with `note` set to its annotation id (and `id` = what it replaces, if any). */
 export function effectiveLinks(own: PdfLink[], list: Annotation[]): PdfLink[] {

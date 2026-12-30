@@ -1,7 +1,7 @@
 // Shared contract between the annotation layer (app/src/annotate, app/src/viewer), the workspace chrome
 // (app/src/App.tsx, app/src/ui) and the image-edit flows (app/src/edit). Spec: docs/ui/skitch-style.md (UI v2).
 // Change it only together with every side.
-import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSymbol } from '../lib/types';
+import type { Annotation, Color, ImageSummary, LanguagePicture, Point, Rect, RegionShape, StampSymbol } from '../lib/types';
 import { HIGHLIGHT_ALPHA } from './highlight';
 import { MAGNIFIER_ZOOM } from './magnifier';
 import type { ShapeSuggestion } from './smartDraw';
@@ -284,6 +284,8 @@ export interface AnnotatorApi {
   // ---- image edits (undoable together with annotations)
   /** Image of the current history step; null = the navigation document's own image. */
   image: ImageSummary | null;
+  /** The picture of its own that the language shown has (languages/languages.ts); null: the main picture is shown. */
+  languagePicture: LanguagePicture | null;
   /**
    * One undo step: show `next` instead of the current image and map every annotation and the crop with `map`
    * (null = keep them unchanged). Annotations that end up entirely outside `next` are kept.

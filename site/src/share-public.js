@@ -4,6 +4,8 @@
 //   /s/<id>.<ext>            raw file (permanent)            /@<namespace>/<slug>.<ext>  raw file (canonical)
 //   /s/<id>/raw              302 to the raw file             /@<namespace>/<slug>/raw    302 to the raw file
 //   /@<namespace>            profile: lists nothing in stage 1
+// A picture with several languages (issue #258) has one page, which shows the version in the visitor's language; the
+// version's own /s/<id> leads there, its file stays at /s/<id>.<ext>.
 //   /s/<id>/report           the report form (GET), and its post (POST): works without script
 //   /s/<id>.webp?w=640|1280|1920   a smaller copy for the page's srcset   /s/<id>.jpg?w=1200   the link preview picture
 // The smaller copies (issue #287, package 2) are never views. Without them (no Cloudflare Images), they answer the
@@ -37,7 +39,7 @@ export function parseSharePath(pathname) {
 export const isSharePath = (pathname) => pathname.startsWith("/s/") || pathname.startsWith("/@");
 
 const FIELDS = `p.id, p.owner_id, p.public_id, p.slug, p.status, p.title, p.rendition_key, p.rendition_format, p.rendition_width,
-  p.rendition_height, p.rendition_bytes, p.rendition_version, p.recipe, p.sidecar_key, p.traffic_day, p.hits_today, p.bytes_today, p.created_at,
+  p.rendition_height, p.rendition_bytes, p.rendition_version, p.recipe, p.sidecar_key, p.traffic_day, p.hits_today, p.bytes_today, p.created_at, p.base_id, p.lang,
   o.namespace, o.state AS owner_state`;
 
 /** The publication a path names: `{ row }`, `{ redirect }` (a former name), or null. */
@@ -59,13 +61,27 @@ async function resolve(env, path) {
   return { redirect: `/@${owner.namespace}/${current.slug}` };
 }
 
+/** The main version of a version in another language, or null when it is gone. */
+const mainOf = (env, row) => env.SHARE_DB.prepare(`SELECT ${FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.id = ? AND p.status = 'active'`).bind(row.base_id).first();
+
+/** The version of `row` for a visitor who reads `lang` (issue #258): in that language, else in English, else the main one. */
+async function versionFor(env, row, lang) {
+  if (!row.lang || row.lang === lang) return row; // one language only, or the visitor's own
+  const { results } = await env.SHARE_DB.prepare(`SELECT ${FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.base_id = ? AND p.status = 'active' AND p.lang IN (?, 'en') ORDER BY p.created_at DESC`).bind(row.id, lang).all();
+  return results.find((v) => v.lang === lang) ?? (row.lang === "en" ? row : results[0] ?? row);
+}
+
 const isLive = (row) => row.status === "active" && row.owner_state === "active";
 const today = (t) => new Date(t).toISOString().slice(0, 10);
 
 /** Counts a view (a served GET of the page or the raw file) and moves the expiry 12 months ahead. */
-export function recordView(env, row, kind, bytes) {
+export async function recordView(env, row, kind, bytes) {
   const t = now(env);
   const day = today(t);
+  // the file of a version in another language keeps its main one alive, and counts there: that is what the owner sees
+  if (row.base_id) {
+    await env.SHARE_DB.prepare("UPDATE publications SET raw_hits = raw_hits + 1, last_viewed_at = ?, expires_at = ? WHERE id = ? AND status = 'active'").bind(t, t + limits(env).retentionDays * DAY, row.base_id).run();
+  }
   return env.SHARE_DB.prepare(
     `UPDATE publications SET page_views = page_views + ?, raw_hits = raw_hits + ?, last_viewed_at = ?, expires_at = ?,
       hits_today = CASE WHEN traffic_day = ? THEN hits_today + 1 ELSE 1 END,
@@ -460,30 +476,35 @@ const ICON = {
   zoom: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>',
 };
 
+/** The address of the file shown: a version in another language has only the permanent one. */
+const rawUrlOf = (origin, row, version) => (version === row ? addresses(origin, row).raw_url : addresses(origin, version).permanent_raw_url);
+
 /**
  * The share page: the picture first, fitted on a neutral canvas (no script needed; a click opens the file, or the
  * full-screen viewer with script), its title, when it was shared and its size, "Copy link" and "Download", the other
  * ways to use it, "Made with SkitchCraft", and a footer with the report link. With `renditions` (Cloudflare Images is
  * bound), the picture comes in smaller copies (`srcset`; the default `src` is at most 1280 px wide, so no phone loads
  * the full file) and the link preview is a JPEG of at most 1200 px. `t`: the page language's translations; `alt`: the
- * alternative text (from the annotations); `now`: the time, for "Shared 3 days ago".
+ * alternative text (from the annotations); `now`: the time, for "Shared 3 days ago"; `version`: the version of the picture
+ * in the visitor's language, when it has several (issue #258).
  */
-export function renderSharePage(row, origin, lang, { renditions = false, t = (s, v = {}) => Object.entries(v).reduce((o, [k, x]) => o.split(`{${k}}`).join(String(x)), s), alt = null, now: time = Date.now() } = {}) {
-  const a = addresses(origin, row);
-  const widths = renditions ? PAGE_WIDTHS.filter((w) => w < row.rendition_width) : [];
+export function renderSharePage(row, origin, lang, { renditions = false, t = (s, v = {}) => Object.entries(v).reduce((o, [k, x]) => o.split(`{${k}}`).join(String(x)), s), alt = null, now: time = Date.now(), version = row } = {}) {
+  // the page is the main version's; the picture on it, and what copies or downloads the picture, `version`'s
+  const a = { url: addresses(origin, row).url, permanent_url: addresses(origin, row).permanent_url, raw_url: rawUrlOf(origin, row, version) };
+  const widths = renditions ? PAGE_WIDTHS.filter((w) => w < version.rendition_width) : [];
   const fallback = widths.filter((w) => w <= 1280).at(-1);
-  const src = fallback ? variantUrl(origin, row, `w${fallback}`) : a.raw_url;
-  const srcset = widths.length ? ` srcset="${[...widths.map((w) => `${variantUrl(origin, row, `w${w}`)} ${w}w`), `${a.raw_url} ${row.rendition_width}w`].join(", ")}" sizes="${PAGE_SIZES}"` : "";
+  const src = fallback ? variantUrl(origin, version, `w${fallback}`) : a.raw_url;
+  const srcset = widths.length ? ` srcset="${[...widths.map((w) => `${variantUrl(origin, version, `w${w}`)} ${w}w`), `${a.raw_url} ${version.rendition_width}w`].join(", ")}" sizes="${PAGE_SIZES}"` : "";
   const preview = renditions
-    ? { url: variantUrl(origin, row, "preview"), mime: "image/jpeg", ...variantSize(row.rendition_width, row.rendition_height, VARIANTS.preview) }
-    : { url: a.raw_url, mime: FORMATS[row.rendition_format].mime, width: row.rendition_width, height: row.rendition_height };
+    ? { url: variantUrl(origin, version, "preview"), mime: "image/jpeg", ...variantSize(version.rendition_width, version.rendition_height, VARIANTS.preview) }
+    : { url: a.raw_url, mime: FORMATS[version.rendition_format].mime, width: version.rendition_width, height: version.rendition_height };
   const title = row.title || "";
   const named = title || t("Shared with SkitchCraft");
   const altText = alt || title || t("Shared picture");
   const markdown = `[![${title.replace(/[[\]]/g, "")}](${a.raw_url})](${a.url})`;
-  const html = `<a href="${a.url}"><img src="${a.raw_url}" alt="${escapeHtml(altText)}" width="${row.rendition_width}" height="${row.rendition_height}"></a>`;
+  const html = `<a href="${a.url}"><img src="${a.raw_url}" alt="${escapeHtml(altText)}" width="${version.rendition_width}" height="${version.rendition_height}"></a>`;
   const command = `curl -fsSLO ${a.raw_url}`;
-  const format = FORMATS[row.rendition_format];
+  const format = FORMATS[version.rendition_format];
   const download = `${row.slug}.${format.ext}`;
   const oembed = `${origin}/api/share/oembed?url=${encodeURIComponent(a.url)}`;
   const description = t("Annotated with SkitchCraft");
@@ -511,14 +532,14 @@ export function renderSharePage(row, origin, lang, { renditions = false, t = (s,
   const body = `<section class="sp-owner" id="sp-owner" aria-label="${escapeHtml(t("Your picture"))}" hidden></section>
 <main id="sp-main" tabindex="-1">
 <div class="sp-stage">
-<a href="${a.raw_url}"><img class="sc-picture" src="${escapeHtml(src)}"${srcset} alt="${escapeHtml(altText)}" width="${row.rendition_width}" height="${row.rendition_height}"></a>
+<a href="${a.raw_url}"><img class="sc-picture" src="${escapeHtml(src)}"${srcset} alt="${escapeHtml(altText)}" width="${version.rendition_width}" height="${version.rendition_height}"></a>
 <span class="sp-zoom" aria-hidden="true" hidden>${ICON.zoom}</span>
 <span class="sp-vh" id="sp-zoom-d">${escapeHtml(t("Opens the picture full screen"))}</span>
 </div>
 <div class="sp-wrap sp-info">
 <div class="sp-titleblock">
 <h1 class="sp-title" id="sp-title">${escapeHtml(title || t("Shared picture"))}</h1>
-<p class="sp-facts"><span>${escapeHtml(t("Shared {ago}", { ago: agoText(row.created_at, time, lang) }))}</span><span class="sp-sep" aria-hidden="true">·</span><bdi dir="ltr">${row.rendition_width} × ${row.rendition_height}</bdi><span class="sp-sep" aria-hidden="true">·</span><span>${escapeHtml(sizeText(row.rendition_bytes, lang))}</span></p>
+<p class="sp-facts"><span>${escapeHtml(t("Shared {ago}", { ago: agoText(row.created_at, time, lang) }))}</span><span class="sp-sep" aria-hidden="true">·</span><bdi dir="ltr">${version.rendition_width} × ${version.rendition_height}</bdi><span class="sp-sep" aria-hidden="true">·</span><span>${escapeHtml(sizeText(version.rendition_bytes, lang))}</span></p>
 </div>
 <div class="sp-acts" data-acts hidden>
 <div class="sp-row">
@@ -686,10 +707,10 @@ async function handleReportPage(request, env, ctx, row, lang) {
 /** A title as Markdown text: every character Markdown or HTML could read as syntax is escaped. */
 const markdownText = (s) => s.replace(/[\\`*_{}[\]()<>#+\-.!|~&"']/g, "\\$&");
 
-function markdownPage(row, origin) {
-  const a = addresses(origin, row);
+function markdownPage(row, origin, version) {
+  const a = { ...addresses(origin, row), raw_url: rawUrlOf(origin, row, version) };
   const title = markdownText(row.title || "Shared picture");
-  return `# ${title}\n\n![${title}](${a.raw_url})\n\n- Picture: ${a.raw_url} (${row.rendition_width} × ${row.rendition_height} px, ${FORMATS[row.rendition_format].mime})\n- Page: ${a.url}\n- Permanent address: ${a.permanent_url}\n- Download: \`curl -fsSLO ${a.raw_url}\`\n\nShared with SkitchCraft (https://skitchcraft.com).\n`;
+  return `# ${title}\n\n![${title}](${a.raw_url})\n\n- Picture: ${a.raw_url} (${version.rendition_width} × ${version.rendition_height} px, ${FORMATS[version.rendition_format].mime})\n- Page: ${a.url}\n- Permanent address: ${a.permanent_url}\n- Download: \`curl -fsSLO ${a.raw_url}\`\n\nShared with SkitchCraft (https://skitchcraft.com).\n`;
 }
 
 // Unknown addresses: a client that asks for too many of them in a minute (MISS_LIMIT, a Workers rate limiting
@@ -769,10 +790,13 @@ async function servePublic(request, env, ctx) {
   }
   const { row } = found;
   if (!isLive(row)) return isRawish ? text(410, "Gone: this picture is no longer available\n", { "Cache-Control": "public, max-age=60" }) : gonePage(request, env, lang, goneReason(row));
+  // A version in another language: its file has an address of its own, its page is the main one's in that language.
+  const main = row.base_id ? await mainOf(env, row) : row;
+  if (!main) return isRawish ? text(410, "Gone: this picture is no longer available\n", { "Cache-Control": "public, max-age=60" }) : gonePage(request, env, lang, "deleted");
   if (path.report) return handleReportPage(request, env, ctx, row, lang);
 
-  const a = addresses(url.origin, row);
-  const prefix = path.kind === "id" ? `${url.origin}/s/${row.public_id}` : a.url;
+  const a = addresses(url.origin, main);
+  const prefix = path.kind === "id" ? `${url.origin}/s/${row.public_id}` : addresses(url.origin, row).url;
   const ext = FORMATS[row.rendition_format].ext;
   const variant = path.kind === "id" && path.ext !== null ? variantOf(path.ext, url.searchParams.get("w")) : null;
   if (variant) return serveVariant(request, env, ctx, row, variant, a.url);
@@ -784,17 +808,19 @@ async function servePublic(request, env, ctx) {
     }
     return serveRaw(request, env, ctx, row, a.url);
   }
+  if (main !== row) return new Response(null, { status: 302, headers: { Location: `${a.url}?lang=${row.lang}`, "Cache-Control": "public, max-age=300" } });
   const wait = dailyWait(env, row);
   if (wait !== null) return wantsMarkdown(request) ? overDailyCeiling(env, row) : slowPage(request, lang, wait, url.pathname);
   if (request.method === "GET") countView(request, env, ctx, row, "page", 0);
   if (wantsMarkdown(request)) {
-    return new Response(request.method === "HEAD" ? null : markdownPage(row, url.origin), {
+    return new Response(request.method === "HEAD" ? null : markdownPage(row, url.origin, await versionFor(env, row, lang)), {
       headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff", Vary: "Accept, Accept-Language", Link: `<${a.url}>; rel="canonical"` },
     });
   }
-  const [t, sidecar] = await Promise.all([translator(lang), annotationsOf(env, ctx, row)]);
+  const version = await versionFor(env, row, lang);
+  const [t, sidecar] = await Promise.all([translator(lang), annotationsOf(env, ctx, version)]);
   const alt = altText(sidecar, t, lang, null);
-  return htmlResponse(200, renderSharePage(row, url.origin, lang, { renditions: Boolean(env.IMAGES), t, alt, now: now(env) }), request, { Link: `<${a.url}>; rel="canonical"` });
+  return htmlResponse(200, renderSharePage(row, url.origin, lang, { renditions: Boolean(env.IMAGES), t, alt, now: now(env), version }), request, { Link: `<${a.url}>; rel="canonical"` });
 }
 
 /** GET /api/share/oembed?url=<share page>: a "photo" oEmbed answer, for unfurls. */

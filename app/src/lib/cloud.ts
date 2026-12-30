@@ -69,6 +69,9 @@ export interface PublishInput {
   title: string;
 }
 
+/** The languages of a shared picture: the one of its texts (null: not said) and the others it is sent in. */
+export interface PictureLanguages { main: string | null; others: string[] }
+
 export interface CloudBackend {
   /**
    * Publishes the picture alone and answers once its link is ready. `document`: an editable copy is asked for, the
@@ -76,7 +79,9 @@ export interface CloudBackend {
    * same state and sent next with `cloudUploadDocument(upload, id)`. `upload` names this share for the progress events
    * and `cloudCancelUpload`.
    */
-  cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null, upload: string): Promise<Published>;
+  cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null, upload: string, languages?: PictureLanguages | null): Promise<Published>;
+  /** Sends the version in `language` of the picture published as `id` (only when `features.languages`; issue #258). */
+  cloudPublishLanguage(id: string, language: string, docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, sidecar: Sidecar | null, upload: string): Promise<void>;
   /** Sends the editable copy kept by `cloudPublish` for `upload` (again after a failure): the publication with its copy. */
   cloudUploadDocument(upload: string, id: string): Promise<Publication>;
   /** Stops the picture or copy upload `upload` (it fails with the code `cancelled`). */
@@ -259,7 +264,7 @@ export interface CloudConfig {
   limits: CloudLimits;
   /** In the service's order (by rank). Empty when the service sent none (an older service). */
   plans: CloudPlan[];
-  features: { publish: boolean; documents: boolean; purchases: boolean; uploadSessions: boolean; video: boolean };
+  features: { publish: boolean; documents: boolean; purchases: boolean; uploadSessions: boolean; video: boolean; /** One version of a picture per language. */ languages: boolean };
   urls: { cloud: string; pricing: string | null; terms: string | null; privacy: string | null; help: string | null; status: string | null; download: string };
   notices: CloudNotice[];
   /** Where it comes from: the service now, the last good copy, or the built-in defaults (no figure is shown then). */
@@ -287,7 +292,7 @@ export const DEFAULT_CONFIG: CloudConfig = {
     quotaGraceDays: null,
   },
   plans: [],
-  features: { publish: true, documents: true, purchases: false, uploadSessions: false, video: false },
+  features: { publish: true, documents: true, purchases: false, uploadSessions: false, video: false, languages: false },
   urls: { cloud: CLOUD_URL, pricing: null, terms: null, privacy: null, help: null, status: null, download: DOWNLOAD_URL },
   notices: [],
   source: 'defaults',
@@ -346,7 +351,7 @@ export function configFromWire(w: WireConfig | null | undefined, source: CloudCo
     plans: plans.sort((a, b) => a.rank - b.rank),
     features: {
       publish: f.publish !== false, documents: f.documents !== false, purchases: f.purchases === true,
-      uploadSessions: f.upload_sessions === true, video: f.video === true,
+      uploadSessions: f.upload_sessions === true, video: f.video === true, languages: f.languages === true,
     },
     urls: {
       cloud: httpsUrl(u.cloud) ?? d.urls.cloud, pricing: httpsUrl(u.pricing), terms: httpsUrl(u.terms), privacy: httpsUrl(u.privacy),
@@ -819,7 +824,7 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
         out.push({ kind: 'emoji', ...at(a.center.x, a.center.y), text: a.glyph, width: a.size, height: a.size, rotation: a.rotation });
         break;
       case 'highlight':
-        if (a.link) break;
+        if (a.link || a.languages) break;
         out.push({ kind: 'highlight', ...box(a.bounds), color: hex(a.color), rotation: a.rotation });
         break;
       case 'redaction':

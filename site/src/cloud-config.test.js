@@ -35,7 +35,7 @@ test("GET /api/share/config: public, cacheable, the shape the apps read", async 
   assert.deepEqual([pro.strip, pro.retention_days, pro.prices, pro.storage], [false, null, { month: "€3.99", year: "€39" }, 50 * 1024 ** 3]);
   assert.deepEqual([studio.storage, studio.prices], [500 * 1024 ** 3, { month: "€9.99", year: "€99" }]);
   assert.deepEqual([free.available, pro.available, studio.available], [true, false, false], "nothing on sale without Stripe");
-  assert.deepEqual(body.features, { publish: true, documents: true, purchases: false, upload_sessions: false, video: false });
+  assert.deepEqual(body.features, { publish: true, documents: true, languages: true, purchases: false, upload_sessions: false, video: false });
   assert.deepEqual(Object.keys(body.urls).sort(), ["cloud", "download", "help", "pricing", "privacy", "status", "terms"]);
   assert.equal(body.urls.cloud, `${ORIGIN}/cloud`);
   assert.equal(body.urls.status, null);

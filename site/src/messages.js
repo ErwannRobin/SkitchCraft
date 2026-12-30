@@ -225,7 +225,7 @@ export async function runMailJobs(env, at, origin) {
       const kind = `expiry-${level}`;
       const { results } = await db.prepare(`SELECT p.id, p.owner_id, p.title, p.expires_at FROM publications p
         JOIN owners o ON o.id = p.owner_id JOIN accounts a ON a.owner_id = p.owner_id
-        WHERE p.status = 'active' AND o.plan = 'free' AND o.state = 'active' AND a.mail_expiry = 1 AND p.expires_at > ? AND p.expires_at <= ?
+        WHERE p.status = 'active' AND p.base_id IS NULL AND o.plan = 'free' AND o.state = 'active' AND a.mail_expiry = 1 AND p.expires_at > ? AND p.expires_at <= ?
           AND NOT EXISTS (SELECT 1 FROM mails_sent m WHERE m.owner_id = p.owner_id AND m.kind = ? AND m.ref = p.id || ':' || p.expires_at)
         ORDER BY p.owner_id, p.expires_at LIMIT 5000`).bind(from, to, kind).all();
       const byOwner = new Map();
@@ -299,7 +299,7 @@ export async function serviceNotices(env, owner, usedBytes, tr, lang) {
     }
   }
   if (owner.kind !== "account" && !isPaid(owner.plan)) {
-    const soon = await env.SHARE_DB.prepare("SELECT COUNT(*) AS n, MIN(expires_at) AS first FROM publications WHERE owner_id = ? AND status = 'active' AND expires_at > ? AND expires_at <= ?")
+    const soon = await env.SHARE_DB.prepare("SELECT COUNT(*) AS n, MIN(expires_at) AS first FROM publications WHERE owner_id = ? AND status = 'active' AND base_id IS NULL AND expires_at > ? AND expires_at <= ?")
       .bind(owner.id, t, t + EXPIRY_NOTICE[0] * DAY).first();
     const n = Number(soon?.n ?? 0);
     if (n > 0) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Backdrop } from '../lib/types';
+import type { Annotation, Backdrop } from '../lib/types';
 import { EMPTY_HISTORY, historyPush, historyRedo, historySetBackdrop, historySetCrop, historyUndo, isRedoOf } from '../annotate/history';
 import { describeStep } from '../annotate/historyLog';
 import { fingerprintOf } from '../cloud/sharedChipModel';
@@ -282,7 +282,9 @@ describe('presets and stored values', () => {
     const triangle = { kind: 'triangle' as const, id: 't', bounds: { x: 0, y: 0, width: 9, height: 9 }, stroke: { color: C, width: 4 }, fill: null };
     expect(documentVersion(null, [triangle])).toBe(4);
     expect(documentVersion(white, [{ ...arrow, via2: at(60, -20) }, triangle])).toBe(4);
-    expect(DOCUMENT_VERSION).toBe(4);
+    const languages: Annotation = { kind: 'highlight', id: 'l', bounds: { x: 0, y: 0, width: 0, height: 0 }, color: { r: 0, g: 0, b: 0, a: 0 }, languages: { main: 'en', others: ['fr'] } };
+    expect(documentVersion(null, [languages])).toBe(5);
+    expect(DOCUMENT_VERSION).toBe(5);
   });
 });
 

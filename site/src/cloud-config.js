@@ -130,6 +130,7 @@ export function serviceConfig(env, { origin, lang = "en", t = (s) => s, country 
     features: {
       publish: env.SHARE_DISABLED !== "1",
       documents: true,
+      languages: true, // one version of a picture per language (issue #258)
       purchases: billingConfigured(env),
       upload_sessions: false,
       video: false,

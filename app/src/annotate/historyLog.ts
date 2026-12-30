@@ -1,6 +1,7 @@
 // Names for the steps of the history, worked out by comparing each state with the one before it. Pure.
 import type { Annotation } from '../lib/types';
 import { canBeDraft } from './draft';
+import { isLanguagesNote, languagesOf } from '../languages/languages';
 import { isLinkNote } from '../viewer/pdfLinks';
 import type { HistoryState } from './useAnnotator';
 
@@ -31,6 +32,10 @@ export function describeStep(a: HistoryState, b: HistoryState): StepName {
   const changed = b.list.filter((x) => before.has(x.id) && !same(before.get(x.id)!, x));
   // a change to the links of a PDF page (invisible notes) is named for what the user did
   const notes = [...added, ...removed, ...changed];
+  if (notes.some(isLanguagesNote)) {
+    const l = languagesOf(a.list), m = languagesOf(b.list), n = (x: typeof l) => x?.others.length ?? 0;
+    return { text: n(m) > n(l) ? 'Language added' : n(m) < n(l) ? 'Language removed' : 'Languages changed' };
+  }
   if (notes.length && notes.every(isLinkNote)) {
     const link = (x: Annotation) => (x.kind === 'highlight' ? x.link : undefined);
     const nowGone = added.some((x) => link(x)?.removed) || changed.some((x) => link(x)?.removed && !link(before.get(x.id)!)?.removed) || (removed.length > 0 && !added.length && !changed.length);

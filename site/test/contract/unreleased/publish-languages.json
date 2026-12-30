@@ -1,0 +1,122 @@
+{
+  "about": "A picture with several languages (issue #258): the main version says its languages, then each other one goes to PUT /api/share/exports/<id>/languages/<lang>, only when features.languages is true.",
+  "steps": [
+    {
+      "name": "publish the main version",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 40x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Checkout redesign",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null,
+              "language": "en",
+              "languages": [
+                "fr"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "<string>",
+          "url": "<string>"
+        }
+      },
+      "save": {
+        "id": "id"
+      }
+    },
+    {
+      "name": "publish the French version",
+      "request": {
+        "method": "PUT",
+        "path": "/api/share/exports/{{id}}/languages/fr",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 41x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Checkout redesign",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "<string>",
+          "language": "fr"
+        }
+      }
+    },
+    {
+      "name": "send it again",
+      "request": {
+        "method": "PUT",
+        "path": "/api/share/exports/{{id}}/languages/fr",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 41x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Checkout redesign",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "language": "fr"
+        }
+      }
+    }
+  ]
+}

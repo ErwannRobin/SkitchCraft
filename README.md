@@ -116,6 +116,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Rotate** by 90° or any angle, **flip**, **resize**.
 - **Adjust colors**: brightness, contrast, saturation, exposure, temperature.
 - **Backdrop**: padding with a color or a gradient, a shadow and rounded corners around the picture.
+- **Languages**: one text per language in each annotation, and a picture per language if needed; export them all at once (`shot.en.png`, `shot.fr.png`…), or share one link that shows each visitor their language.
 - On-device smart commands: **remove background** (macOS), **upscale 2× / 4×**, **extend canvas**, **straighten a document**, **fix red eyes**. No cloud involved.
 
 ### 💾 Files and sharing

@@ -1,0 +1,5 @@
+.languages-bar { row-gap: 8px; width: max-content; }
+.languages-bar select { max-width: 170px; padding: 3px 5px; font: inherit; color: var(--text); background: var(--window); border: 1px solid var(--pop-border); border-radius: 5px; }
+.languages-bar .languages-list { flex-wrap: wrap; }
+.languages-bar .languages-missing { margin-inline-start: 5px; padding: 0 5px; border-radius: 8px; background: var(--pressed); color: var(--text); font-size: 11px; }
+.languages-bar .languages-row { flex-basis: 100%; flex-wrap: wrap; justify-content: center; }

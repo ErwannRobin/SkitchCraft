@@ -24,6 +24,7 @@ import { FORMATS, ImageError, inspectImage } from "./share-image.js";
 import { existingFolder, handleFolders, handleTags, readFolderId, readTags, tagKey, tagStatements } from "./share-folders.js";
 import { desiredRecipe, isPaid, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
 import { checkStorage, later } from "./messages.js";
+import { LANGUAGES } from "../public/locales/index.js";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -559,7 +560,28 @@ async function readUpload(request, L, declared) {
 
 const STATUS_OF = { bad_request: 400, document_separate: 400, bad_sidecar: 400, bad_document: 400, too_large: 413, too_many_pixels: 413, unsupported_format: 415, malformed: 422, animated: 415 };
 
-async function handleCreate(request, env, ctx, key) {
+const LANGUAGE_CODES = new Set(LANGUAGES.map((l) => l.code));
+
+/**
+ * What the main version says of its languages (`meta.language`, `meta.languages`; issue #258): its own, and the full list
+ * of the others. The versions that are no longer in the list end. An app that names none changes nothing.
+ */
+async function applyLanguages(env, ctx, id, meta) {
+  if (!Array.isArray(meta.languages)) return;
+  const others = meta.languages.filter((l) => LANGUAGE_CODES.has(l));
+  await env.SHARE_DB.prepare("UPDATE publications SET lang = ? WHERE id = ?").bind(LANGUAGE_CODES.has(meta.language) ? meta.language : null, id).run();
+  const { results } = await env.SHARE_DB.prepare(
+    "SELECT id, rendition_key, rendition_version FROM publications WHERE base_id = ? AND status = 'active' AND (lang IS NULL OR lang NOT IN (SELECT value FROM json_each(?)))",
+  ).bind(id, JSON.stringify(others)).all();
+  await endPublications(env, ctx, results, "deleted", "language");
+}
+
+/** What an app gets for a version in another language: the main page's address in that language, and its own file. */
+const describeLanguage = (origin, base, row, lang) => ({ id: row.public_id, language: lang, url: `${addresses(origin, base).url}?lang=${lang}`, raw_url: addresses(origin, row).permanent_raw_url });
+
+/** POST /exports publishes a picture; with `version` ({ id, lang }), PUT /exports/<id>/languages/<lang>: its version in another language. */
+async function handleCreate(request, env, ctx, key, version = null) {
+  if (version && !LANGUAGE_CODES.has(version.lang)) return apiError("bad_request", 400);
   const L = limits(env);
   // A length is required: the limits count it before the body is read, and the body is never buffered blindly.
   const declared = Number(request.headers.get("Content-Length") ?? NaN);
@@ -570,6 +592,7 @@ async function handleCreate(request, env, ctx, key) {
   const ip = await ipHash(request, env);
 
   let owner = await ownerOfKey(env, key);
+  if (!owner && version) return apiError("not_found", 404);
   if (!owner) {
     const recent = await count(env, "SELECT COUNT(*) AS n FROM events WHERE ip_hash = ? AND kind = 'register' AND created_at > ?", ip, now(env) - DAY);
     if (recent >= L.newDevicesPerIpDay) {
@@ -581,6 +604,14 @@ async function handleCreate(request, env, ctx, key) {
   if (owner.state !== "active") {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "suspended" }).run();
     return apiError("suspended", 403);
+  }
+  // The main version this one belongs to; another device's, a version in another language or an ended one: not found.
+  let base = null;
+  if (version) {
+    base = isPublicId(version.id) ? await env.SHARE_DB.prepare(`SELECT p.id, p.lang, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.public_id = ? AND p.owner_id = ? AND p.status = 'active' AND p.base_id IS NULL`)
+      .bind(version.id, owner.id).first() : null;
+    if (!base) return apiError("not_found", 404);
+    if (base.lang === version.lang) return apiError("bad_request", 400); // the main version is in that language
   }
 
   // Limits first, before reading the body (the declared size stands for the file until it is read).
@@ -626,15 +657,19 @@ async function handleCreate(request, env, ctx, key) {
   }
   const sidecarText = sidecar ? JSON.stringify(sidecar) : null;
   if (sidecarText && sidecarText.length > L.maxSidecarBytes) return apiError("bad_sidecar", 400);
-  const title = cleanTitle(upload.meta.title, L.maxTitle);
+  const title = base ? base.title : cleanTitle(upload.meta.title, L.maxTitle);
   const declaredVersion = typeof upload.meta.app_version === "string" ? upload.meta.app_version : clientOf(request)?.version ?? "";
   const appVersion = declaredVersion.replace(/[^0-9A-Za-z.+-]/g, "").slice(0, 32);
   const origin = new URL(request.url).origin;
 
   // The same picture published again by the same device gets the same link (and keeps its editable copy, if any).
-  const same = await env.SHARE_DB.prepare(`SELECT p.id, p.document_key, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.content_hash = ? AND p.title = ? AND p.status = 'active' LIMIT 1`)
-    .bind(owner.id, hash, title).first();
-  if (same) return json(await describeOwned(env, origin, same), 200);
+  const same = await env.SHARE_DB.prepare(`SELECT p.id, p.document_key, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.content_hash = ? AND p.status = 'active' AND ${base ? "p.base_id = ? AND p.lang = ?" : "p.base_id IS NULL AND p.title = ?"} LIMIT 1`)
+    .bind(owner.id, hash, ...(base ? [base.id, version.lang] : [title])).first();
+  if (same && base) return json(describeLanguage(origin, base, same, version.lang), 200);
+  if (same) {
+    await applyLanguages(env, ctx, same.id, upload.meta);
+    return json(await describeOwned(env, origin, same), 200);
+  }
 
   // Storage of the owner's plan (stage 2): the masters' bytes of their live pictures, and their editable copies.
   // Identical bytes count again.
@@ -676,6 +711,13 @@ async function handleCreate(request, env, ctx, key) {
   }
   // The storage reminders (issue #287 §3.9): 80 %, then full.
   await later(ctx, () => checkStorage(env, owner, origin));
+  if (base) {
+    // the version it replaces ends once the new one is there
+    const { results } = await env.SHARE_DB.prepare("SELECT id, rendition_key, rendition_version FROM publications WHERE base_id = ? AND lang = ? AND id != ? AND status = 'active'").bind(base.id, version.lang, id).all();
+    await endPublications(env, ctx, results, "deleted", "language");
+    return json(describeLanguage(origin, base, row, version.lang), 201);
+  }
+  await applyLanguages(env, ctx, id, upload.meta);
   return json(await describeOwned(env, origin, row), 201);
 
   async function insertPublication() {
@@ -688,12 +730,13 @@ async function handleCreate(request, env, ctx, key) {
         const inserted = await env.SHARE_DB.prepare(
             `INSERT INTO publications (id, public_id, owner_id, slug, title, format, width, height, bytes, content_hash, master_key,
               recipe, rendition_key, rendition_format, rendition_width, rendition_height, rendition_bytes, rendition_version,
-              sidecar_key, sidecar_version, app_version, created_at, expires_at)
-             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-              WHERE EXISTS (SELECT 1 FROM owners WHERE id = ? AND state = 'active' AND merged_into IS NULL AND deleted_at IS NULL)`,
+              sidecar_key, sidecar_version, app_version, created_at, expires_at, base_id, lang)
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+              WHERE EXISTS (SELECT 1 FROM owners WHERE id = ? AND state = 'active' AND merged_into IS NULL AND deleted_at IS NULL)
+                AND ${base ? "EXISTS (SELECT 1 FROM publications WHERE id = ? AND status = 'active')" : "1"}`,
           ).bind(id, publicId, owner.id, slug, title, image.format, image.width, image.height, image.bytes.length, hash, masterKey,
             rendition.recipe, rendition.key, rendition.format, rendition.width, rendition.height, rendition.bytes, rendition.version,
-            sidecarKey, sidecar ? sidecar.schema_version : null, appVersion, t, t + L.retentionDays * DAY, owner.id).run();
+            sidecarKey, sidecar ? sidecar.schema_version : null, appVersion, t, t + L.retentionDays * DAY, base?.id ?? null, version?.lang ?? null, owner.id, ...(base ? [base.id] : [])).run();
         if (!inserted?.meta?.changes) return null;
         await logEvent(env, "upload", { ownerId: owner.id, ip, bytes: image.bytes.length }).run();
         return { public_id: publicId, slug, status: "active", title, rendition_format: rendition.format, rendition_width: rendition.width,
@@ -758,7 +801,7 @@ export async function listPublications(env, owner, params, { expiringWithin = 0 
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("bad_request");
   }
   limit = Math.min(limit, L.listMax);
-  const where = ["p.owner_id = ?", "p.status != 'deleted'"];
+  const where = ["p.owner_id = ?", "p.status != 'deleted'", "p.base_id IS NULL"]; // a version in another language follows its main one
   const args = [owner.id];
   const q = (params.get("q") ?? "").normalize("NFC").trim().slice(0, 200);
   if (q) {
@@ -1076,6 +1119,10 @@ export async function endPublications(env, ctx, rows, status, reason = "") {
   if (!rows.length) return;
   const t = now(env);
   const db = env.SHARE_DB;
+  // the versions in other languages end with their main one
+  const { results: versions } = await db.prepare("SELECT id, rendition_key, rendition_version FROM publications WHERE base_id IN (SELECT value FROM json_each(?)) AND status IN ('active', 'expired')")
+    .bind(JSON.stringify(rows.map((r) => r.id))).all();
+  rows = [...rows, ...versions];
   const ids = JSON.stringify(rows.map((r) => r.id));
   await db.prepare("UPDATE publications SET status = ?, ended_at = ?, end_reason = ? WHERE id IN (SELECT value FROM json_each(?))").bind(status, t, reason, ids).run();
   const work = (async () => {
@@ -1328,7 +1375,8 @@ export async function handleShareApi(request, env, ctx) {
   const batch = pathname === "/api/share/exports/batch";
   const one = batch ? null : /^\/api\/share\/exports\/([^/]+)$/.exec(pathname);
   const doc = /^\/api\/share\/exports\/([^/]+)\/document$/.exec(pathname);
-  if (pathname !== "/api/share/exports" && !one && !doc && !batch && !folders && !tags) return apiError("not_found", 404);
+  const version = /^\/api\/share\/exports\/([^/]+)\/languages\/([^/]+)$/.exec(pathname);
+  if (pathname !== "/api/share/exports" && !one && !doc && !version && !batch && !folders && !tags) return apiError("not_found", 404);
   // The management API is for the app (a native client): no browser may call it from another site.
   const key = bearerKey(request);
   try {
@@ -1340,6 +1388,11 @@ export async function handleShareApi(request, env, ctx) {
       if (request.method === "DELETE") return await handleDocumentDelete(request, env, key, doc[1]);
       const owner = await ownerOfKey(env, key);
       return owner ? await documentResponse(env, owner.id, doc[1], request) : apiError("not_found", 404);
+    }
+    if (version) {
+      if (request.method !== "PUT") return apiError("method_not_allowed", 405, { Allow: "PUT" });
+      if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
+      return await handleCreate(request, env, ctx, key, { id: version[1], lang: version[2] });
     }
     if (folders || tags) {
       if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });

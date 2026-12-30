@@ -631,10 +631,11 @@ fn ora_layers(
 const DOC_JSON: &str = "skitchcraft/document.json";
 /// The newest `.skitchcraft` version this app reads. A document is written with the lowest version that can read
 /// it ([`document_version`]), so an older app still opens every document it understands.
-pub(crate) const DOC_VERSION: u32 = 4;
+pub(crate) const DOC_VERSION: u32 = 5;
 
-/// The `.skitchcraft` version of a document: 4 with a triangle (an older app does not know it) or a shape that is a
-/// highlight (an older app would draw its outline), else 3 with a
+/// The `.skitchcraft` version of a document: 5 with several languages (an older app would lose track of the
+/// translations, and could upload the pictures of the other languages without the redactions), else 4 with a triangle
+/// (an older app does not know it) or a shape that is a highlight (an older app would draw its outline), else 3 with a
 /// two-bend arrow (an older app would draw it with one bend), else
 /// 2 with a backdrop (an app that only reads version 1 would drop it without a word, and lose it at the next save: it
 /// refuses the file with "saved by a newer SkitchCraft"), else 1. `annotations`: the objects as they are written.
@@ -650,7 +651,9 @@ pub(crate) fn document_version(
     let any = |f: &dyn Fn(&serde_json::Value) -> bool| {
         annotations.as_array().is_some_and(|l| l.iter().any(f))
     };
-    if any(&|a| a["kind"] == "triangle" || a["highlight"] == true) {
+    if any(&is_languages_note) {
+        5
+    } else if any(&|a| a["kind"] == "triangle" || a["highlight"] == true) {
         4
     } else if any(&two_bends) {
         3
@@ -660,6 +663,13 @@ pub(crate) fn document_version(
         1
     }
 }
+
+/// Whether an annotation object is the note that carries the document's languages (`languages/languages.ts` in the
+/// UI): an invisible highlight whose `languages` holds the codes and the base picture of each language.
+fn is_languages_note(object: &serde_json::Value) -> bool {
+    object["kind"] == "highlight" && object["languages"].is_object()
+}
+
 const MAX_DOC_JSON: u64 = 256 << 20;
 const MAX_DOC_SOURCE: u64 = 4 << 30;
 
@@ -753,8 +763,9 @@ fn save_document_impl(
 /// pixels of the file itself; the annotations above stay editable. The picture is stored as PNG (never the original
 /// file, which could carry metadata). The spotlights share one dim layer (`sc_annotate`): when the shape it is drawn at is
 /// among what is burned in, the layer is burned in with the hole of every spotlight, and the shapes above lose their
-/// spotlight (the copy would otherwise be darkened twice). The backdrop stays a property of the copy. Also answers the
-/// file's `.skitchcraft` version.
+/// spotlight (the copy would otherwise be darkened twice). The pictures of the document's other languages are only kept
+/// when there is no redaction: the redactions are burned into the main picture alone. The backdrop stays a property of
+/// the copy. Also answers the file's `.skitchcraft` version.
 pub(crate) fn cloud_document_bytes(
     state: &AppState,
     doc_id: u64,
@@ -777,6 +788,16 @@ pub(crate) fn cloud_document_bytes(
     let burn_dim = sc_annotate::dim_layer_at(&annotations).is_some_and(|at| at < cut);
     let mut editable = annotations[cut..].to_vec();
     let mut objects = list[cut..].to_vec();
+    if cut > 0 {
+        // nothing under a redaction leaves the computer: the other languages' pictures still hold it
+        objects.retain(|o| !is_languages_note(o));
+        if let Some(mut note) = list.iter().find(|o| is_languages_note(o)).cloned() {
+            if let Some(languages) = note["languages"].as_object_mut() {
+                languages.remove("pictures");
+            }
+            objects.insert(0, note);
+        }
+    }
     let mut burned = annotations[..cut].to_vec();
     if burn_dim {
         // the shapes above only add their hole to the burned layer: they are drawn as objects
@@ -1527,6 +1548,55 @@ mod tests {
         assert!(p.ends_with("Report p0003.png"));
         assert!(write_pdf_page_impl("/a/Report.pdf", 0, b"GIF89a").is_err());
         let _ = std::fs::remove_dir_all(pdf_pages_dir("/a/Report.pdf"));
+    }
+
+    /// The languages of a document (issue #258) travel in an invisible note: it asks for version 5, draws nothing, and
+    /// comes back as it was; a cloud copy with a redaction never holds the other languages' pictures.
+    #[test]
+    fn the_languages_of_a_document_are_kept_and_never_uncover_a_redaction() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        let green = image::Rgba([10, 200, 30, 255]);
+        image::RgbaImage::from_pixel(20, 10, green)
+            .save(&src)
+            .unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let note = serde_json::json!({
+            "kind": "highlight", "id": "l", "bounds": {"x": 0, "y": 0, "width": 0, "height": 0},
+            "color": {"r": 0, "g": 0, "b": 0, "a": 0},
+            "languages": {"main": "en", "others": ["fr"],
+                "pictures": {"fr": {"src": "data:image/png;base64,SECRET", "width": 20, "height": 10}}}
+        });
+        let redaction = serde_json::json!({"kind": "redaction", "id": "s",
+            "bounds": {"x": 2, "y": 2, "width": 6, "height": 4}, "method": "solid"});
+        let out = dir.path().join("Cloud.skitchcraft");
+        let copy = |objects: &serde_json::Value| {
+            let (bytes, version) =
+                cloud_document_bytes(&state, opened.id, objects, None, None).unwrap();
+            assert_eq!(version, 5);
+            std::fs::write(&out, &bytes).unwrap();
+            open_document_impl(&out).unwrap()
+        };
+        let plain = serde_json::json!([note]);
+        let back = copy(&plain);
+        assert_eq!(back.annotations, plain);
+        assert_eq!(
+            *image::open(&back.source_path)
+                .unwrap()
+                .to_rgba8()
+                .get_pixel(0, 0),
+            green
+        );
+        let back = copy(&serde_json::json!([note, redaction]));
+        assert_eq!(
+            back.annotations[0]["languages"],
+            serde_json::json!({"main": "en", "others": ["fr"]})
+        );
+        let read: Vec<Annotation> = serde_json::from_value(plain).unwrap();
+        let drawn = render_pipeline(&state, opened.id, &read, None, None).unwrap();
+        assert_eq!((drawn.raster.width, drawn.raster.height), (20, 10));
+        assert_eq!(drawn.raster.pixels[..4], green.0, "the note draws nothing");
     }
 
     #[test]
@@ -3656,6 +3726,18 @@ pub async fn image_file_layer(path: String) -> Result<Option<ImageLayerData>, Cm
         }
         let (raster, _, _) = sc_engine::decode_file(path, &sc_engine::DecodeOptions::default())?;
         png_layer(&raster).map(Some)
+    })
+    .await
+}
+
+/// Opens the picture of a `data:image/...;base64,...` URL (the base picture of one language of a document) as a
+/// derived document, so it is shown and exported like the main picture.
+#[tauri::command]
+pub async fn open_layer_image(state: Shared<'_>, src: String) -> Result<ImageSummary, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let raster = decode_layer_src(&src)?;
+        Ok(state.store.insert_derived(raster, "language.png")?)
     })
     .await
 }

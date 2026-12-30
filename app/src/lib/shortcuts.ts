@@ -2,6 +2,7 @@ import { measureText } from '../annotate/measure';
 import { canvasExtent, padFor, shiftForExport } from '../annotate/extent';
 import type { Measure } from '../annotate/geometry';
 import { backdropGeometry, snapPicture } from '../backdrop/backdrop';
+import { withoutLanguages } from '../languages/languages';
 import type { Annotation, Backdrop, Padding, Rect } from './types';
 
 /**
@@ -34,10 +35,11 @@ export function snapshotForExport(
   if (!doc) return null;
   const crop = ann.crop ?? null, picture = ann.annotations;
   const base = { docId: doc.docId, pictureAnnotations: picture };
-  let snap: ExportSnapshot = { ...base, annotations: picture, crop, pad: null };
+  const drawn = withoutLanguages(picture);
+  let snap: ExportSnapshot = { ...base, annotations: drawn, crop, pad: null };
   if (!crop && opts.grow !== false && doc.width && doc.height) {
-    const ext = canvasExtent(doc.width, doc.height, picture, null, measure), pad = padFor(ext, doc.width, doc.height);
-    if (pad) snap = { ...base, ...shiftForExport(picture, null, pad), pad, size: { width: ext.width, height: ext.height } };
+    const ext = canvasExtent(doc.width, doc.height, drawn, null, measure), pad = padFor(ext, doc.width, doc.height);
+    if (pad) snap = { ...base, ...shiftForExport(drawn, null, pad), pad, size: { width: ext.width, height: ext.height } };
   }
   const backdrop = opts.grow !== false ? ann.backdrop ?? null : null;
   if (!backdrop) return snap;

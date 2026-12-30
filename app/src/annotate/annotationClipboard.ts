@@ -8,7 +8,7 @@ import { measureText } from './measure';
 const PREFIX = 'application/x-skitchcraft-annotations;v=1\n';
 const KINDS = new Set<Annotation['kind']>(['arrow', 'rect', 'ellipse', 'triangle', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'pen', 'redaction', 'image']);
 
-/** The clipboard text for `list` (PDF link notes are left out; an edited line of PDF text becomes plain text). */
+/** The clipboard text for `list` (notes are left out; an edited line of PDF text becomes plain text). */
 export function encodeAnnotations(list: Annotation[]): string {
   const items = list.filter((a) => !isLinkNote(a)).map((a) => {
     if (a.kind === 'text' && a.line) { const { line: _line, ...rest } = a; void _line; return rest as Annotation; }

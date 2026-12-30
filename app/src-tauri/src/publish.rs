@@ -893,10 +893,92 @@ fn check_upload_id(upload: &str) -> Result<(), CmdError> {
     }
 }
 
+/// The picture as it is uploaded: rendered with its redactions burned in, encoded, and the file verified again.
+fn picture_for_upload(
+    state: &crate::AppState,
+    doc_id: u64,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    pad: Option<&Padding>,
+    limits: Limits,
+) -> Result<Encoded, CmdError> {
+    let rendered = render_pipeline(state, doc_id, annotations, crop, pad)?;
+    if u64::from(rendered.raster.width) * u64::from(rendered.raster.height) > limits.max_pixels {
+        return Err(CmdError::new("too_large", "too_many_pixels"));
+    }
+    let encoded = encode_for_upload(&rendered.raster)?;
+    verify_upload(&encoded, &rendered.raster)?;
+    check_limits_with(&encoded, limits)?;
+    Ok(encoded)
+}
+
+/// Sends a picture and its facts as one form to `path` of the service; an answer that is not a success is an error.
+async fn send_picture(
+    app: &AppHandle,
+    method: reqwest::Method,
+    path: &str,
+    encoded: Encoded,
+    meta: serde_json::Value,
+    upload: &str,
+    cancel: &crate::cloud_upload::CancelGuard,
+) -> Result<crate::cloud_upload::Answer, CmdError> {
+    let key = {
+        let app = app.clone();
+        blocking(move || device_key(&app)).await?
+    };
+    let mut boundary = [0u8; 12];
+    getrandom::fill(&mut boundary)
+        .map_err(|e| CmdError::new("unavailable", format!("no random source: {e}")))?;
+    let boundary = format!(
+        "skitchcraft-{}",
+        boundary
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+    let body = bytes::Bytes::from(multipart_body(&boundary, &encoded, &meta));
+    drop(encoded);
+    let client = upload_client()?;
+    let url = format!("{}{path}", origin());
+    let content_type = format!("multipart/form-data; boundary={boundary}");
+    let answer = crate::cloud_upload::Upload {
+        app,
+        id: upload,
+        part: crate::cloud_upload::Part::Picture,
+        data: body,
+        cancel,
+    }
+    .send(|body| {
+        client
+            .request(method.clone(), &url)
+            .bearer_auth(&key)
+            .header(reqwest::header::CONTENT_TYPE, &content_type)
+            .body(body)
+    })
+    .await?;
+    if !(200..300).contains(&answer.status) {
+        log::warn!("cloud publish refused: {}", answer.status);
+        return Err(service_error(
+            answer.status,
+            answer.retry_after.as_deref(),
+            &answer.body,
+        ));
+    }
+    Ok(answer)
+}
+
+/// The languages of a picture (issue #258), as the service keeps them: the one of its texts and all the others.
+#[derive(Debug, Deserialize)]
+pub struct PictureLanguages {
+    main: Option<String>,
+    others: Vec<String>,
+}
+
 /// Publishes the picture (5.3 N: the picture and its facts only, one request) and answers as soon as its link is
 /// ready. `document` (the annotations as the editor keeps them) asks for an editable copy: it is built now, from the
 /// same state as the picture, and kept for `cloud_upload_document`. `upload` names this share for the progress events
-/// and `cloud_cancel_upload`.
+/// and `cloud_cancel_upload`. `languages` tells the service the languages of the document; the versions it no longer
+/// has end, the others are sent with `cloud_publish_language`.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn cloud_publish(
@@ -910,6 +992,7 @@ pub async fn cloud_publish(
     sidecar: Option<serde_json::Value>,
     document: Option<serde_json::Value>,
     upload: String,
+    languages: Option<PictureLanguages>,
 ) -> Result<Published, CmdError> {
     check_upload_id(&upload)?;
     let cancel = crate::cloud_upload::CancelGuard::register(&upload);
@@ -918,14 +1001,14 @@ pub async fn cloud_publish(
     // Render, verify, encode and verify the file again, off the main thread; the editable copy too, its redactions
     // burned in. A copy that cannot be built (too large) does not stop the picture: its error waits for the upload.
     let (encoded, copy) = blocking(move || {
-        let rendered = render_pipeline(&state, doc_id, &annotations, crop.as_ref(), pad.as_ref())?;
-        if u64::from(rendered.raster.width) * u64::from(rendered.raster.height) > limits.max_pixels
-        {
-            return Err(CmdError::new("too_large", "too_many_pixels"));
-        }
-        let encoded = encode_for_upload(&rendered.raster)?;
-        verify_upload(&encoded, &rendered.raster)?;
-        check_limits_with(&encoded, limits)?;
+        let encoded = picture_for_upload(
+            &state,
+            doc_id,
+            &annotations,
+            crop.as_ref(),
+            pad.as_ref(),
+            limits,
+        )?;
         let copy = document.map(|objects| {
             crate::commands::cloud_document_bytes(
                 &state,
@@ -943,53 +1026,27 @@ pub async fn cloud_publish(
     if cancel.cancelled() {
         return Err(CmdError::new("cancelled", "cancelled"));
     }
-    let key = {
-        let app = app.clone();
-        blocking(move || device_key(&app)).await?
-    };
-    let mut boundary = [0u8; 12];
-    getrandom::fill(&mut boundary)
-        .map_err(|e| CmdError::new("unavailable", format!("no random source: {e}")))?;
-    let boundary = format!(
-        "skitchcraft-{}",
-        boundary
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    );
+    let languages = languages.unwrap_or(PictureLanguages {
+        main: None,
+        others: Vec::new(),
+    });
     let meta = serde_json::json!({
         "title": title.chars().take(120).collect::<String>(),
         "app_version": env!("CARGO_PKG_VERSION"),
         "sidecar": sidecar,
+        "language": languages.main,
+        "languages": languages.others,
     });
-    let body = bytes::Bytes::from(multipart_body(&boundary, &encoded, &meta));
-    drop(encoded);
-    let client = upload_client()?;
-    let url = format!("{}/api/share/exports", origin());
-    let content_type = format!("multipart/form-data; boundary={boundary}");
-    let answer = crate::cloud_upload::Upload {
-        app: &app,
-        id: &upload,
-        part: crate::cloud_upload::Part::Picture,
-        data: body,
-        cancel: &cancel,
-    }
-    .send(|body| {
-        client
-            .post(&url)
-            .bearer_auth(&key)
-            .header(reqwest::header::CONTENT_TYPE, &content_type)
-            .body(body)
-    })
+    let answer = send_picture(
+        &app,
+        reqwest::Method::POST,
+        "/api/share/exports",
+        encoded,
+        meta,
+        &upload,
+        &cancel,
+    )
     .await?;
-    if !(200..300).contains(&answer.status) {
-        log::warn!("cloud publish refused: {}", answer.status);
-        return Err(service_error(
-            answer.status,
-            answer.retry_after.as_deref(),
-            &answer.body,
-        ));
-    }
     let publication: Publication = serde_json::from_slice(&answer.body)
         .map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
     let copy_pending = copy.is_some();
@@ -1002,6 +1059,63 @@ pub async fn cloud_publish(
         reused: answer.status == 200 && !answer.retried_after_full_send,
         copy_pending,
     })
+}
+
+/// The path of the version of the publication `id` in `language`.
+fn language_path(id: &str, language: &str) -> Result<String, CmdError> {
+    let plain = |s: &str| {
+        !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    if !plain(id) || !plain(language) {
+        return Err(CmdError::invalid("bad publication or language"));
+    }
+    Ok(format!("/api/share/exports/{id}/languages/{language}"))
+}
+
+/// Publishes the version in `language` of the picture already published as `id` (issue #258): the share page shows it to
+/// the people who read that language. The same render, checks and limits as `cloud_publish`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn cloud_publish_language(
+    app: AppHandle,
+    state: Shared<'_>,
+    id: String,
+    language: String,
+    doc_id: u64,
+    annotations: Vec<Annotation>,
+    crop: Option<Rect>,
+    pad: Option<Padding>,
+    sidecar: Option<serde_json::Value>,
+    upload: String,
+) -> Result<(), CmdError> {
+    check_upload_id(&upload)?;
+    let path = language_path(&id, &language)?;
+    let cancel = crate::cloud_upload::CancelGuard::register(&upload);
+    let state = state.inner().clone();
+    let limits = current_limits();
+    let encoded = blocking(move || {
+        picture_for_upload(
+            &state,
+            doc_id,
+            &annotations,
+            crop.as_ref(),
+            pad.as_ref(),
+            limits,
+        )
+    })
+    .await?;
+    let meta = serde_json::json!({ "app_version": env!("CARGO_PKG_VERSION"), "sidecar": sidecar });
+    send_picture(
+        &app,
+        reqwest::Method::PUT,
+        &path,
+        encoded,
+        meta,
+        &upload,
+        &cancel,
+    )
+    .await?;
+    Ok(())
 }
 
 /// The request of an editable copy: `PUT /api/share/exports/<id>/document`, the file as the raw body, with its
@@ -1631,6 +1745,17 @@ mod tests {
             !text.contains("name=\"document\""),
             "the copy travels apart (5.3 N)"
         );
+    }
+
+    #[test]
+    fn a_language_goes_to_its_own_address() {
+        assert_eq!(
+            language_path("Ab3dEf7hJk", "fr").unwrap(),
+            "/api/share/exports/Ab3dEf7hJk/languages/fr"
+        );
+        for (id, language) in [("", "fr"), ("Ab3dEf7hJk", ""), ("../x", "fr"), ("a", "f/r")] {
+            assert!(language_path(id, language).is_err());
+        }
     }
 
     #[test]

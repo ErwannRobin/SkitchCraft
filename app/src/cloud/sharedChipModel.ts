@@ -2,6 +2,7 @@
 // behind the chip of the top bar. A document is paired with the link it was shared as in the app's own database
 // (SQLite, `shared_links`, D15): local only, no service contract. Pure functions and a small cache; SharedChip.tsx
 // draws them, App.tsx keeps the pairing.
+import { isLanguagesNote, languagesOf, mainForm } from '../languages/languages';
 import { currentLang, t } from '../i18n';
 import type { Annotation, Backdrop, Rect } from '../lib/types';
 import type { Publication, Published } from '../lib/cloud';
@@ -67,6 +68,21 @@ export function hashText(s: string, seed = 0): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
 }
 
+/** The hashes of the languages' pictures: megabytes of text each, asked for at every change. */
+const pictureHashes = new Map<string, string>();
+const hashPicture = (src: string): string => {
+  let h = pictureHashes.get(src);
+  if (h === undefined) pictureHashes.set(src, h = hashText(src));
+  if (pictureHashes.size > 40) pictureHashes.delete(pictureHashes.keys().next().value!);
+  return h;
+};
+/** The annotations as they count for the fingerprint: in the main language, whatever is on screen, with short pictures. */
+const shared = (list: readonly Annotation[]): readonly Annotation[] => (languagesOf(list) ? mainForm([...list]).map((a) => {
+  if (!isLanguagesNote(a) || !a.languages.pictures) return a;
+  const pictures = Object.fromEntries(Object.entries(a.languages.pictures).map(([l, p]) => [l, { ...p, src: hashPicture(p.src) }]));
+  return { ...a, languages: { ...a.languages, pictures } };
+}) : list);
+
 /**
  * What is shared, as a short text: the annotations, the crop and whether the picture's pixels were edited (an image
  * command gives the picture a new engine document). The same picture in the same state gives the same fingerprint;
@@ -74,7 +90,7 @@ export function hashText(s: string, seed = 0): string {
  */
 export function fingerprintOf(h: { list: readonly Annotation[]; crop: Rect | null; image?: { docId: number } | null; backdrop?: Backdrop | null }): string {
   // the backdrop only counts when there is one: a picture shared without it keeps the fingerprint it had
-  return `v1:${hashText(canonicalJson({ a: h.list, c: h.crop, i: h.image ? h.image.docId : null, ...(h.backdrop ? { b: h.backdrop } : {}) }))}`;
+  return `v1:${hashText(canonicalJson({ a: shared(h.list), c: h.crop, i: h.image ? h.image.docId : null, ...(h.backdrop ? { b: h.backdrop } : {}) }))}`;
 }
 
 // ---- the chip's state ----
