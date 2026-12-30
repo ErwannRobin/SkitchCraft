@@ -108,6 +108,13 @@ static server (after `npm run i18n` for the other languages), but the form then 
   of `public/locales/`, like the page's; a language longer than English shrinks them to fit.
   `npm run og-image [code…]` renders them again (needs Chrome; set `CHROME=/path/to/chrome` if it is not found). Run it
   after changing the card or one of its texts.
+- `public/img/og.mp4` (`og-<code>.mp4`) is the animated link preview of the home page (`og:video`), which Messages
+  plays by itself in place of the picture: 7 s, 1200 x 630, H.264, no sound, a loop that starts and ends on the finished
+  picture. Its source is `og/video.html`, whose words are keys of `public/locales/`, and which draws its marks with
+  `public/ink.js` and the motion kit of `promo/lib`. `npm run og-video [code…]` renders it (needs Chrome, as above, and
+  ffmpeg). Apple's rules are in
+  [TN3156](https://developer.apple.com/documentation/technotes/tn3156-create-rich-previews-for-messages): 10 MB at most
+  for all of a preview's files, and little text. `src/video.js` answers players that ask for a part of the file.
 - `og/demo.html` is the link preview of the browser demo (`https://skitchcraft.app`), in English only, with the same
   styles and screenshot. `npm run og-image demo` renders it to `scripts/demo/og.jpg`, which `scripts/demo/build.mjs`
   publishes as the demo's `og.jpg` (its `og:` and `twitter:` tags are in that script).

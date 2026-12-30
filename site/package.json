@@ -12,6 +12,7 @@
     "deploy": "wrangler deploy",
     "app-css": "node scripts/app-css.mjs",
     "og-image": "node scripts/og-image.mjs",
+    "og-video": "node scripts/og-video.mjs",
     "test": "node --test --test-reporter=dot src/*.test.js test/*.test.js",
     "rollback-check": "node scripts/rollback-check.mjs",
     "export": "node scripts/export-waitlist.mjs",
