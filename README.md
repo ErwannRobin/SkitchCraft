@@ -16,7 +16,7 @@ Grab your screen, drop an arrow, blur what's private, mark up a PDF, and move on
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 **English** · [中文](docs/i18n/README.zh.md) · [Español](docs/i18n/README.es.md) · [हिन्दी](docs/i18n/README.hi.md) · [العربية](docs/i18n/README.ar.md) · [Português](docs/i18n/README.pt.md) · [বাংলা](docs/i18n/README.bn.md) · [Русский](docs/i18n/README.ru.md) · [日本語](docs/i18n/README.ja.md) · [Deutsch](docs/i18n/README.de.md) · [Français](docs/i18n/README.fr.md) · [한국어](docs/i18n/README.ko.md) · [Italiano](docs/i18n/README.it.md) · [Türkçe](docs/i18n/README.tr.md) · [Tiếng Việt](docs/i18n/README.vi.md) · [Bahasa Indonesia](docs/i18n/README.id.md) · [Polski](docs/i18n/README.pl.md) · [Nederlands](docs/i18n/README.nl.md) · [ไทย](docs/i18n/README.th.md) · [Українська](docs/i18n/README.uk.md)
@@ -35,7 +35,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - 🎯 **Obvious.** One strip of tools, big friendly arrows, no layers panel to learn. If you have used Skitch, you already know it.
 - 🔒 **Private by default.** Everything happens on your computer, and the app needs no sign-up. Nothing is uploaded unless you choose **Share link**, which puts one picture on [SkitchCraft Cloud](https://skitchcraft.com/cloud) for anyone with the link (you can delete it any time). Sharing is free; [Pro](https://skitchcraft.com/pricing) removes the strip and gives more storage. Redactions are burned into the pixels and checked on export and before upload.
 - 📄 **More than screenshots.** Mark up PDFs, fix a typo in a PDF's own text, browse a whole folder, compare two pictures, make a quick edit.
-- 🌍 **Everywhere.** Native-feeling apps for macOS, Windows and Linux, in 20 languages.
+- 🌍 **Everywhere.** Native-feeling apps for macOS, Windows and Linux, in 22 languages.
 - 💸 **Free and open source.** Forever.
 
 ## A quick tour
@@ -128,7 +128,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Crash recovery** offers unsaved work back on the next launch; external changes to an open file are detected.
 
 ### 🧭 Comfort
-- 20 interface languages, following your system or chosen in Settings.
+- 22 interface languages, following your system or chosen in Settings.
 - Light and dark themes, multiple windows, true full screen, a notification center with per-type settings.
 - Built with accessibility in mind: keyboard navigation everywhere, labeled controls. See [ACCESSIBILITY.md](ACCESSIBILITY.md) for what works and what does not yet.
 

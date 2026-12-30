@@ -16,7 +16,7 @@ Capturez votre écran, posez une flèche, floutez ce qui est privé, annotez un 
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · **Français** · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ La plupart du temps, vous n'avez pas besoin d'un éditeur photo. Vous avez besoi
 - 🎯 **Évident.** Une seule barre d'outils, de grandes flèches sympathiques, aucun panneau de calques à apprendre. Si vous avez déjà utilisé Skitch, vous savez déjà vous en servir.
 - 🔒 **Privé.** Tout se passe sur votre ordinateur. Pas de compte, pas d'envoi de fichiers, pas d'abonnement. Les zones masquées sont gravées dans les pixels et vérifiées à l'export.
 - 📄 **Plus que des captures d'écran.** Annotez des PDF, corrigez une coquille dans le texte même d'un PDF, parcourez un dossier entier, comparez deux images, faites une retouche rapide.
-- 🌍 **Partout.** Des applications à l'allure native pour macOS, Windows et Linux, en 20 langues.
+- 🌍 **Partout.** Des applications à l'allure native pour macOS, Windows et Linux, en 22 langues.
 - 💸 **Gratuit et open source.** Pour toujours.
 
 ## Un tour rapide
@@ -114,7 +114,7 @@ La plupart du temps, vous n'avez pas besoin d'un éditeur photo. Vous avez besoi
 - La **récupération après plantage** vous rend le travail non enregistré au lancement suivant ; les modifications externes d'un fichier ouvert sont détectées.
 
 ### 🧭 Confort
-- 20 langues d'interface, qui suivent celle du système ou se choisissent dans Réglages.
+- 22 langues d'interface, qui suivent celle du système ou se choisissent dans Réglages.
 - Thèmes clair et sombre, plusieurs fenêtres, vrai plein écran, un centre de notifications avec réglages par type.
 - Conçu dans un souci d'accessibilité : navigation au clavier partout, commandes étiquetées.
 

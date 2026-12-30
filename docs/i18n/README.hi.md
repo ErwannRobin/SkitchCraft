@@ -16,7 +16,7 @@
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · **हिन्दी** · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@
 - 🎯 **सीधा-सादा।** टूल की एक पट्टी, बड़े और दोस्ताना तीर, और सीखने के लिए कोई लेयर पैनल नहीं। अगर आपने Skitch इस्तेमाल किया है, तो आप इसे पहले से जानते हैं।
 - 🔒 **निजी।** सब कुछ आपके कंप्यूटर पर होता है। न अकाउंट, न अपलोड, न सब्सक्रिप्शन। छिपाए गए हिस्से सीधे पिक्सेल में पक्के कर दिए जाते हैं और एक्सपोर्ट के समय जाँचे जाते हैं।
 - 📄 **सिर्फ़ स्क्रीनशॉट से कहीं ज़्यादा।** PDF पर निशान लगाएँ, PDF के अपने टेक्स्ट की टाइपो ठीक करें, पूरा फ़ोल्डर ब्राउज़ करें, दो तस्वीरों की तुलना करें, झटपट एडिट करें।
-- 🌍 **हर जगह।** macOS, Windows और Linux के लिए नेटिव जैसा अनुभव देने वाले ऐप, 20 भाषाओं में।
+- 🌍 **हर जगह।** macOS, Windows और Linux के लिए नेटिव जैसा अनुभव देने वाले ऐप, 22 भाषाओं में।
 - 💸 **मुफ़्त और ओपन सोर्स।** हमेशा के लिए।
 
 ## एक झलक
@@ -114,7 +114,7 @@
 - **क्रैश रिकवरी** अगली बार खोलने पर बिना सहेजा काम लौटाने की पेशकश करती है; खुली फ़ाइल में बाहर से हुए बदलावों का पता चल जाता है।
 
 ### 🧭 आराम
-- 20 इंटरफ़ेस भाषाएँ, आपके सिस्टम के अनुसार या सेटिंग्स में चुनी हुई।
+- 22 इंटरफ़ेस भाषाएँ, आपके सिस्टम के अनुसार या सेटिंग्स में चुनी हुई।
 - लाइट और डार्क थीम, कई विंडो, असली फ़ुल स्क्रीन, हर प्रकार की अलग सेटिंग वाला सूचना केंद्र।
 - एक्सेसिबिलिटी का ध्यान रखकर बनाया गया: हर जगह कीबोर्ड नेविगेशन, लेबल वाले कंट्रोल।
 

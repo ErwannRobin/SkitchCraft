@@ -16,7 +16,7 @@
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · **Русский** · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@
 - 🎯 **Понятно.** Одна полоса инструментов, большие дружелюбные стрелки и никакой панели слоёв, которую нужно осваивать. Если вы пользовались Skitch, вы уже всё знаете.
 - 🔒 **Приватно.** Всё происходит на вашем компьютере. Ни учётной записи, ни загрузки в облако, ни подписки. Скрытые области вшиваются прямо в пиксели и проверяются при экспорте.
 - 📄 **Больше, чем скриншоты.** Размечайте PDF, исправляйте опечатку в собственном тексте PDF, просматривайте целую папку, сравнивайте две картинки, быстро правьте изображения.
-- 🌍 **Везде.** Приложения для macOS, Windows и Linux, которые ощущаются родными, на 20 языках.
+- 🌍 **Везде.** Приложения для macOS, Windows и Linux, которые ощущаются родными, на 22 языках.
 - 💸 **Бесплатно и с открытым исходным кодом.** Навсегда.
 
 ## Краткий обзор
@@ -114,7 +114,7 @@
 - **Восстановление после сбоя** при следующем запуске предложит вернуть несохранённую работу; изменения открытого файла другими программами обнаруживаются.
 
 ### 🧭 Удобство
-- 20 языков интерфейса: по языку системы или на ваш выбор в настройках.
+- 22 языка интерфейса: по языку системы или на ваш выбор в настройках.
 - Светлая и тёмная темы, несколько окон, настоящий полноэкранный режим, центр уведомлений с настройками для каждого типа.
 - Создан с заботой о доступности: управление с клавиатуры везде, подписанные элементы управления.
 

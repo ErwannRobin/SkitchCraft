@@ -22,7 +22,7 @@ Our target is [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA for the app's i
 - **Windows high contrast** (`forced-colors`). Selected tabs, options, tools and menu rows are shown with the system's
   highlight color, the switch shows its state, and color swatches and stamps keep their real colors. Checked with
   Chromium's forced-colors emulation, not yet on Windows itself.
-- **Languages.** The interface is in 20 languages, and the page language is set for screen readers. Arabic is shown right
+- **Languages.** The interface is in 22 languages, and the page language is set for screen readers. Arabic is shown right
   to left.
 - **SkitchCraft Cloud and the website.** The share page, the web library, the account and sign-in pages and the public
   pages pass the same automatic rules, down to a screen 320 px wide.

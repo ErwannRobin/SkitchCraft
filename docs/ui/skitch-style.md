@@ -213,7 +213,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 | Esc | Cancel what is in progress, else switch to control mode, else deselect |
 
 **Update (UI v5):**
-- *Languages:* the interface comes in 20 languages (`app/src/i18n`; the English text is the key, with English as the fallback). The default follows the system language; Settings → Language changes it. The native macOS menu bar and some rare messages are still in English.
+- *Languages:* the interface comes in 22 languages (`app/src/i18n`; the English text is the key, with English as the fallback). The default follows the system language; Settings → Language changes it. The native macOS menu bar and some rare messages are still in English.
 - *Images and ⌘Z:* ⌘W closes the image (back to the start screen) and ⇧⌘W closes the window. Closed images, and images replaced by a screenshot or a pasted image, are parked (up to 6). Once an image has nothing left to undo, ⌘Z brings back the one before it.
 - *Restart:* the image open when the app quits (a file, not edited) reopens at the next start with its annotations but without their undo history (localStorage `sc.lastImage`).
 - *Stamps:* recoloring a stamp switches it to the symbol of that color (green ✓, red ✕, orange !, blue i, purple flag, pink ♥, black lock, gray pause), and to that stamp's default text unless the text was customized.

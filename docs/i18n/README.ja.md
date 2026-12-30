@@ -16,7 +16,7 @@
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · **日本語** · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@
 - 🎯 **わかりやすい。** ツールは 1 列に並び、矢印は大きくて親しみやすく、覚えるべきレイヤーパネルもありません。Skitch を使ったことがあれば、もう使いこなせます。
 - 🔒 **プライベート。** すべてあなたのコンピュータの中で完結します。アカウントも、アップロードも、サブスクリプションも不要。隠した部分はピクセルに焼き込まれ、書き出し時に検証されます。
 - 📄 **スクリーンショットだけじゃない。** PDF への書き込み、PDF 自体の文字の誤字修正、フォルダまるごとの閲覧、2 枚の画像の比較、ちょっとした編集まで。
-- 🌍 **どこでも。** macOS、Windows、Linux それぞれで自然に使えるアプリを、20 の言語で提供します。
+- 🌍 **どこでも。** macOS、Windows、Linux それぞれで自然に使えるアプリを、22 の言語で提供します。
 - 💸 **無料でオープンソース。** この先もずっと。
 
 ## ざっと見てみよう
@@ -114,7 +114,7 @@
 - **クラッシュからの復旧**：次回起動時に未保存の作業を復元できます。開いているファイルが外部で変更された場合も検出します。
 
 ### 🧭 使いやすさ
-- 20 のインターフェイス言語。システムの言語に合わせることも、設定で選ぶこともできます。
+- 22 のインターフェイス言語。システムの言語に合わせることも、設定で選ぶこともできます。
 - ライトテーマとダークテーマ、複数ウインドウ、本物のフルスクリーン、種類ごとに設定できる通知センター。
 - アクセシビリティにも配慮：どこでもキーボードで操作でき、コントロールにはラベルが付いています。
 

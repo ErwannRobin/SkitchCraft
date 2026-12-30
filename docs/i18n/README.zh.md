@@ -16,7 +16,7 @@
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · **中文** · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@
 - 🎯 **一目了然。** 一排工具条，大而友好的箭头，没有需要学习的图层面板。用过 Skitch 的话，你已经会用了。
 - 🔒 **注重隐私。** 一切都在你的电脑上完成。无需账号，无需上传，无需订阅。遮挡内容会直接烧录进像素，并在导出时校验。
 - 📄 **不只是截图。** 批注 PDF，修改 PDF 自带文字里的错别字，浏览整个文件夹，对比两张图片，快速修个图。
-- 🌍 **随处可用。** macOS、Windows 和 Linux 上都是原生手感的应用，支持 20 种语言。
+- 🌍 **随处可用。** macOS、Windows 和 Linux 上都是原生手感的应用，支持 22 种语言。
 - 💸 **免费且开源。** 永远如此。
 
 ## 快速浏览
@@ -114,7 +114,7 @@
 - **崩溃恢复**会在下次启动时帮你找回未保存的工作；打开的文件在外部被改动时也会被检测到。
 
 ### 🧭 贴心细节
-- 20 种界面语言，跟随系统或在设置中自行选择。
+- 22 种界面语言，跟随系统或在设置中自行选择。
 - 浅色和深色主题、多窗口、真正的全屏、可按类型单独设置的通知中心。
 - 注重无障碍：处处支持键盘导航，控件都带有标签。
 

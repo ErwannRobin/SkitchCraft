@@ -16,7 +16,7 @@ Capture sua tela, coloque uma seta, borre o que é privado, marque um PDF e siga
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · **Português** · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ Na maioria das vezes você não precisa de um editor de fotos. Você precisa **m
 - 🎯 **Óbvio.** Uma única barra de ferramentas, setas grandes e simpáticas, nenhum painel de camadas para aprender. Se você já usou o Skitch, já sabe usar.
 - 🔒 **Privado.** Tudo acontece no seu computador. Sem conta, sem envio de arquivos, sem assinatura. As áreas ocultadas são gravadas nos pixels e verificadas na exportação.
 - 📄 **Mais que capturas de tela.** Marque PDFs, corrija um erro de digitação no próprio texto de um PDF, explore uma pasta inteira, compare duas imagens, faça uma edição rápida.
-- 🌍 **Em qualquer lugar.** Aplicativos com cara de nativos para macOS, Windows e Linux, em 20 idiomas.
+- 🌍 **Em qualquer lugar.** Aplicativos com cara de nativos para macOS, Windows e Linux, em 22 idiomas.
 - 💸 **Gratuito e de código aberto.** Para sempre.
 
 ## Um tour rápido
@@ -114,7 +114,7 @@ Na maioria das vezes você não precisa de um editor de fotos. Você precisa **m
 - A **recuperação após falhas** devolve o trabalho não salvo na próxima abertura; mudanças externas em um arquivo aberto são detectadas.
 
 ### 🧭 Conforto
-- 20 idiomas de interface, seguindo o do sistema ou escolhido em Ajustes.
+- 22 idiomas de interface, seguindo o do sistema ou escolhido em Ajustes.
 - Temas claro e escuro, várias janelas, tela inteira de verdade, uma central de notificações com ajustes por tipo.
 - Pensado com acessibilidade em mente: navegação pelo teclado em todo lugar, controles com rótulo.
 
