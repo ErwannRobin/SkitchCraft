@@ -199,8 +199,10 @@ export interface CaptureCapabilities {
 }
 /** A window that "Capture sized window" lists: the system's id for it and its name ("App — Title"). */
 export interface SizableWindow { id: number; title: string }
-/** A capture at an asked size. `exact` is false when the app kept its window at another size. */
-export interface SizedCapture { summary: ImageSummary; exact: boolean }
+/** A screenshot. `blocked`: its picture lacks a window whose app blocks screenshots (macOS, Windows), the one captured or one in the area. */
+export interface ScreenCapture { summary: ImageSummary; blocked?: 'window' | 'area' | null }
+/** A capture at an asked size. `exact` is false when the app kept its window at another size; `blocked`: the app blocks screenshots of it (Windows). */
+export interface SizedCapture { summary: ImageSummary; exact: boolean; blocked?: boolean }
 /** A scrolling capture. `complete` is false when the picture reached its tallest size before the end. */
 export interface ScrollCapture { summary: ImageSummary; complete: boolean }
 /** The picture so far of a running scrolling capture, as its panel shows it. `preview` is a small PNG data URL; `mode`:

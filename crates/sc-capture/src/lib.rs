@@ -16,6 +16,7 @@
 
 use std::sync::atomic::AtomicBool;
 
+pub mod blocked;
 mod clipboard;
 #[cfg(target_os = "macos")]
 mod cursor_mac;
@@ -117,6 +118,9 @@ pub enum CaptureError {
     /// The system does not let this app resize other apps' windows (macOS: Accessibility access is missing).
     #[error("this app may not resize other apps' windows")]
     ResizeDenied,
+    /// The window's app blocks screenshots of it, and the system gives no picture (macOS).
+    #[error("this window blocks screenshots")]
+    Blocked,
     /// Anything else (tool failed, unreadable output, OS error).
     #[error("capture failed: {0}")]
     Failed(String),

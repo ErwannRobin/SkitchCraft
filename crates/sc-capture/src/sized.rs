@@ -911,10 +911,10 @@ mod mac {
             .status()
             .map_err(|e| CaptureError::Failed(format!("cannot start screencapture: {e}")))?;
         if !status.success() || !std::fs::metadata(&out).is_ok_and(|m| m.len() > 0) {
-            return Err(if crate::window_list::mac_window(id).is_some() {
-                CaptureError::Failed("macOS could not capture the window".into())
-            } else {
-                closed()
+            return Err(match crate::window_list::mac_window(id) {
+                Some(w) if w.blocked => CaptureError::Blocked,
+                Some(_) => CaptureError::Failed("macOS could not capture the window".into()),
+                None => closed(),
             });
         }
         let img = image::open(&out)
@@ -1329,6 +1329,7 @@ mod tests {
             title: String::new(),
             id: 1,
             pid: 1,
+            blocked: false,
         };
         assert!(matches!(
             capture(&w, 0, 10, true),

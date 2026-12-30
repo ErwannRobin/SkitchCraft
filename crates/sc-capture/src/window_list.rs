@@ -31,6 +31,8 @@ pub struct WindowInfo {
     pub id: u64,
     /// The process that owns it (0 when unknown).
     pub pid: u32,
+    /// Its app blocks screenshots of it: `NSWindow.sharingType = .none` (macOS), `SetWindowDisplayAffinity` (Windows).
+    pub blocked: bool,
 }
 
 /// True when this machine can list its windows (else "Record a window" is not offered).
@@ -98,6 +100,7 @@ for (var i = 0; i < info.count; i++) {
   var b = ObjC.deepUnwrap(w.objectForKey('kCGWindowBounds'));
   out.push({ id: ObjC.unwrap(w.objectForKey('kCGWindowNumber')), pid: ObjC.unwrap(w.objectForKey('kCGWindowOwnerPID')), app: ObjC.unwrap(w.objectForKey('kCGWindowOwnerName')) || '',
     title: ObjC.unwrap(w.objectForKey('kCGWindowName')) || '', alpha: ObjC.unwrap(w.objectForKey('kCGWindowAlpha')),
+    sharing: ObjC.unwrap(w.objectForKey('kCGWindowSharingState')),
     x: b.X, y: b.Y, w: b.Width, h: b.Height });
 }
 JSON.stringify(out);
@@ -127,6 +130,8 @@ fn parse_mac(json: &str) -> Vec<WindowInfo> {
         #[serde(default)]
         title: String,
         alpha: Option<f64>,
+        /// `kCGWindowSharingNone` is 0.
+        sharing: Option<u32>,
         x: f64,
         y: f64,
         w: f64,
@@ -148,6 +153,7 @@ fn parse_mac(json: &str) -> Vec<WindowInfo> {
             title: r.title,
             id: r.id,
             pid: r.pid.unwrap_or(0),
+            blocked: r.sharing == Some(0),
         })
         .collect()
 }
@@ -218,6 +224,7 @@ fn list_platform() -> Vec<WindowInfo> {
                 title,
                 id: hwnd as usize as u64,
                 pid,
+                blocked: crate::windows::blocks_capture(hwnd as usize as u64),
             });
         }
         1
@@ -347,6 +354,7 @@ pub(crate) fn parse_xwininfo(s: &str) -> Option<WindowInfo> {
         title,
         id: 0,
         pid: 0,
+        blocked: false,
     })
 }
 
@@ -357,8 +365,8 @@ mod tests {
     #[test]
     fn mac_listing_drops_invisible_windows() {
         let json = r#"[
-          {"id": 77, "pid": 10, "app": "Safari", "title": "Start", "alpha": 1, "x": 0, "y": 25, "w": 800, "h": 600},
-          {"pid": 99, "app": "SkitchCraft", "title": "", "alpha": 1, "x": 0, "y": 0, "w": 1440, "h": 900},
+          {"id": 77, "pid": 10, "app": "Safari", "title": "Start", "alpha": 1, "sharing": 1, "x": 0, "y": 25, "w": 800, "h": 600},
+          {"pid": 99, "app": "SkitchCraft", "title": "", "alpha": 1, "sharing": 0, "x": 0, "y": 0, "w": 1440, "h": 900},
           {"pid": 11, "app": "Ghost", "title": "", "alpha": 0, "x": 5, "y": 5, "w": 100, "h": 100}
         ]"#;
         let w = parse_mac(json);
@@ -366,6 +374,7 @@ mod tests {
         assert_eq!(w[0].app, "Safari");
         assert_eq!((w[1].app.as_str(), w[1].pid), ("SkitchCraft", 99));
         assert_eq!((w[0].id, w[0].pid), (77, 10));
+        assert_eq!((w[0].blocked, w[1].blocked), (false, true));
         assert_eq!(
             w[0].rect,
             Rect {

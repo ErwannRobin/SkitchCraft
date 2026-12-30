@@ -188,6 +188,14 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     } catch { return false; }
   }, [backend]);
 
+  /** Says why a window is missing from a new screenshot: its app blocks them (macOS, Windows).
+   *  `none`: the window was captured alone and there is no picture. */
+  const notifyBlocked = useCallback((what: 'window' | 'area' | 'none') => {
+    if (what === 'none') notify('error', 'This window blocks screenshots', 'Its app does not let other apps capture it, so there is no picture.');
+    else if (what === 'window') notify('capture', 'This window blocks screenshots', 'Its app does not let other apps capture it, so it is black or missing in the picture.');
+    else notify('capture', 'A window here blocks screenshots', 'Its app does not let other apps capture it, so it is black or missing in the picture.');
+  }, [notify]);
+
   /** `hideWindow`: the window is not on screen (a capture from the menu icon); it stays hidden whatever the setting.
    *  `delay` (seconds): a timed capture. */
   const capture = useCallback((mode: CaptureMode, hideWindow = false, delay = 0) => {
@@ -204,21 +212,24 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setSystemTool(system || !caps?.appPicker);
         setCapturing(mode);
         const hide = hideWindow || ((await backend.prefGet<boolean>('capture.hideWindow')) ?? true);
-        const summary = await backend.captureScreen(mode, hide, delay || undefined, system);
-        if (!summary) return;
-        const copied = await copyCapture(summary);
-        if (await hostRef.current.showDocument(summary, 'capture')) notify('capture', 'Screenshot captured', copied ? t('Copied to the clipboard') : undefined);
+        const shot = await backend.captureScreen(mode, hide, delay || undefined, system);
+        if (!shot) return;
+        const copied = await copyCapture(shot.summary);
+        if (!await hostRef.current.showDocument(shot.summary, 'capture')) return;
+        if (shot.blocked) notifyBlocked(shot.blocked);
+        else notify('capture', 'Screenshot captured', copied ? t('Copied to the clipboard') : undefined);
       } catch (e) {
         const { code } = errorMessage(e);
         if (code === 'cancelled') return;
         if (code === 'permission_denied') showPermission(mode);
+        else if (code === 'blocked') notifyBlocked('none');
         else fail('Capture failed', e);
       } finally {
         capturingRef.current = null;
         setCapturing(null);
       }
     })();
-  }, [backend, copyCapture, fail, notify, showPermission]);
+  }, [backend, copyCapture, fail, notify, notifyBlocked, showPermission]);
   const captureRef = useRef(capture); captureRef.current = capture;
 
   const captureWindow = useCallback(async (): Promise<ImageSummary | null> => {
@@ -281,7 +292,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         if (!res) return;
         const copied = await copyCapture(res.summary);
         if (!await hostRef.current.showDocument(res.summary, 'capture')) return;
-        if (res.exact) {
+        if (res.blocked) notifyBlocked('window');
+        else if (res.exact) {
           notify('capture', 'Screenshot captured', copied
             ? t('{w} × {h}, copied to the clipboard', { w: r.width, h: r.height }) : `${r.width} × ${r.height}`);
         }
@@ -294,13 +306,14 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         if (code === 'cancelled') return;
         if (code === 'permission_denied') showPermission('window', false, true);
         else if (code === 'resize_denied') askResizeAccess();
+        else if (code === 'blocked') notifyBlocked('none');
         else fail('Capture failed', e);
       } finally {
         capturingRef.current = null;
         setCapturing(null); setSizedRunning(false);
       }
     })();
-  }, [askResizeAccess, backend, copyCapture, fail, notify, showPermission]);
+  }, [askResizeAccess, backend, copyCapture, fail, notify, notifyBlocked, showPermission]);
 
   /** Scrolling capture: the area is dragged on the app's overlays, then the app scrolls it to its end (or the user does, until Done in the panel beside it). */
   const captureScrolling = useCallback(() => {

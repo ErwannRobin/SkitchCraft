@@ -1,7 +1,7 @@
 import type { Backdrop, TextLine, FaceBox, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, ScrollCapture, ScrollInfo, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
+  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, ScreenCapture, ScrollCapture, ScrollInfo, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress, Distribution,
 } from './types';
@@ -268,7 +268,7 @@ export interface Backend {
   openCaptureSettings(): Promise<void>;
   /** Captures and opens the pixels as a derived document; null when the user dismissed the picker. */
   /** `delay` (seconds): a timed capture, with a countdown before the picture (after the pick on the app's overlays). `systemPicker`: pick with the system's tool, not on the app's overlays. */
-  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean): Promise<ImageSummary | null>;
+  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean): Promise<ScreenCapture | null>;
   /** This window as it is on screen (for a bug report), as a new document. */
   captureAppWindow(): Promise<ImageSummary | null>;
   /** The windows that a sized capture or recording can resize, front to back, those covered by others too. */
@@ -771,7 +771,7 @@ class TauriBackend implements Backend {
   capturePermission() { return this.inv!<CapturePermission>('capture_permission', {}); }
   requestCapturePermission() { return this.inv!<CapturePermission>('request_capture_permission', {}); }
   async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
-  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow, delay, systemPicker }); }
+  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean) { return this.inv!<ScreenCapture | null>('capture_screen', { mode, hideWindow, delay, systemPicker }); }
   captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
   sizableWindows() { return this.inv!<SizableWindow[]>('sizable_windows', {}); }
   captureWindowAtSize(id: number | null, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture | null>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
@@ -1863,16 +1863,18 @@ class MockBackend implements Backend {
   async requestCapturePermission() { return this.capturePermission(); }
   async openCaptureSettings() {}
   private capturing: { reject(e: unknown): void; timer: ReturnType<typeof setTimeout> } | null = null;
-  async captureScreen(mode: CaptureMode, _hideWindow?: boolean, delay = 0): Promise<ImageSummary | null> {
+  async captureScreen(mode: CaptureMode, _hideWindow?: boolean, delay = 0): Promise<ScreenCapture | null> {
     if (this.capturing) throw { code: 'busy', message: 'A capture is already running' };
     if (webHost()) {
       const c = await grabScreen({ video: { displaySurface: mode === 'window' ? 'window' : 'monitor' } as MediaTrackConstraints, audio: false });
-      return c && this.newDoc(`Screenshot ${this.stamp()}`, c.width, c.height, c);
+      return c && { summary: this.newDoc(`Screenshot ${this.stamp()}`, c.width, c.height, c) };
     }
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
+    // macOS gives no picture of a window that blocks screenshots
+    if (mode === 'window' && this.store.get('windowBlocked', false)) throw { code: 'blocked', message: 'this window blocks screenshots' };
     const dims = mode === 'screen' ? { width: 2880, height: 1800 } : mode === 'window' ? { width: 1600, height: 1000 } : { width: 1200, height: 800 };
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.capturing = null; resolve(this.newDoc(`Screenshot ${this.stamp()}`, dims.width, dims.height)); }, 600 + delay * 1000);
+      const timer = setTimeout(() => { this.capturing = null; resolve({ summary: this.newDoc(`Screenshot ${this.stamp()}`, dims.width, dims.height), blocked: this.store.get<ScreenCapture['blocked']>('captureBlocked', null) }); }, 600 + delay * 1000);
       this.capturing = { reject, timer };
     });
   }

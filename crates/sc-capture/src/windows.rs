@@ -16,7 +16,9 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, SW_SHOWNORMAL};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetCursorPos, GetWindowDisplayAffinity, SW_SHOWNORMAL, WDA_NONE,
+};
 
 use crate::record::Rect;
 use crate::util::{
@@ -119,22 +121,35 @@ fn process_running(exe: &str) -> bool {
     }
 }
 
+/// Whether the app of this window blocks screenshots of it (`SetWindowDisplayAffinity`): GDI then draws it black, or
+/// leaves it out.
+pub(crate) fn blocks_capture(id: u64) -> bool {
+    let mut affinity = WDA_NONE;
+    // SAFETY: `affinity` is a valid out pointer; a bad handle makes the call fail.
+    let ok = unsafe { GetWindowDisplayAffinity(id as usize as _, &mut affinity) };
+    ok != 0 && affinity != WDA_NONE
+}
+
 /// GDI capture of the monitor under the cursor, in physical pixels.
 fn screen() -> Result<RgbaImage, CaptureError> {
+    grab_rect(&screen_rect()?)
+}
+
+/// The monitor under the cursor, in physical pixels.
+pub(crate) fn screen_rect() -> Result<RECT, CaptureError> {
     let mut pt = POINT { x: 0, y: 0 };
     // SAFETY: `pt` is a valid out pointer. On failure (0,0) selects the primary monitor.
     unsafe { GetCursorPos(&mut pt) };
     // SAFETY: MONITORINFO is plain data; cbSize is set before the call.
-    let rect: RECT = unsafe {
+    unsafe {
         let monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
         let mut info: MONITORINFO = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
         if GetMonitorInfoW(monitor, &mut info) == 0 {
             return Err(CaptureError::Failed("cannot query the monitor".into()));
         }
-        info.rcMonitor
-    };
-    grab_rect(&rect)
+        Ok(info.rcMonitor)
+    }
 }
 
 /// GDI capture of a rectangle picked on the app's own overlays (physical pixels).
