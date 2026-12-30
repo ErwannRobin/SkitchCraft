@@ -184,7 +184,7 @@ fn crop_inner(
         let (cx, cy, cw, ch) = crop_px(img.dimensions(), part);
         Ok(image::imageops::crop_imm(&img, cx, cy, cw, ch).to_image())
     };
-    rewrite_inner(src, dst, tmp, &mut f, &mut |_| true)
+    rewrite_inner(src, dst, tmp, None, &mut f, &mut |_| true)
 }
 
 /// The pixels `(x, y, w, h)` of a `size` frame that the fractions `part` cover, inside the frame and at least 2 × 2.
@@ -445,11 +445,32 @@ pub fn rewrite_video(
     f: &mut FrameFn,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<(), EngineError> {
+    rewrite_whole(src, dst, None, f, progress)
+}
+
+/// Like [`rewrite_video`], the frames taken (and written) at a steady `fps`: frame `n` is the picture at `n / fps`
+/// seconds, whatever the rate of `src`.
+pub fn rewrite_video_at(
+    src: &Path,
+    dst: &Path,
+    fps: f64,
+    f: &mut FrameFn,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> Result<(), EngineError> {
+    rewrite_whole(src, dst, Some(fps), f, progress)
+}
+
+fn rewrite_whole(
+    src: &Path,
+    dst: &Path,
+    rate: Option<f64>,
+    f: &mut FrameFn,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> Result<(), EngineError> {
     std::fs::metadata(src)?;
     let tmp = tmp_path(dst);
     let _ = std::fs::remove_file(&tmp);
-    let res = rewrite_inner(src, dst, &tmp, f, progress);
-    match res {
+    match rewrite_inner(src, dst, &tmp, rate, f, progress) {
         Ok(()) => sc_savefile::replace(&tmp, dst).map_err(Into::into),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
@@ -462,12 +483,13 @@ fn rewrite_inner(
     src: &Path,
     dst: &Path,
     tmp: &Path,
+    rate: Option<f64>,
     f: &mut FrameFn,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<(), EngineError> {
     #[cfg(target_os = "macos")]
     if !force_ffmpeg() {
-        match crate::video_mac::rewrite(src, dst, tmp, f, progress) {
+        match crate::video_mac::rewrite(src, dst, tmp, rate, f, progress) {
             Ok(()) => return Ok(()),
             Err(Fail::Final(e)) => return Err(e),
             Err(Fail::Backend(msg)) => {
@@ -479,7 +501,7 @@ fn rewrite_inner(
         }
     }
     let _ = force_ffmpeg;
-    rewrite_ffmpeg(src, dst, tmp, f, progress)
+    rewrite_ffmpeg(src, dst, tmp, rate, f, progress)
 }
 
 fn tmp_path(dst: &Path) -> PathBuf {
@@ -714,11 +736,17 @@ pub(crate) fn rewrite_ffmpeg(
     src: &Path,
     dst: &Path,
     tmp: &Path,
+    rate: Option<f64>,
     f: &mut FrameFn,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<(), EngineError> {
     let bin = find_ffmpeg().ok_or_else(need_ffmpeg)?;
-    let info = probe_ffmpeg(&bin, src);
+    let mut info = probe_ffmpeg(&bin, src);
+    let mut steady = Vec::new();
+    if let Some(fps) = rate {
+        info.fps = fps;
+        steady = vec!["-r".to_string(), format!("{fps}")];
+    }
     // the upright size (rotation metadata applied), as ffmpeg's decoder delivers it
     let (w, h) = poster_ffmpeg(src)?.dimensions();
     let frame_bytes = w as usize * h as usize * 4;
@@ -727,6 +755,7 @@ pub(crate) fn rewrite_ffmpeg(
     let mut reader = ffmpeg_base(&bin)
         .arg("-i")
         .arg(src)
+        .args(steady)
         .args(["-an", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -907,7 +936,7 @@ mod tests {
             "avfoundation",
             |p| crate::video_mac::poster(p).map_err(flat),
             |s, d, t, f, p| {
-                let r = crate::video_mac::rewrite(s, d, t, f, p).map_err(flat);
+                let r = crate::video_mac::rewrite(s, d, t, None, f, p).map_err(flat);
                 if r.is_ok() {
                     sc_savefile::replace(t, d)?;
                 } else {
@@ -921,7 +950,7 @@ mod tests {
             rewrite_video(s, d, f, p)
         }));
         v.push(("ffmpeg", poster_ffmpeg, |s, d, t, f, p| {
-            let r = rewrite_ffmpeg(s, d, t, f, p);
+            let r = rewrite_ffmpeg(s, d, t, None, f, p);
             if r.is_ok() {
                 sc_savefile::replace(t, d)?;
             } else {
@@ -1466,5 +1495,33 @@ mod tests {
             t.elapsed().as_secs_f64(),
             f64::from(n) / t.elapsed().as_secs_f64()
         );
+    }
+
+    #[test]
+    fn a_steady_rate_gives_one_frame_per_step() {
+        let Some(ff) = ffmpeg_bin() else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (src, out) = (dir.path().join("a.mp4"), dir.path().join("b.mp4"));
+        // 2 seconds at 10 pictures a second
+        let made = Command::new(ff)
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("testsrc=size=64x48:rate=10:duration=2")
+            .args(["-pix_fmt", "yuv420p"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let mut n = 0;
+        let mut count = |i: usize, img: RgbaImage| {
+            assert_eq!(i, n);
+            n += 1;
+            Ok(img)
+        };
+        rewrite_video_at(&src, &out, 30.0, &mut count, &mut |_| true).unwrap();
+        assert!((58..=62).contains(&n), "{n} frames");
+        let info = probe_ffmpeg(&find_ffmpeg().unwrap(), &out);
+        assert!((info.duration - 2.0).abs() < 0.1 && info.fps == 30.0);
     }
 }

@@ -341,10 +341,15 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setRecording(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
         const caps = capsRef.current;
-        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio, !!caps?.videoHidePointer), sized);
+        let windowClosed = false, extrasLost = false;
+        const off = await backend.onRecordState((s) => { if (s.windowClosed) windowClosed = true; if (s.extrasLost) extrasLost = true; });
+        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio, !!caps?.videoHidePointer), sized).finally(off);
         if (path) {
           hostRef.current.openPaths([path]);
-          notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1), hostRef.current.revealAction?.(path));
+          // the hidden parts show in it: this matters more than why it ended
+          if (extrasLost) notify('capture', 'Screen recording saved', t('The camera, the drawings and the hidden areas could not be added: the video is without them.'), hostRef.current.revealAction?.(path));
+          else if (windowClosed) notify('capture', 'Screen recording saved', t('The recorded window was closed: the video was saved.'), hostRef.current.revealAction?.(path));
+          else notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1), hostRef.current.revealAction?.(path));
         }
       } catch (e) {
         const { code } = errorMessage(e);

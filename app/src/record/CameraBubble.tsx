@@ -9,11 +9,13 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { DEFAULT_STYLE } from '../annotate/toolState';
 import { t } from '../i18n';
 import { isTauri, type Backend } from '../lib/backend';
+import type { RecordPhase } from '../lib/types';
 import {
   anchorAt, applyBox, borderWidth, BUBBLE_SIZES, currentBox, dragAnchor, enterFullscreen, EV, exitFullscreen, isDeviceId, listenStudio, onRing, RECORD_CAMERA_DEVICE_KEY,
   resizeBubble, ringCursor, saveCameraDevices, scaleBubble, sendTo, snapBubble, wheelFactor, type Box, type Corner, type StudioCameraCmd, type StudioCameraDevice, type StudioStyle,
 } from './studio';
 import { loadJson } from '../ui/storage';
+import { sendCamera, wantsPictures } from './composite';
 import './record.css';
 
 /** Tells the bar's menu which cameras there are: this page, which uses the camera, can read their names. */
@@ -115,6 +117,21 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     return () => { live = false; devices?.removeEventListener?.('devicechange', publishCameras); window.removeEventListener('beforeunload', stop); stop(); };
   }, [deviceId]);
 
+  // a video that the bubble is drawn on at the end: the app gets the camera's pictures while it records
+  const [sends, setSends] = useState(false);
+  const styleR = useRef(style); styleR.current = style;
+  useEffect(() => {
+    let live = true, composited = false, phase: RecordPhase = 'paused';
+    const update = () => { if (live) setSends(composited && wantsPictures(phase)); };
+    void backend.studioInfo().then((i) => { composited = !!i?.composited; update(); }).catch(() => {});
+    void backend.recordStatus().then((s) => { if (s) { phase = s.phase; update(); } }).catch(() => {});
+    const off = backend.onRecordState((s) => { phase = s.phase; update(); });
+    return () => { live = false; void off.then((f) => f()); };
+  }, [backend]);
+  useEffect(() => (sends && !unavailable
+    ? sendCamera(backend, () => video.current, () => ({ full: fsR.current, ring: borderWidth(styleR.current.size), color: styleR.current.color }))
+    : undefined), [backend, sends, unavailable]);
+
   // the recorded area, the bar's style and commands
   useEffect(() => {
     let live = true;
@@ -147,6 +164,17 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     })();
     return () => { live = false; offs.forEach((f) => f()); };
   }, [backend, move, run, tellBox, toggleFullscreen]);
+
+  // the recorded window moved and the app moved the bubble along: its place is read again, the bubble saved while full moves too
+  useEffect(() => {
+    const off = backend.onStudioArea((a) => {
+      const old = area.current;
+      area.current = a; stale.current = true;
+      if (old && saved.current) saved.current = { ...saved.current, x: saved.current.x + a.x - old.x, y: saved.current.y + a.y - old.y };
+      if (selR.current) run(async () => { box.current = await currentBox(); stale.current = false; tellBox(box.current); });
+    });
+    return () => { void off.then((f) => f()); };
+  }, [backend, run, tellBox]);
 
   // scale: wheel, trackpad pinch (a wheel with ctrlKey, or WebKit's gesture events). Esc also leaves fullscreen, though this window
   // is not focusable (no keyboard), so in the app it never fires.

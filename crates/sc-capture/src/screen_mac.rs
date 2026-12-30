@@ -5,12 +5,17 @@
 //! out uses this instead (`showsCursor` off). So does every recording in the App Sandbox, where the `screencapture`
 //! child process does not record. The computer's sound is still captured by `sound_mac` and mixed in when the segment ends,
 //! as with screencapture. The studio bar (title [`crate::record::BAR_TITLE`]) is left out of the video.
+//!
+//! It also records one window ([`Area::Window`](crate::record::Area)): macOS gives the picture of that window alone,
+//! wherever it is and whatever covers it, so moving it changes nothing in the video, and fits it into the video's size
+//! frame by frame when it is resized. Where the window is in each frame ([`Take::shown`]) comes with the frames.
 #![allow(deprecated)] // finishWriting (synchronous) keeps this code simple
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime};
 
 use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::rc::{Retained, autoreleasepool};
@@ -20,15 +25,20 @@ use objc2_av_foundation::{
     AVAssetWriter, AVAssetWriterInput, AVAssetWriterStatus, AVFileTypeQuickTimeMovie,
     AVMediaTypeAudio, AVMediaTypeVideo,
 };
-use objc2_core_media::{CMClockGetHostTimeClock, CMClockGetTime, CMSampleBuffer, CMTimeMake};
+use objc2_core_media::{
+    CMClockGetHostTimeClock, CMClockGetTime, CMSampleBuffer, CMTime, CMTimeGetSeconds, CMTimeMake,
+};
 use objc2_foundation::{
-    NSArray, NSObject, NSObjectProtocol, NSOperatingSystemVersion, NSProcessInfo, NSString,
+    NSArray, NSDictionary, NSObject, NSObjectProtocol, NSOperatingSystemVersion, NSProcessInfo,
+    NSString,
 };
 use objc2_screen_capture_kit::{
-    SCContentFilter, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType, SCWindow,
+    SCContentFilter, SCStream, SCStreamConfiguration, SCStreamFrameInfoContentRect, SCStreamOutput,
+    SCStreamOutputType, SCWindow,
 };
 
-use crate::record::Rect;
+use crate::follow::{WindowNow, rect_of};
+use crate::record::{Rect, Take};
 use crate::sound_mac::{aac, dict, err_text, file_url, num, shareable_content, wait};
 
 /// Frames per second at most (the stream only sends a frame when the screen changes).
@@ -39,6 +49,28 @@ const H264_MAX: usize = 4096;
 unsafe extern "C" {
     /// CoreMedia (linked through objc2-core-media): the frame of a sample buffer, null for a status-only buffer.
     fn CMSampleBufferGetImageBuffer(sbuf: &CMSampleBuffer) -> *const c_void;
+}
+
+fn seconds(t: CMTime) -> f64 {
+    // SAFETY: plain value conversion.
+    let s = unsafe { CMTimeGetSeconds(t) };
+    if s.is_finite() { s } else { 0.0 }
+}
+
+/// The part of a frame that the recorded window fills, as ScreenCaptureKit tells it.
+///
+/// # Safety
+/// `buffer` is a valid frame of a ScreenCaptureKit stream.
+unsafe fn content_rect(buffer: &CMSampleBuffer) -> Option<Rect> {
+    // SAFETY: the attachments are an array of dictionaries, whose value for this key is the dictionary form of a
+    // rectangle (checked by the conversion); they live as long as the array, which is held here.
+    unsafe {
+        let list = buffer.sample_attachments_array(false)?;
+        let list: &NSArray<NSDictionary<NSString, AnyObject>> = &*(&raw const *list).cast();
+        let info = list.firstObject()?;
+        let value = info.objectForKey(SCStreamFrameInfoContentRect)?;
+        rect_of((&raw const *value).cast()).filter(|r| r.w >= 1.0 && r.h >= 1.0)
+    }
 }
 
 /// True on macOS 15 and later (ScreenCaptureKit records the microphone from 15).
@@ -57,6 +89,11 @@ struct Ivars {
     mic: Option<Retained<AVAssetWriterInput>>,
     started: Cell<bool>,
     stopped: AtomicBool,
+    /// One window is recorded: the frames tell where it is in them.
+    window: bool,
+    /// The time of the first frame, on the stream's clock (seconds).
+    first: Cell<f64>,
+    take: RefCell<Take>,
 }
 
 define_class!(
@@ -90,10 +127,25 @@ define_class!(
                     if CMSampleBufferGetImageBuffer(buffer).is_null() {
                         return;
                     }
+                    let time = buffer.presentation_time_stamp();
+                    let at = seconds(time);
                     if !iv.started.get() {
-                        iv.writer
-                            .startSessionAtSourceTime(buffer.presentation_time_stamp());
+                        iv.writer.startSessionAtSourceTime(time);
                         iv.started.set(true);
+                        iv.first.set(at);
+                        // the frame is a little old when it comes here
+                        let age = seconds(CMClockGetTime(&CMClockGetHostTimeClock())) - at;
+                        let age = Duration::from_secs_f64(age.clamp(0.0, 5.0));
+                        iv.take.borrow_mut().started = SystemTime::now().checked_sub(age);
+                    }
+                    if iv.window
+                        && let Some(r) = content_rect(buffer)
+                    {
+                        let mut take = iv.take.borrow_mut();
+                        if take.shown.last().is_none_or(|(_, last)| *last != r) {
+                            let at = Duration::from_secs_f64((at - iv.first.get()).max(0.0));
+                            take.shown.push((at, r));
+                        }
                     }
                     if iv.video.isReadyForMoreMediaData() {
                         iv.video.appendSampleBuffer(buffer);
@@ -124,6 +176,8 @@ pub(crate) struct Screen {
     output: Retained<Output>,
     queue: DispatchRetained<DispatchQueue>,
     path: PathBuf,
+    /// The video's pixels.
+    size: (usize, usize),
 }
 
 // SAFETY: as `sound_mac::Tap`: used by the thread that owns it and by the stream's queue.
@@ -143,11 +197,13 @@ fn video_settings(
     ])
 }
 
-/// Starts recording the display under `r` (points, global; the whole display is recorded) to `path` (a `.mov`);
+/// Starts recording the display under `r` (points, global; the whole display is recorded) to `path` (a `.mov`),
+/// or, with `window`, that window alone (now, or last seen, at `r`), in a video of the given pixels (`None`: its own);
 /// `mic`: with the microphone (`device`, a capture device's unique ID, else the default input); `pointer`: with the
 /// pointer.
 pub(crate) fn start(
     r: Rect,
+    window: Option<(u64, Option<(usize, usize)>)>,
     mic: bool,
     device: Option<&str>,
     pointer: bool,
@@ -163,41 +219,62 @@ pub(crate) fn start(
         // frameworks are loaded.
         unsafe {
             let content = shareable_content()?;
-            let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-            let display = content
-                .displays()
-                .to_vec()
-                .into_iter()
-                .find(|d| {
-                    let f = d.frame();
-                    cx >= f.origin.x
-                        && cx < f.origin.x + f.size.width
-                        && cy >= f.origin.y
-                        && cy < f.origin.y + f.size.height
-                })
-                .ok_or("no display under the recorded area")?;
-            // the studio bar stays out of the video (content protection alone does not hide it from every macOS)
-            let pid = std::process::id() as i32;
-            let bar: Vec<Retained<SCWindow>> = content
-                .windows()
-                .to_vec()
-                .into_iter()
-                .filter(|w| {
-                    w.owningApplication().is_some_and(|a| a.processID() == pid)
-                        && w.title()
-                            .is_some_and(|t| t.to_string() == crate::record::BAR_TITLE)
-                })
-                .collect();
-            let bar: Vec<&SCWindow> = bar.iter().map(|w| &**w).collect();
-            let filter = SCContentFilter::initWithDisplay_excludingWindows(
-                SCContentFilter::alloc(),
-                &display,
-                &NSArray::from_slice(&bar),
-            );
+            let (filter, (pw, ph)) = if let Some((id, _)) = window {
+                let target = content
+                    .windows()
+                    .to_vec()
+                    .into_iter()
+                    .find(|w| u64::from(w.windowID()) == id)
+                    .ok_or("the window is gone")?;
+                let r = match crate::follow::now(id) {
+                    WindowNow::Shown(now) => now,
+                    _ => r,
+                };
+                let filter = SCContentFilter::initWithDesktopIndependentWindow(
+                    SCContentFilter::alloc(),
+                    &target,
+                );
+                (filter, (r.w, r.h))
+            } else {
+                let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+                let display = content
+                    .displays()
+                    .to_vec()
+                    .into_iter()
+                    .find(|d| {
+                        let f = d.frame();
+                        cx >= f.origin.x
+                            && cx < f.origin.x + f.size.width
+                            && cy >= f.origin.y
+                            && cy < f.origin.y + f.size.height
+                    })
+                    .ok_or("no display under the recorded area")?;
+                // the studio bar stays out of the video (content protection alone does not hide it from every macOS)
+                let pid = std::process::id() as i32;
+                let bar: Vec<Retained<SCWindow>> = content
+                    .windows()
+                    .to_vec()
+                    .into_iter()
+                    .filter(|w| {
+                        w.owningApplication().is_some_and(|a| a.processID() == pid)
+                            && w.title()
+                                .is_some_and(|t| t.to_string() == crate::record::BAR_TITLE)
+                    })
+                    .collect();
+                let bar: Vec<&SCWindow> = bar.iter().map(|w| &**w).collect();
+                let filter = SCContentFilter::initWithDisplay_excludingWindows(
+                    SCContentFilter::alloc(),
+                    &display,
+                    &NSArray::from_slice(&bar),
+                );
+                let frame = display.frame();
+                (filter, (frame.size.width, frame.size.height))
+            };
             let scale = f64::from(filter.pointPixelScale()).max(1.0);
-            let frame = display.frame();
-            let w = ((frame.size.width * scale).round() as usize).max(2) & !1;
-            let h = ((frame.size.height * scale).round() as usize).max(2) & !1;
+            let even = |points: f64| ((points * scale).round() as usize).max(2) & !1;
+            let (w, h) = window
+                .and_then(|(_, size)| size)
+                .unwrap_or_else(|| (even(pw), even(ph)));
 
             let ft = AVFileTypeQuickTimeMovie.ok_or("file type missing")?;
             let writer = AVAssetWriter::assetWriterWithURL_fileType_error(&url, ft)
@@ -239,6 +316,12 @@ pub(crate) fn start(
             config.setShowsCursor(pointer);
             config.setMinimumFrameInterval(CMTimeMake(1, FPS));
             config.setQueueDepth(6);
+            if window.is_some() {
+                // a resized window grows and shrinks in the video's size, without its shadow
+                config.setScalesToFit(true);
+                config.setPreservesAspectRatio(true);
+                config.setIgnoreShadowsSingleWindow(true);
+            }
             config.setCaptureMicrophone(mic);
             if mic && let Some(id) = device {
                 config.setMicrophoneCaptureDeviceID(Some(&NSString::from_str(id)));
@@ -250,6 +333,9 @@ pub(crate) fn start(
                 mic: mic_in,
                 started: Cell::new(false),
                 stopped: AtomicBool::new(false),
+                window: window.is_some(),
+                first: Cell::new(0.0),
+                take: RefCell::default(),
             });
             let queue = DispatchQueue::new("com.skitchcraft.screen-recorder", None);
             let stream = SCStream::initWithFilter_configuration_delegate(
@@ -281,6 +367,7 @@ pub(crate) fn start(
                 output,
                 queue,
                 path: path.to_path_buf(),
+                size: (w, h),
             })
         }
     })
@@ -289,8 +376,15 @@ pub(crate) fn start(
 impl Screen {
     /// Stops the stream and finishes the file. The video lasts until now, even when the screen did not change at
     /// the end (the last frame stays on).
-    pub(crate) fn stop(mut self) -> Result<(), String> {
-        self.end(true)
+    pub(crate) fn stop(mut self) -> Result<Take, String> {
+        self.end(true)?;
+        // no more frames come: nothing else uses it
+        Ok(self.output.ivars().take.take())
+    }
+
+    /// The video's pixels.
+    pub(crate) fn size(&self) -> (usize, usize) {
+        self.size
     }
 
     fn end(&mut self, keep: bool) -> Result<(), String> {
@@ -357,6 +451,7 @@ mod tests {
                 w: 100.0,
                 h: 100.0,
             },
+            None,
             false,
             None,
             false,
@@ -364,7 +459,7 @@ mod tests {
         )
         .unwrap();
         std::thread::sleep(std::time::Duration::from_secs(2));
-        rec.stop().unwrap();
+        assert!(rec.stop().unwrap().started.is_some());
         let size = std::fs::metadata(&path).unwrap().len();
         assert!(size > 1000, "{size} bytes");
         if let Ok(keep) = std::env::var("SC_KEEP_VIDEO") {

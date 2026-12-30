@@ -27,8 +27,8 @@ use objc2_av_foundation::{
 };
 use objc2_core_foundation::{CFRetained, CFString, CGAffineTransform, CGSize};
 use objc2_core_media::{
-    CMFormatDescription, CMSampleBuffer, CMTime, CMTimeAdd, CMTimeGetSeconds, CMTimeRange,
-    CMTimeSubtract, kCMTimeZero,
+    CMFormatDescription, CMSampleBuffer, CMTime, CMTimeAdd, CMTimeGetSeconds, CMTimeMake,
+    CMTimeRange, CMTimeSubtract, kCMTimeZero,
 };
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -93,9 +93,12 @@ struct Source {
     vtrack: Retained<AVAssetTrack>,
     comp: Retained<AVVideoComposition>,
     duration: f64,
+    /// The frames come at this steady rate (else as they are in the file).
+    rate: Option<f64>,
 }
 
-fn open(path: &Path) -> Result<Source, Fail> {
+/// `rate`: see [`Source::rate`].
+fn open(path: &Path, rate: Option<f64>) -> Result<Source, Fail> {
     let path_str = path
         .to_str()
         .ok_or_else(|| Fail::Final(EngineError::Unsupported("file name is not UTF-8".into())))?;
@@ -109,13 +112,20 @@ fn open(path: &Path) -> Result<Source, Fail> {
             .tracksWithMediaType(media)
             .firstObject()
             .ok_or_else(|| Fail::Backend("no video track".into()))?;
-        let comp = AVVideoComposition::videoCompositionWithPropertiesOfAsset(&asset);
+        let comp = AVMutableVideoComposition::videoCompositionWithPropertiesOfAsset(&asset);
+        if let Some(fps) = rate {
+            // not the times of the track's own frames
+            comp.setSourceTrackIDForFrameTiming(0);
+            comp.setFrameDuration(CMTimeMake(1000, (fps * 1000.0).round() as i32));
+        }
+        let comp = comp.into_super();
         let duration = secs(asset.duration());
         Ok(Source {
             asset,
             vtrack,
             comp,
             duration,
+            rate,
         })
     }
 }
@@ -235,7 +245,7 @@ fn reader_failure(r: &AVAssetReader) -> Option<String> {
 
 pub(crate) fn poster(path: &Path) -> Result<RgbaImage, Fail> {
     autoreleasepool(|_| {
-        let src = open(path)?;
+        let src = open(path, None)?;
         let r = make_reader(&src, false)?;
         let frame = next_frame(&r);
         // SAFETY: the reader is ours.
@@ -481,20 +491,22 @@ pub(crate) fn rewrite(
     src_path: &Path,
     dst: &Path,
     tmp: &Path,
+    rate: Option<f64>,
     f: &mut FrameFn,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<(), Fail> {
-    autoreleasepool(|_| rewrite_pooled(src_path, dst, tmp, f, progress))
+    autoreleasepool(|_| rewrite_pooled(src_path, dst, tmp, rate, f, progress))
 }
 
 fn rewrite_pooled(
     src_path: &Path,
     dst: &Path,
     tmp: &Path,
+    rate: Option<f64>,
     f: &mut FrameFn,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<(), Fail> {
-    let src = open(src_path)?;
+    let src = open(src_path, rate)?;
     let r = make_reader(&src, true)?;
     let mut out: Option<Out> = None;
     let result = pump(&src, &r, &mut out, dst, tmp, f, progress);
@@ -544,6 +556,9 @@ fn pump(
         ));
     };
     let mut handle = |img: RgbaImage, pts: CMTime, out: &mut Option<Out>| -> Result<(), Fail> {
+        if let Some(fps) = src.rate {
+            index = (secs(pts) * fps).round().max(0.0) as usize;
+        }
         let frame = trim_even(f(index, img).map_err(Fail::Final)?);
         index += 1;
         if frame.width() == 0 || frame.height() == 0 {
@@ -647,7 +662,7 @@ pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fai
             // the assets must outlive the export
             let mut assets = Vec::new();
             for (i, part) in parts.iter().enumerate() {
-                let src = open(part)?;
+                let src = open(part, None)?;
                 let range: CMTimeRange = src.vtrack.timeRange();
                 if i == 0 {
                     track.setPreferredTransform(src.vtrack.preferredTransform());
@@ -760,7 +775,7 @@ fn export(session: &AVAssetExportSession, dst: &Path) -> Result<(), Fail> {
 /// export session over that time range.
 pub(crate) fn trim(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), Fail> {
     autoreleasepool(|_| {
-        let source = open(src)?;
+        let source = open(src, None)?;
         let end = end.min(source.duration.max(start));
         if end - start < 0.05 {
             return Err(Fail::Final(EngineError::Unsupported(
@@ -795,7 +810,7 @@ pub(crate) fn trim_at_speed(
     speed: f64,
 ) -> Result<(), Fail> {
     autoreleasepool(|_| {
-        let source = open(src)?;
+        let source = open(src, None)?;
         let end = end.min(source.duration.max(start));
         if end - start < 0.05 {
             return Err(Fail::Final(EngineError::Unsupported(
@@ -868,7 +883,7 @@ pub(crate) fn trim_at_speed(
 /// The audio is kept. For upright videos only (a screen recording): a turned one is left to the frame-by-frame path.
 pub(crate) fn crop(src: &Path, dst: &Path, part: (f64, f64, f64, f64)) -> Result<(), Fail> {
     autoreleasepool(|_| {
-        let source = open(src)?;
+        let source = open(src, None)?;
         // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
         unsafe {
             let t = source.vtrack.preferredTransform();
@@ -928,5 +943,5 @@ pub(crate) fn crop(src: &Path, dst: &Path, part: (f64, f64, f64, f64)) -> Result
 /// Duration in seconds of the video at `path`, read through AVFoundation (tests).
 #[cfg(test)]
 pub(crate) fn duration_of(path: &Path) -> Result<f64, Fail> {
-    open(path).map(|s| s.duration)
+    open(path, None).map(|s| s.duration)
 }

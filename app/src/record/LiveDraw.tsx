@@ -12,6 +12,7 @@ import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import {
   EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioFade, type StudioKey, type StudioSelection, type StudioShapePick, type StudioShapes, type StudioStyle,
 } from './studio';
+import { DRAWINGS_EVERY_MS, shownDrawings } from './composite';
 import { Corners } from './Corners';
 import { FADE_OUT_MS, FadeClock } from './fade';
 import './record.css';
@@ -117,6 +118,23 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     return () => window.clearTimeout(timer);
   }, [fadeOn, recording, ann.annotations, ann.selectedIds, editingId]);
   const fade = useMemo(() => ({ ids: fadingIds, paused: !recording }), [fadingIds, recording]);
+
+  // a video that these drawings are drawn on at the end: the app is told what shows, now and then while it changes
+  const [composited, setComposited] = useState(false);
+  useEffect(() => { void backend.studioInfo().then((i) => setComposited(!!i?.composited)).catch(() => {}); }, [backend]);
+  /** What the open text box holds (null: what it opened with). */
+  const [typed, setTyped] = useState<string | null>(null);
+  useEffect(() => setTyped(null), [ann.editor?.key]);
+  const shown = useMemo(() => shownDrawings(ann.annotations, ann.draft, ann.editor, typed), [ann.annotations, ann.draft, ann.editor, typed]);
+  const nowR = useRef({ shown, fading, fadingIds }); nowR.current = { shown, fading, fadingIds };
+  const tellTimer = useRef(0), toldAt = useRef(0);
+  useEffect(() => {
+    if (!composited) return;
+    const tell = () => { tellTimer.current = 0; toldAt.current = Date.now(); void backend.studioDrawings(nowR.current.shown, nowR.current.fading, [...nowR.current.fadingIds]).catch(() => {}); };
+    // a timer that is already running sends the newest drawings
+    if (!tellTimer.current) tellTimer.current = window.setTimeout(tell, Math.max(0, toldAt.current + DRAWINGS_EVERY_MS - Date.now()));
+  }, [backend, composited, shown, fading, fadingIds]);
+  useEffect(() => () => window.clearTimeout(tellTimer.current), []);
 
   // the bar drives: tool and style, commands, draw on / off; say hello once listening so the bar answers with the current state
   useEffect(() => {
@@ -236,6 +254,7 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     <div className="live-draw" data-on={on} data-blur={nativeBlur} style={{ cursor: on ? hoverCursor ?? bind.cursor ?? 'default' : 'default' }}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}
       onDoubleClick={(e) => { if (on && !(e.target as HTMLElement).closest('.text-input')) bind.onToolDoubleClick(at(e), tctx(e)); }}
+      onInput={(e) => { if (e.target instanceof HTMLTextAreaElement) setTyped(e.target.value); }}
       onContextMenu={(e) => e.preventDefault()}>
       <div className="live-draw-layer" style={{ '--fade-out': `${FADE_OUT_MS}ms`, opacity: fading ? 0 : 1, transition: fading ? `opacity ${CLEAR_FADE_MS}ms linear` : 'none' } as CSSProperties}>
         <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} chrome={false} fade={fade} />

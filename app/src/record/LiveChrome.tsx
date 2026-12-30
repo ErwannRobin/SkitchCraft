@@ -49,7 +49,9 @@ export function LiveChrome({ backend }: { backend: Backend }) {
       hello();
       offs.push(() => window.clearInterval(timer));
     })();
-    return () => { live = false; offs.forEach((f) => f()); };
+    // the recorded window moved: this one went along
+    const offArea = backend.onStudioArea((a) => setOrigin({ x: a.x, y: a.y }));
+    return () => { live = false; offs.forEach((f) => f()); void offArea.then((f) => f()); };
   }, [backend]);
 
   // the camera's selection: an outline around the bubble (round or oval) and an anchor at each corner of its box (dragging

@@ -20,6 +20,8 @@ export interface Recording {
   /** Seconds recorded (pauses excluded). */
   seconds: number;
   canPause: boolean;
+  /** How much of the video has the camera and the drawings on it (percent; null: not being done), while it is saved. */
+  drawn: number | null;
   stop(): void;
   discard(): void;
   togglePause(): void;
@@ -49,5 +51,5 @@ export function useRecording(backend: Backend): Recording {
     setPending(pause ? 'pausing' : 'resuming');
     void backend.pauseRecording(pause).catch(() => setPending(null));
   }, [backend, phase]);
-  return { phase, seconds: recordedAt(got.s, got.at, now) / 1000, canPause: got.s.canPause, stop, discard, togglePause };
+  return { phase, seconds: recordedAt(got.s, got.at, now) / 1000, canPause: got.s.canPause, drawn: got.s.drawn ?? null, stop, discard, togglePause };
 }
