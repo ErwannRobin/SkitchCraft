@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>SkitchCraft</title>
+<!-- The animated link preview (og:video), 1200 x 630, in the language of `?lang=<code>` (English by default): a loop that
+     captures, annotates and shares the sample dashboard. `npm run og-video` renders it to public/img/og.mp4 (English)
+     and public/img/og-<code>.mp4. Messages shows it about 270 points wide, so it has few words, and large ones: keys of
+     public/locales/, and the note of scripts/screenshots/manifest.mjs. Its first and last frames are the finished
+     picture: the loop has no jump, and an app that shows only the first frame shows a complete one. -->
+<link rel="stylesheet" href="/styles.css">
+<style>
+  /* the app's annotation font, on a computer that lacks it: the site's own round one */
+  @font-face { font-family: 'Arial Rounded MT Bold'; src: local('Arial Rounded MT Bold'), local('ArialRoundedMTBold'), url(/fonts/gabarito.woff2) format('woff2'); font-weight: 400 900; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    position: relative; font-family: var(--body); color: var(--fg);
+    background: radial-gradient(900px 520px at 78% 40%, #3a3a3d, transparent 70%), var(--canvas);
+  }
+  .copy { position: absolute; left: 56px; top: 0; width: 400px; height: 630px; display: flex; flex-direction: column; justify-content: center; gap: 34px; }
+  .brand { width: 92px; height: 92px; margin-bottom: 14px; border-radius: 21px; }
+  /* the page's slogan, one word per line; --p (0 to 1) draws what each word wears, --on lights the word */
+  .slogan { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; margin: 0; font-size: 82px; gap: .34em; }
+  .sl { --p: 0; --on: 0; padding-inline-start: .1em; animation: none !important; }
+  .sl::before, .sl::after { animation: none !important; }
+  .sl, :root[data-theme="dark"] .sl-annotate { color: color-mix(in srgb, var(--fg) calc(30% + 70% * var(--on)), transparent); }
+  :root[data-theme="dark"] .sl-annotate { color: color-mix(in srgb, #1d1d1f calc(100% * var(--p)), color-mix(in srgb, var(--fg) calc(30% + 70% * var(--on)), transparent)); }
+  .sl-capture::before { inset: calc((1 - var(--p)) * -.35em) calc((1 - var(--p)) * -.6em); opacity: var(--p); }
+  .sl-annotate::before { transform: rotate(-1.2deg) scaleX(var(--p)); }
+  [dir="rtl"] .sl-annotate::before { transform-origin: right; }
+  .sl-share::after, [dir="rtl"] .sl-share::after { --m: 1; opacity: var(--p); transform: translate(calc((1 - var(--p)) * -.4em * var(--m)), calc((1 - var(--p)) * .3em)) scale(calc(.4 + .6 * var(--p))) scaleX(var(--m)); }
+  [dir="rtl"] .sl-share::after { --m: -1; }
+  /* left to right in every language: the marks are placed by their left edge */
+  .card { direction: ltr; position: absolute; left: 500px; top: 56px; width: 760px; height: 518px; overflow: hidden; border-radius: 22px; background: #f4f5f8; box-shadow: var(--win-shadow); transform-origin: 40% 50%; }
+  .card svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+  .link { position: absolute; left: 350px; bottom: 30px; display: flex; align-items: center; gap: 14px; padding: 17px 30px 17px 24px; border-radius: 99px;
+    background: #1c1c1e; color: #fff; box-shadow: 0 0 0 3px #fff, 0 10px 30px rgba(0, 0, 0, .45); font: 700 32px/1 var(--display); white-space: nowrap; }
+  .link svg { position: static; width: 34px; height: 34px; }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <img class="brand" src="/img/icon.png" alt="">
+    <p class="slogan"><span class="sl sl-capture" data-i18n>Capture.</span> <span class="sl sl-annotate" data-i18n>Annotate.</span> <span class="sl sl-share" data-i18n>Share.</span></p>
+  </div>
+  <div class="card">
+    <svg id="picture" preserveAspectRatio="none"><image href="/img/dashboard.png" width="2400" height="1520"/><g id="ink"></g><g id="select"></g></svg>
+    <div class="flash"></div>
+    <div class="link"><svg viewBox="0 0 24 24" fill="none" stroke="#f0326e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.3-3.3a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.3 3.3a4.5 4.5 0 0 0 6.4 6.4L12 18.4"/></svg>skitchcraft.com</div>
+  </div>
+  <script type="module">
+    import { DASHBOARD_TEXT } from '/scripts/screenshots/manifest.mjs';
+    import { RTL } from '/locales/index.js';
+    const lang = new URLSearchParams(location.search).get('lang') ?? 'en';
+    document.documentElement.lang = lang; // before ink.js, which reads it
+    if (RTL.has(lang)) document.documentElement.dir = 'rtl';
+    const { defs, draw, measure, redactHref } = await import('/site/ink.js');
+    const { clamp, css, ease, keys, lerp, prog } = await import('/promo/lib/kit.js');
+    const { grow, pop, swept, traced, typed } = await import('/promo/lib/inkfx.js');
+    const $ = (s) => document.querySelector(s);
+
+    if (lang !== 'en') {
+      const dict = (await import(`/locales/${lang}.js`)).default;
+      for (const el of document.querySelectorAll('[data-i18n]')) {
+        const key = el.innerHTML.replace(/\s+/g, ' ').trim();
+        if (!(key in dict)) throw new Error(`${lang}: no translation for ${key}`);
+        el.innerHTML = dict[key];
+      }
+    }
+    await document.fonts.ready;
+    await document.fonts.load("bold 100px 'Arial Rounded MT Bold'", 'Why?');
+    const source = new Image();
+    source.src = '/img/dashboard.png';
+    await Promise.all([source, ...document.images].map((i) => i.decode()));
+
+    // A language longer than English shrinks the slogan, a pixel at a time, until it keeps to its column.
+    const slogan = $('.slogan'), words = [...document.querySelectorAll('.sl')];
+    for (let px = 82; px > 40 && words.some((w) => w.getBoundingClientRect().width > 400); px--) slogan.style.fontSize = `${px - 1}px`;
+
+    // ---------------------------------------------------------------- the marks, in picture units (2400 x 1520)
+    const PINK = '#f0326e', WHITE = '#fff';
+    const [question] = DASHBOARD_TEXT[lang];
+    /** Where the second line of the question starts in the languages written without spaces. */
+    const SECOND = { zh: '为什么', ja: '下がった', th: 'คอนเวอร์ชัน' };
+    /** The question on two lines, cut at the space (or before SECOND) that leaves the shortest ones. */
+    function lines(text) {
+      const cuts = lang in SECOND ? [text.indexOf(SECOND[lang])] : [...text.matchAll(/ (?=\p{L})/gu)].map((m) => m.index);
+      const wide = (l) => Math.max(...l.map((s) => measure(s, 100)));
+      return cuts.filter((i) => i > 0).map((i) => [text.slice(0, i).trim(), text.slice(i).trim()])
+        .reduce((best, l) => (wide(l) < wide(best) ? l : best), [text]);
+    }
+    const note = lines(question);
+    const size = Math.min(104, (100 * 850) / Math.max(...note.map((l) => measure(l, 100))));
+    const M = {
+      rect: { kind: 'rect', x: 1418, y: 176, width: 456, height: 234, w: 14, color: PINK, outline: WHITE, r: 26 },
+      arrow: { kind: 'arrow', a: { x: 1270, y: 600 }, via: { x: 1335, y: 500 }, b: { x: 1445, y: 436 }, w: 26, color: PINK, outline: WHITE },
+      text: note.map((text, i) => ({ kind: 'text', x: 1300 - measure(text, size) / 2, y: 625 + i * size * 1.22, size, text, color: PINK, outline: WHITE })),
+      emails: [590, 698, 806, 914, 1022].map((y) => ({ kind: 'redact', x: 1874, y, width: 316, height: 34 })).map((b) => ({ ...b, href: redactHref(source, source.naturalWidth / 2400, b, 'pixelate') })),
+      highlight: { kind: 'highlight', x: 966, y: 330, width: 118, height: 40, color: '#ffcc00' },
+      marker: { kind: 'marker', x: 1418, y: 176, r: 44, color: PINK, outline: WHITE },
+      emoji: { kind: 'emoji', x: 965, y: 965, size: 170, ch: '👀', outline: WHITE },
+    };
+    const picture = $('#picture');
+    picture.insertAdjacentHTML('afterbegin', defs(2400, 1520));
+
+    // ---------------------------------------------------------------- the timeline (seconds)
+    const FPS = 30, LENGTH = 7;
+    const T = { reset: 0.9, capture: 1.3, shot: 2.05, annotate: 2.4, share: 5.2 };
+    // What the picture shows, in its units: the whole screen, then the part that is captured. Both have the card's shape.
+    const WIDE = [310, 0, 2090, 1424.5], SHOT = [820, 90, 1480, 1008.7];
+
+    /** The capture's frame, dragged from corner to corner over the dimmed screen. */
+    function selection(t) {
+      const p = prog(t, T.capture + 0.1, 0.55, ease.inOut), on = prog(t, T.capture, 0.15) * (t < T.shot ? 1 : 0);
+      if (!on) return '';
+      const [x, y] = SHOT, w = SHOT[2] * p, h = SHOT[3] * p, l = Math.min(90, w / 3, h / 3);
+      const corner = (cx, cy, sx, sy) => `M${cx + sx * l} ${cy}H${cx}V${cy + sy * l}`;
+      const frame = [corner(x, y, 1, 1), corner(x + w, y, -1, 1), corner(x, y + h, 1, -1), corner(x + w, y + h, -1, -1)].join('');
+      return `<path d="M0 0H2400V1520H0ZM${x} ${y}V${y + h}H${x + w}V${y}Z" fill="#000" fill-opacity="${0.5 * on}"/><path d="${frame}" fill="none" stroke="${WHITE}" stroke-width="30"/><path d="${frame}" fill="none" stroke="${PINK}" stroke-width="18"/>`;
+    }
+
+    /** All the marks at `t`; they leave together at the start of the loop, and are drawn again one by one. */
+    function ink(t) {
+      if (t < T.reset + 0.3) {
+        const out = prog(t, T.reset, 0.3, ease.in);
+        return out < 1 ? `<g opacity="${1 - out}">${marks(LENGTH)}</g>` : '';
+      }
+      return marks(t);
+    }
+    function marks(t) {
+      const a = T.annotate, chars = M.text.map((l) => l.text.length), all = chars.reduce((s, n) => s + n, 0);
+      const type = prog(t, a + 1, 0.75, ease.linear) * all;
+      return [
+        ...M.emails.map((e, i) => (t >= a + 2.05 + i * 0.07 ? draw(e) : '')),
+        swept(M.highlight, prog(t, a + 1.8, 0.25, ease.inOut)),
+        traced(M.rect, prog(t, a, 0.5, ease.inOut)),
+        t > a + 0.55 ? draw(grow(M.arrow, prog(t, a + 0.55, 0.4, ease.inOut)) ?? {}) : '',
+        ...M.text.map((l, i) => typed(l, clamp((type - (i ? chars[0] : 0)) / chars[i]), lang)),
+        pop(M.marker, t, a + 0.35, M.marker.x, M.marker.y),
+        pop(M.emoji, t, a + 2.45, M.emoji.x, M.emoji.y, { rot: -8 }),
+      ].join('');
+    }
+
+    /** Draws the frame at `t`: a pure function of the time, so frames can be drawn in any order. */
+    function frame(t) {
+      const back = 1 - prog(t, T.reset, 0.3, ease.inOut), again = (t0) => (t < T.capture ? back : prog(t, t0, 0.45, ease.out));
+      words.forEach((w, i) => {
+        const p = again([T.capture, T.annotate, T.share][i]);
+        w.style.setProperty('--p', p.toFixed(4));
+        w.style.setProperty('--on', p.toFixed(4));
+      });
+      const view = keys(t, [[T.reset, SHOT], [T.capture, WIDE], [T.shot, WIDE], [T.shot + 0.45, SHOT]]);
+      picture.setAttribute('viewBox', view.map((v) => v.toFixed(2)).join(' '));
+      $('#ink').innerHTML = ink(t);
+      $('#select').innerHTML = selection(t);
+      $('.flash').style.opacity = t >= T.shot ? 0.9 * (1 - prog(t, T.shot, 0.35, ease.out)) : 0;
+      const sent = t < T.capture ? back : prog(t, T.share + 0.15, 0.45, ease.outBack);
+      css($('.link'), { opacity: clamp(sent * 1.5).toFixed(3), transform: `translateX(-50%) translateY(${((1 - sent) * 60).toFixed(1)}px) scale(${lerp(0.7, 1, sent).toFixed(4)})` });
+    }
+    window.video = { fps: FPS, frames: LENGTH * FPS, frame: (i) => frame(i / FPS) };
+    frame(0);
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>

@@ -9,7 +9,8 @@
 // - the attributes alt, aria-label, title, placeholder, data-alt and data-cap, and the content of the description,
 //   og: and twitter: texts;
 // - on the home page, the og:locale tags and the texts of the structured data (JSON-LD), which repeat the page's, and the
-//   link preview's picture: public/img/og-<code>.jpg, made from og/card.html, whose texts are keys too (npm run og-image).
+//   link preview's picture and video: public/img/og-<code>.jpg, made from og/card.html (npm run og-image), and
+//   public/img/og-<code>.mp4, made from og/video.html (npm run og-video), whose texts are keys too.
 // Any other text with a letter in it is an error, unless it is in KEEP: a new string cannot go out untranslated.
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -19,6 +20,8 @@ import { LANGUAGES, RTL } from '../public/locales/index.js';
 export const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 /** The link preview's source (og/card.html): its texts are keys of the locale files. */
 export const CARD = fileURLToPath(new URL('../og/card.html', import.meta.url));
+/** The animated link preview's source (og/video.html), likewise. */
+export const VIDEO = fileURLToPath(new URL('../og/video.html', import.meta.url));
 const ORIGIN = 'https://skitchcraft.com';
 /** The pages that exist in every language; the English source of each is public/<name>.html. */
 export const PAGES = ['index', 'privacy', 'feedback', 'linux', 'cloud', 'cloud/pricing', 'terms', 'assets', 'compare', 'changelog', 'faq', '404'];
@@ -111,6 +114,8 @@ export function parsePage(html) {
 
 /** The address of the link preview's picture in `code`. */
 export const ogImage = (code) => `${ORIGIN}/img/${code === 'en' ? 'og' : `og-${code}`}.jpg`;
+/** The address of the animated link preview in `code`. */
+export const ogVideo = (code) => ogImage(code).replace(/jpg$/, 'mp4');
 
 const escAttr = (s) => s.replace(/&(?![#\w]+;)/g, '&amp;').replace(/"/g, '&quot;');
 
@@ -187,6 +192,7 @@ export function renderPage(html, page, code, dict, name = 'index') {
     swap(`<meta property="og:url" content="${ORIGIN}/">`, `<meta property="og:url" content="${url}">`);
     swap(ogLocales('en'), ogLocales(code));
     for (const tag of ['property="og:image"', 'name="twitter:image"']) swap(`<meta ${tag} content="${ORIGIN}/img/og.jpg">`, `<meta ${tag} content="${ogImage(code)}">`);
+    for (const tag of ['og:video', 'og:video:secure_url']) swap(`<meta property="${tag}" content="${ogVideo('en')}">`, `<meta property="${tag}" content="${ogVideo(code)}">`);
     const ld = out.match(LD_JSON);
     if (!ld) throw new Error(`${code}: ${name}.html has no structured data`);
     out = out.replace(LD_JSON, () => ld[1] + translateData(JSON.parse(ld[2]), code, dict, url, page.keys) + ld[3]);
@@ -219,7 +225,7 @@ export async function scriptKeys() {
 /** Every key, pages and scripts: what each locale file must hold. */
 export async function allKeys() {
   const keys = new Set(await scriptKeys());
-  for (const file of [...PAGES.map((name) => `${PUBLIC}${name}.html`), CARD]) for (const key of parsePage(await readFile(file, 'utf8')).keys) keys.add(key);
+  for (const file of [...PAGES.map((name) => `${PUBLIC}${name}.html`), CARD, VIDEO]) for (const key of parsePage(await readFile(file, 'utf8')).keys) keys.add(key);
   return [...keys];
 }
 

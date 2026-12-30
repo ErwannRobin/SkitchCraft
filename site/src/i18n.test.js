@@ -2,8 +2,8 @@
 // can be written.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, readFile } from 'node:fs/promises';
-import { allKeys, CARD, INDEXED, loadLocale, normalize, ogImage, ogLocales, parsePage, PUBLIC, renderPage, sitemap, structuredData } from '../scripts/i18n.mjs';
+import { access, readFile, stat } from 'node:fs/promises';
+import { allKeys, CARD, INDEXED, loadLocale, normalize, ogImage, ogLocales, ogVideo, parsePage, PUBLIC, renderPage, sitemap, structuredData, VIDEO } from '../scripts/i18n.mjs';
 import { LANGUAGES, RTL } from '../public/locales/index.js';
 
 const html = await readFile(`${PUBLIC}index.html`, 'utf8');
@@ -20,6 +20,7 @@ const cloud = await readFile(`${PUBLIC}cloud.html`, 'utf8');
 const assets = await readFile(`${PUBLIC}assets.html`, 'utf8');
 const pricing = await readFile(`${PUBLIC}cloud/pricing.html`, 'utf8');
 const terms = await readFile(`${PUBLIC}terms.html`, 'utf8');
+const video = await readFile(VIDEO, 'utf8');
 
 test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(html));
@@ -37,6 +38,15 @@ test('the link preview has no text outside data-i18n, and a picture in every lan
   const card = await readFile(CARD, 'utf8');
   assert.doesNotThrow(() => parsePage(card));
   for (const { code } of LANGUAGES) await access(`${PUBLIC}img/${code === 'en' ? 'og' : `og-${code}`}.jpg`);
+});
+
+test('the animated link preview has no text outside data-i18n, and a video in every language that Messages can load', async () => {
+  assert.doesNotThrow(() => parsePage(video));
+  for (const { code } of LANGUAGES) {
+    // Messages loads 10 MB at most for a preview: its picture, its video and the icon.
+    const { size } = await stat(`${PUBLIC}img/${code === 'en' ? 'og' : `og-${code}`}.mp4`);
+    assert.ok(size > 10_000 && size < 2_000_000, `${code}: ${size} bytes`);
+  }
 });
 
 for (const code of codes) {
@@ -65,6 +75,7 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<a [^>]*href="/${code}/privacy"`));
     assert.ok(out.includes(ogLocales(code)), `${code}: og:locale`);
     for (const tag of ['property="og:image"', 'name="twitter:image"']) assert.ok(out.includes(`<meta ${tag} content="${ogImage(code)}">`), `${code}: ${tag}`);
+    for (const tag of ['og:video', 'og:video:secure_url']) assert.ok(out.includes(`<meta property="${tag}" content="${ogVideo(code)}">`), `${code}: ${tag}`);
   });
 
   test(`${code}: the privacy policy is written, and its links stay in the language`, async () => {
