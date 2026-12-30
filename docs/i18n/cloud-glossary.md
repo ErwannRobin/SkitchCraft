@@ -1,7 +1,8 @@
 # SkitchCraft Cloud: glossary
 
-One word per concept, used the same way in the app, on the site and in the mails, in all 20 languages. It comes from
-issue #287, section 3.1 (vocabulary) and section 4 (translations).
+One word per concept, used the same way in the app, on the site and in the mails, in all 20 languages (22 in
+the app: it has a Traditional Chinese and a European Portuguese of its own). It comes from issue #287, section 3.1
+(vocabulary) and section 4 (translations).
 
 ## Rules
 
@@ -470,7 +471,7 @@ already use. Brand names are not declined (`w SkitchCraft`).
 | device | urządzenie | Existing. |
 | picture | obraz | Existing. |
 
-## Portuguese (pt)
+## Portuguese, Brazil (pt)
 
 Brazilian Portuguese, the você form. The app's name takes a masculine article (`o SkitchCraft`, `no SkitchCraft`);
 so does Pro (`com o Pro`).
@@ -502,6 +503,37 @@ so does Pro (`com o Pro`).
 | Open in SkitchCraft | Abrir no SkitchCraft | |
 | device | o dispositivo | Existing. |
 | picture | a imagem | Existing. |
+
+## Portuguese, Portugal (pt-PT)
+
+European Portuguese, app only: the site and the mails have one Portuguese (`pt`). Impersonal third person, never
+*você*; "a + infinitive" where Brazil uses the gerund (`A guardar…`). *App* is feminine (`a app`). *Link* stays as in
+`pt`, so that *ligação* can mean the connection.
+
+| Concept | Word | Notes |
+| --- | --- | --- |
+| SkitchCraft Cloud | SkitchCraft Cloud | Untranslated. |
+| Share link | Partilhar link | |
+| link | o link | |
+| Copy link | Copiar link | |
+| public page | página pública | |
+| Cloud library | Biblioteca na nuvem | |
+| editable copy | cópia editável | |
+| the SkitchCraft strip | a faixa do SkitchCraft | Never "marca de água". |
+| Free plan | Plano gratuito | |
+| Pro | Pro | |
+| folder | a pasta | |
+| tag | a etiqueta | |
+| Expires {date} / expiry | Expira em {date} / expiração | |
+| views | visualizações | |
+| storage | armazenamento | |
+| account | a conta | |
+| Sign in | Iniciar sessão | |
+| Sign out | Terminar sessão | |
+| Delete account | Eliminar conta | |
+| Save | Guardar | |
+| device | o dispositivo | |
+| picture | a imagem | |
 
 ## Russian (ru)
 
@@ -699,3 +731,34 @@ do (`Pro 方案`). Full-width punctuation.
 | Open in SkitchCraft | 在 SkitchCraft 中打开 | |
 | device | 设备 | Existing. |
 | picture | 图片 | Existing. |
+
+## Chinese, Traditional (zh-Hant)
+
+Traditional Chinese with the words of Taiwan, app only: the site and the mails have one Chinese (`zh`). It is not a
+character conversion of `zh`: 檔案, 視窗, 影片, 螢幕, 儲存, 還原 (undo), 按一下 (click). *App* stays in Latin letters.
+Quotes are 「」; a half-width space separates Han characters from Latin words and placeholders.
+
+| Concept | Word | Notes |
+| --- | --- | --- |
+| SkitchCraft Cloud | SkitchCraft Cloud | Untranslated. |
+| Share link | 分享連結 | |
+| link | 連結 | |
+| Copy link | 複製連結 | |
+| public page | 公開頁面 | |
+| Cloud library | 雲端圖庫 | |
+| editable copy | 可編輯副本 | |
+| the SkitchCraft strip | SkitchCraft 標示列 | Never 浮水印. |
+| Free plan | 免費方案 | |
+| Pro | Pro | |
+| folder | 資料夾 | |
+| tag | 標籤 | |
+| Expires {date} / expiry | {date} 到期 / 到期時間 | |
+| views | 瀏覽次數 | |
+| storage | 儲存空間 | |
+| account | 帳號 | |
+| Sign in | 登入 | |
+| Sign out | 登出 | |
+| Delete account | 刪除帳號 | |
+| Save | 儲存 | |
+| device | 裝置 | |
+| picture | 圖片 | |

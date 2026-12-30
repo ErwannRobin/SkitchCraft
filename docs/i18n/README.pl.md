@@ -16,7 +16,7 @@ Złap ekran, dorysuj strzałkę, zasłoń to, co prywatne, opisz PDF i idź dale
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · **Polski** · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ Najczęściej nie potrzebujesz edytora zdjęć. Potrzebujesz **coś komuś pokaz
 - 🎯 **Oczywisty.** Jeden pasek narzędzi, duże przyjazne strzałki, żadnego panelu warstw do nauczenia się. Jeśli używałeś Skitcha, już to znasz.
 - 🔒 **Prywatny.** Wszystko dzieje się na Twoim komputerze. Bez konta, bez wysyłania plików, bez subskrypcji. Zasłonięte fragmenty są wypalane w pikselach i sprawdzane przy eksporcie.
 - 📄 **Więcej niż zrzuty ekranu.** Opisuj pliki PDF, popraw literówkę w oryginalnym tekście PDF-a, przeglądaj cały folder, porównuj dwa obrazy, szybko coś zmień.
-- 🌍 **Wszędzie.** Aplikacje, które na macOS, Windows i Linuksie czują się jak u siebie, w 20 językach.
+- 🌍 **Wszędzie.** Aplikacje, które na macOS, Windows i Linuksie czują się jak u siebie, w 22 językach.
 - 💸 **Darmowy i otwartoźródłowy.** Na zawsze.
 
 ## Krótki przegląd
@@ -114,7 +114,7 @@ Najczęściej nie potrzebujesz edytora zdjęć. Potrzebujesz **coś komuś pokaz
 - **Odzyskiwanie po awarii** oferuje niezapisaną pracę przy następnym uruchomieniu; zewnętrzne zmiany otwartego pliku są wykrywane.
 
 ### 🧭 Wygoda
-- 20 języków interfejsu, zgodnie z systemem lub wybranych w Ustawieniach.
+- 22 języki interfejsu, zgodnie z systemem lub wybrane w Ustawieniach.
 - Jasny i ciemny motyw, wiele okien, prawdziwy pełny ekran, centrum powiadomień z ustawieniami dla każdego rodzaju.
 - Zbudowany z myślą o dostępności: obsługa klawiaturą wszędzie, opisane kontrolki.
 

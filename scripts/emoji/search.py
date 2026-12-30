@@ -54,8 +54,8 @@ def annotations(pkg, kind, lang):
     with open(path, encoding="utf-8") as f:
         return json.load(f)[kind]["annotations"]
 
-langs = ["en"] + sorted(f[:-3] for f in os.listdir(LOCALES) if len(f) == 5 and f.endswith(".ts"))
-for lang in langs:
+langs = ["en"] + sorted(f[:-3] for f in os.listdir(LOCALES) if f.endswith(".ts") and f != "index.ts")
+def names(lang):
     merged = {}
     for pkg, kind in (("cldr-annotations-full", "annotations"), ("cldr-annotations-derived-full", "annotationsDerived")):
         for char, a in annotations(pkg, kind, lang).items():
@@ -67,6 +67,13 @@ for lang in langs:
                 w = w.strip()
                 if w and w not in words:
                     words.append(w)
+    return merged
+
+for lang in langs:
+    merged = names(lang)
+    # A regional language (pt-PT) only lists what differs from its base in some CLDR files: the base fills the rest.
+    if "-" in lang:
+        merged = {**names(lang.split("-")[0]), **merged}
     if not merged:
         sys.exit(f"no CLDR annotations for {lang}")
     write(os.path.join(OUT, "i18n", lang + ".json"), {i: merged[i] for i in ids if i in merged})

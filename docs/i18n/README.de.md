@@ -16,7 +16,7 @@ Bildschirm aufnehmen, Pfeil setzen, Privates verpixeln, ein PDF kommentieren und
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · **Deutsch** · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ Meistens brauchst du keinen Fotoeditor. Du musst jemandem **etwas zeigen**: eine
 - 🎯 **Selbsterklärend.** Eine Werkzeugleiste, große freundliche Pfeile, kein Ebenen-Bedienfeld zum Einarbeiten. Wer Skitch kennt, kennt auch SkitchCraft.
 - 🔒 **Privat.** Alles passiert auf deinem Rechner. Kein Konto, kein Upload, kein Abo. Geschwärzte Stellen werden fest in die Pixel eingebrannt und beim Export geprüft.
 - 📄 **Mehr als Screenshots.** PDFs kommentieren, einen Tippfehler im Originaltext eines PDFs korrigieren, einen ganzen Ordner durchblättern, zwei Bilder vergleichen, schnell etwas nachbearbeiten.
-- 🌍 **Überall.** Apps, die sich auf macOS, Windows und Linux wie zu Hause anfühlen, in 20 Sprachen.
+- 🌍 **Überall.** Apps, die sich auf macOS, Windows und Linux wie zu Hause anfühlen, in 22 Sprachen.
 - 💸 **Kostenlos und quelloffen.** Für immer.
 
 ## Ein kurzer Rundgang
@@ -114,7 +114,7 @@ Meistens brauchst du keinen Fotoeditor. Du musst jemandem **etwas zeigen**: eine
 - Die **Absturzwiederherstellung** bietet ungesicherte Arbeit beim nächsten Start wieder an; externe Änderungen an einer geöffneten Datei werden erkannt.
 
 ### 🧭 Komfort
-- 20 Oberflächensprachen, dem System folgend oder in den Einstellungen gewählt.
+- 22 Oberflächensprachen, dem System folgend oder in den Einstellungen gewählt.
 - Helles und dunkles Erscheinungsbild, mehrere Fenster, echter Vollbildmodus, eine Mitteilungszentrale mit Einstellungen pro Art.
 - Mit Blick auf Barrierefreiheit gebaut: Tastaturbedienung überall, beschriftete Bedienelemente.
 

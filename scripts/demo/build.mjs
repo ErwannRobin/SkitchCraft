@@ -143,7 +143,7 @@ ${ABOUT}
 
 ${CAN}
 
-The interface is in 20 languages; it follows the browser's language. Nothing the visitor opens leaves the browser.
+The interface is in 22 languages; it follows the browser's language. Nothing the visitor opens leaves the browser.
 
 ## Links
 

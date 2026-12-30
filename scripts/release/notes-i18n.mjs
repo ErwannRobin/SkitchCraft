@@ -27,7 +27,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const LOCALES = join(ROOT, "app/src/i18n/locales");
 
 /** The line that opens a language's section. */
-export const SECTION = /^--- ([a-z]{2,3})\s*$/;
+export const SECTION = /^--- ([a-z]{2,3}(?:-[A-Za-z]{2,4})?)\s*$/;
 
 /** Splits a notes file into the English notes and the translations by language code. */
 export function splitNotes(text = "") {
@@ -59,12 +59,14 @@ export function notesJson(text, version) {
 
 /** The app's interface languages other than English: the files of app/src/i18n/locales. */
 export function languages(dir = LOCALES) {
-  return readdirSync(dir).flatMap((f) => (/^[a-z]{2,3}\.ts$/.test(f) && f !== "index.ts" ? [f.slice(0, -3)] : [])).sort();
+  return readdirSync(dir).flatMap((f) => (/^[a-z]{2,3}(-[A-Za-z]{2,4})?\.ts$/.test(f) && f !== "index.ts" ? [f.slice(0, -3)] : [])).sort();
 }
 
 /** A language's English name, as the prompt gives it. */
 export function languageName(code) {
   if (code === "zh") return "Simplified Chinese";
+  if (code === "zh-Hant") return "Traditional Chinese, as written in Taiwan";
+  if (code === "pt") return "Brazilian Portuguese";
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; }
 }
 

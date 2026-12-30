@@ -2,7 +2,7 @@
 // site from each version's update manifest, site/src/downloads.js). Opened from Help ▸ Release Notes, the update
 // window and About. Only the newest version opens with its notes; a click on another version's heading shows them.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { currentLang, t } from '../i18n';
+import { baseLang, currentLang, t } from '../i18n';
 import { errorMessage } from '../lib/backend';
 import { useModal } from '../ui/useModal';
 import './support.css';
@@ -24,9 +24,9 @@ export function publishedNotes(releases: Release[], version: string, fallback: s
   return r ? localNotes(r.notes || fallback, r.notesI18n, lang) : fallback;
 }
 
-/** The notes in the interface language, or the English notes when they have no translation into it. */
+/** The notes in the interface language, else in its base language (`zh` for `zh-Hant`), else the English notes. */
 export function localNotes(notes: string, i18n: Record<string, string> | undefined, lang = currentLang()): string {
-  return i18n?.[lang]?.trim() || notes;
+  return i18n?.[lang]?.trim() || i18n?.[baseLang(lang)]?.trim() || notes;
 }
 
 /** The releases of the site's answer; entries that are not a release are left out. */

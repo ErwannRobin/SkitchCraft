@@ -16,7 +16,7 @@ Ekranını yakala, bir ok çiz, özel bilgileri bulanıklaştır, bir PDF'e not 
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · **Türkçe** · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ Ekranını yakala, bir ok çiz, özel bilgileri bulanıklaştır, bir PDF'e not 
 - 🎯 **Apaçık.** Tek bir araç şeridi, büyük ve dost canlısı oklar, öğrenilecek katman paneli yok. Skitch kullandıysan zaten biliyorsun.
 - 🔒 **Gizli.** Her şey bilgisayarında olur. Hesap yok, yükleme yok, abonelik yok. Gizlenen alanlar piksellere kazınır ve dışa aktarırken doğrulanır.
 - 📄 **Ekran görüntüsünden fazlası.** PDF'lere not al, bir PDF'in kendi metnindeki yazım hatasını düzelt, bütün bir klasöre göz at, iki görseli karşılaştır, hızlı bir düzenleme yap.
-- 🌍 **Her yerde.** macOS, Windows ve Linux'ta yerel gibi hissettiren uygulamalar, 20 dilde.
+- 🌍 **Her yerde.** macOS, Windows ve Linux'ta yerel gibi hissettiren uygulamalar, 22 dilde.
 - 💸 **Ücretsiz ve açık kaynaklı.** Sonsuza dek.
 
 ## Kısa bir tur
@@ -114,7 +114,7 @@ Ekranını yakala, bir ok çiz, özel bilgileri bulanıklaştır, bir PDF'e not 
 - **Çökme kurtarma**, kaydedilmemiş işi bir sonraki açılışta geri sunar; açık bir dosyada yapılan harici değişiklikler algılanır.
 
 ### 🧭 Konfor
-- Sistemini izleyen veya Ayarlar'dan seçilen 20 arayüz dili.
+- Sistemini izleyen veya Ayarlar'dan seçilen 22 arayüz dili.
 - Açık ve koyu temalar, birden çok pencere, gerçek tam ekran, her tür için ayrı ayarlı bir bildirim merkezi.
 - Erişilebilirlik gözetilerek yapıldı: her yerde klavye gezintisi, etiketli denetimler.
 

@@ -16,7 +16,7 @@ Leg je scherm vast, zet er een pijl in, maak privégegevens onleesbaar, voorzie 
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · **Nederlands** · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ Meestal heb je geen fotobewerker nodig. Je moet iemand **iets laten zien**: een 
 - 🎯 **Vanzelfsprekend.** Eén werkbalk, grote vriendelijke pijlen, geen lagenpaneel om te leren. Heb je Skitch gebruikt, dan ken je het al.
 - 🔒 **Privé.** Alles gebeurt op je eigen computer. Geen account, geen upload, geen abonnement. Verborgen delen worden in de pixels ingebrand en bij het exporteren gecontroleerd.
 - 📄 **Meer dan screenshots.** Zet aantekeningen in pdf's, verbeter een typefout in de eigen tekst van een pdf, blader door een hele map, vergelijk twee afbeeldingen, voer een snelle bewerking uit.
-- 🌍 **Overal.** Apps die vertrouwd aanvoelen op macOS, Windows en Linux, in 20 talen.
+- 🌍 **Overal.** Apps die vertrouwd aanvoelen op macOS, Windows en Linux, in 22 talen.
 - 💸 **Gratis en opensource.** Voor altijd.
 
 ## Een korte rondleiding
@@ -114,7 +114,7 @@ Meestal heb je geen fotobewerker nodig. Je moet iemand **iets laten zien**: een 
 - **Herstel na een crash** biedt niet-bewaard werk bij de volgende start opnieuw aan; externe wijzigingen aan een geopend bestand worden gedetecteerd.
 
 ### 🧭 Gebruiksgemak
-- 20 interfacetalen, volgens je systeem of te kiezen in de instellingen.
+- 22 interfacetalen, volgens je systeem of te kiezen in de instellingen.
 - Licht en donker thema, meerdere vensters, echt schermvullend werken, een meldingencentrum met instellingen per soort.
 - Gebouwd met toegankelijkheid in gedachten: toetsenbordbediening overal, voorzien van labels.
 

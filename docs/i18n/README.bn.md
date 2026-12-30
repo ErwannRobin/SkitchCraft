@@ -16,7 +16,7 @@
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · **বাংলা** · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@
 - 🎯 **সহজ।** টুলের একটিমাত্র সারি, বড় বড় বন্ধুসুলভ তীর, শেখার মতো কোনো লেয়ার প্যানেল নেই। Skitch ব্যবহার করে থাকলে এটা আপনার আগে থেকেই চেনা।
 - 🔒 **ব্যক্তিগত।** সবকিছু আপনার কম্পিউটারেই হয়। অ্যাকাউন্ট নেই, আপলোড নেই, সাবস্ক্রিপশন নেই। ঢেকে দেওয়া অংশ সরাসরি পিক্সেলে পাকাপাকিভাবে বসে যায় এবং এক্সপোর্টের সময় যাচাই করা হয়।
 - 📄 **স্ক্রিনশটের চেয়ে বেশি।** PDF-এ চিহ্ন দিন, PDF-এর নিজস্ব লেখার ভুল শুধরে নিন, পুরো ফোল্ডার ব্রাউজ করুন, দুটি ছবি তুলনা করুন, চটজলদি এডিট করুন।
-- 🌍 **সর্বত্র।** macOS, Windows ও Linux-এর জন্য নেটিভের মতো অনুভূতির অ্যাপ, ২০টি ভাষায়।
+- 🌍 **সর্বত্র।** macOS, Windows ও Linux-এর জন্য নেটিভের মতো অনুভূতির অ্যাপ, ২২টি ভাষায়।
 - 💸 **বিনামূল্যের ও ওপেন সোর্স।** চিরকাল।
 
 ## এক নজরে
@@ -114,7 +114,7 @@
 - **ক্র্যাশ রিকভারি** পরবর্তী চালুর সময় সংরক্ষণ না করা কাজ ফেরত দেওয়ার প্রস্তাব দেয়; খোলা ফাইলে বাইরে থেকে হওয়া পরিবর্তন শনাক্ত হয়।
 
 ### 🧭 স্বাচ্ছন্দ্য
-- ২০টি ইন্টারফেস ভাষা, আপনার সিস্টেম অনুযায়ী বা সেটিংসে বেছে নেওয়া।
+- ২২টি ইন্টারফেস ভাষা, আপনার সিস্টেম অনুযায়ী বা সেটিংসে বেছে নেওয়া।
 - লাইট ও ডার্ক থিম, একাধিক উইন্ডো, সত্যিকারের ফুল স্ক্রিন, প্রতিটি ধরনের আলাদা সেটিং সহ বিজ্ঞপ্তি কেন্দ্র।
 - অ্যাক্সেসিবিলিটির কথা মাথায় রেখে তৈরি: সর্বত্র কীবোর্ড নেভিগেশন, লেবেলযুক্ত কন্ট্রোল।
 

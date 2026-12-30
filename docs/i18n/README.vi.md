@@ -16,7 +16,7 @@ Chụp màn hình, thêm mũi tên, làm mờ thông tin riêng tư, chú thích
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · **Tiếng Việt** · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ Phần lớn thời gian bạn không cần một trình chỉnh sửa ảnh. B�
 - 🎯 **Dễ hiểu.** Một thanh công cụ duy nhất, mũi tên to thân thiện, không có bảng lớp nào phải học. Nếu bạn từng dùng Skitch thì đã biết cách dùng.
 - 🔒 **Riêng tư.** Mọi thứ diễn ra ngay trên máy của bạn. Không tài khoản, không tải lên, không đăng ký trả phí. Phần che được ghi thẳng vào điểm ảnh và được kiểm tra khi xuất.
 - 📄 **Hơn cả ảnh chụp màn hình.** Chú thích PDF, sửa lỗi chính tả ngay trong văn bản của PDF, duyệt cả một thư mục, so sánh hai bức ảnh, chỉnh sửa nhanh.
-- 🌍 **Ở mọi nơi.** Ứng dụng đúng chất bản địa trên macOS, Windows và Linux, với 20 ngôn ngữ.
+- 🌍 **Ở mọi nơi.** Ứng dụng đúng chất bản địa trên macOS, Windows và Linux, với 22 ngôn ngữ.
 - 💸 **Miễn phí và mã nguồn mở.** Mãi mãi.
 
 ## Tham quan nhanh
@@ -114,7 +114,7 @@ Phần lớn thời gian bạn không cần một trình chỉnh sửa ảnh. B�
 - **Khôi phục sau sự cố** trả lại phần việc chưa lưu ở lần mở tiếp theo; thay đổi từ bên ngoài đối với tệp đang mở cũng được phát hiện.
 
 ### 🧭 Tiện dụng
-- 20 ngôn ngữ giao diện, theo hệ thống của bạn hoặc chọn trong Cài đặt.
+- 22 ngôn ngữ giao diện, theo hệ thống của bạn hoặc chọn trong Cài đặt.
 - Giao diện sáng và tối, nhiều cửa sổ, toàn màn hình thực sự, trung tâm thông báo với cài đặt riêng cho từng loại.
 - Xây dựng với tiêu chí trợ năng: điều hướng bằng bàn phím ở mọi nơi, các điều khiển đều có nhãn.
 

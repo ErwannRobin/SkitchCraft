@@ -16,7 +16,7 @@
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · **ไทย** · [Українська](README.uk.md)
@@ -35,7 +35,7 @@
 - 🎯 **เข้าใจง่าย** แถบเครื่องมือเพียงแถบเดียว ลูกศรใหญ่ใช้งานง่าย ไม่มีแผงเลเยอร์ให้ต้องเรียนรู้ ถ้าเคยใช้ Skitch คุณก็ใช้เป็นแล้ว
 - 🔒 **เป็นส่วนตัว** ทุกอย่างเกิดขึ้นในคอมพิวเตอร์ของคุณ ไม่ต้องมีบัญชี ไม่ต้องอัปโหลด ไม่ต้องสมัครสมาชิก ส่วนที่ปิดบังจะถูกฝังลงในพิกเซลและตรวจสอบซ้ำตอนส่งออก
 - 📄 **มากกว่าภาพหน้าจอ** ใส่หมายเหตุลงใน PDF แก้คำผิดในข้อความของ PDF เอง เปิดดูทั้งโฟลเดอร์ เปรียบเทียบภาพสองภาพ และแก้ไขภาพได้อย่างรวดเร็ว
-- 🌍 **ใช้ได้ทุกที่** แอปที่ให้ความรู้สึกเป็นเนทีฟบน macOS, Windows และ Linux รองรับ 20 ภาษา
+- 🌍 **ใช้ได้ทุกที่** แอปที่ให้ความรู้สึกเป็นเนทีฟบน macOS, Windows และ Linux รองรับ 22 ภาษา
 - 💸 **ฟรีและโอเพนซอร์ส** ตลอดไป
 
 ## ชมภาพรวม
@@ -114,7 +114,7 @@
 - **การกู้คืนจากการแครช**จะนำงานที่ยังไม่ได้บันทึกกลับมาให้ในการเปิดแอปครั้งถัดไป และตรวจพบเมื่อไฟล์ที่เปิดอยู่ถูกเปลี่ยนจากภายนอก
 
 ### 🧭 ความสะดวกสบาย
-- 20 ภาษาของอินเทอร์เฟซ ตามระบบของคุณหรือเลือกเองในการตั้งค่า
+- 22 ภาษาของอินเทอร์เฟซ ตามระบบของคุณหรือเลือกเองในการตั้งค่า
 - ธีมสว่างและมืด หลายหน้าต่าง โหมดเต็มหน้าจอจริง ศูนย์การแจ้งเตือนที่ตั้งค่าแยกตามประเภทได้
 - สร้างโดยคำนึงถึงการเข้าถึง: ใช้คีย์บอร์ดนำทางได้ทุกที่ และตัวควบคุมทุกอย่างมีป้ายกำกับ
 

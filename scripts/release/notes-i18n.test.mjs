@@ -37,11 +37,12 @@ test("the glossary holds the app's words that the notes use, whole words only", 
 
 test("the languages are the app's locales but English", () => {
   const codes = languages();
-  assert.ok(codes.includes("fr") && codes.includes("zh") && !codes.includes("en") && !codes.includes("index"));
-  assert.equal(codes.length, 19);
+  assert.ok(codes.includes("fr") && codes.includes("zh") && codes.includes("zh-Hant") && codes.includes("pt-PT") && !codes.includes("en") && !codes.includes("index"));
+  assert.equal(codes.length, 21);
 });
 
 test("the published notes hold the English first, then each translation", () => {
   assert.deepEqual(notesJson(joinNotes(english, { fr: french }), "0.1.5"), { version: "0.1.5", notes: { en: english, fr: french } });
+  assert.deepEqual(notesJson(joinNotes(english, { "zh-Hant": french, "pt-PT": french }), "0.1.5").notes, { en: english, "zh-Hant": french, "pt-PT": french });
   assert.deepEqual(notesJson("", "0.1.5"), { version: "0.1.5", notes: {} });
 });

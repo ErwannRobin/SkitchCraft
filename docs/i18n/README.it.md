@@ -16,7 +16,7 @@ Cattura lo schermo, aggiungi una freccia, sfoca ciò che è privato, annota un P
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · **Italiano** · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ Il più delle volte non serve un editor di foto. Serve **mostrare qualcosa a qua
 - 🎯 **Intuitivo.** Una sola barra di strumenti, frecce grandi e simpatiche, nessun pannello dei livelli da imparare. Se hai usato Skitch, lo sai già usare.
 - 🔒 **Privato.** Tutto avviene sul tuo computer. Nessun account, nessun upload, nessun abbonamento. Le aree oscurate vengono impresse nei pixel e verificate all'esportazione.
 - 📄 **Più che screenshot.** Annota PDF, correggi un refuso nel testo stesso di un PDF, sfoglia un'intera cartella, confronta due immagini, fai una modifica al volo.
-- 🌍 **Ovunque.** App dall'aspetto nativo per macOS, Windows e Linux, in 20 lingue.
+- 🌍 **Ovunque.** App dall'aspetto nativo per macOS, Windows e Linux, in 22 lingue.
 - 💸 **Gratuito e open source.** Per sempre.
 
 ## Una rapida panoramica
@@ -114,7 +114,7 @@ Il più delle volte non serve un editor di foto. Serve **mostrare qualcosa a qua
 - Il **ripristino dopo un arresto anomalo** ti restituisce il lavoro non salvato al successivo avvio; le modifiche esterne a un file aperto vengono rilevate.
 
 ### 🧭 Comodità
-- 20 lingue dell'interfaccia, che seguono il sistema o si scelgono in Impostazioni.
+- 22 lingue dell'interfaccia, che seguono il sistema o si scelgono in Impostazioni.
 - Temi chiaro e scuro, più finestre, vero schermo intero, un centro notifiche con impostazioni per tipo.
 - Pensato con l'accessibilità in mente: navigazione da tastiera ovunque, controlli con etichetta.
 

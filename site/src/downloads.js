@@ -74,7 +74,7 @@ export async function readNotes(bucket, version) {
     const notes = JSON.parse(await object.text())?.notes;
     if (!notes || typeof notes !== "object" || Array.isArray(notes)) return {};
     return Object.fromEntries(Object.entries(notes).flatMap(([code, text]) =>
-      /^[a-z]{2,3}$/.test(code) && typeof text === "string" && text.trim() ? [[code, text.trim()]] : []));
+      /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) && typeof text === "string" && text.trim() ? [[code, text.trim()]] : []));
   } catch {
     return {};
   }

@@ -16,7 +16,7 @@ Tangkap layar, tambahkan panah, samarkan yang privat, beri anotasi pada PDF, lal
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
 [![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
-![Languages](https://img.shields.io/badge/languages-20-f0326e)
+![Languages](https://img.shields.io/badge/languages-22-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
 [English](../../README.md) · [中文](README.zh.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt.md) · [বাংলা](README.bn.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · **Bahasa Indonesia** · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [ไทย](README.th.md) · [Українська](README.uk.md)
@@ -35,7 +35,7 @@ Sering kali Anda tidak butuh editor foto. Anda butuh **menunjukkan sesuatu kepad
 - 🎯 **Jelas.** Satu baris alat, panah besar yang ramah, tanpa panel layer yang harus dipelajari. Jika Anda pernah memakai Skitch, Anda sudah tahu cara memakainya.
 - 🔒 **Privat.** Semuanya terjadi di komputer Anda. Tanpa akun, tanpa unggahan, tanpa langganan. Bagian yang disamarkan dibakar langsung ke piksel dan diperiksa saat ekspor.
 - 📄 **Lebih dari sekadar tangkapan layar.** Beri anotasi pada PDF, perbaiki salah ketik di teks PDF itu sendiri, jelajahi satu folder penuh, bandingkan dua gambar, lakukan edit cepat.
-- 🌍 **Di mana saja.** Aplikasi yang terasa native di macOS, Windows, dan Linux, dalam 20 bahasa.
+- 🌍 **Di mana saja.** Aplikasi yang terasa native di macOS, Windows, dan Linux, dalam 22 bahasa.
 - 💸 **Gratis dan open source.** Selamanya.
 
 ## Sekilas tur
@@ -114,7 +114,7 @@ Sering kali Anda tidak butuh editor foto. Anda butuh **menunjukkan sesuatu kepad
 - **Pemulihan saat crash** mengembalikan pekerjaan yang belum disimpan pada peluncuran berikutnya; perubahan eksternal pada file yang terbuka juga terdeteksi.
 
 ### 🧭 Kenyamanan
-- 20 bahasa antarmuka, mengikuti sistem Anda atau dipilih di Pengaturan.
+- 22 bahasa antarmuka, mengikuti sistem Anda atau dipilih di Pengaturan.
 - Tema terang dan gelap, banyak jendela, layar penuh sejati, pusat notifikasi dengan pengaturan per jenis.
 - Dibuat dengan memperhatikan aksesibilitas: navigasi keyboard di mana-mana, kontrol berlabel.
 
