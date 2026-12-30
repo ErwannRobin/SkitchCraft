@@ -84,7 +84,7 @@ export type Annotation =
   | { kind: 'highlight'; id: string; bounds: Rect; color: Color; rotation?: number;
       /** Makes it a link note, not something the user sees (see `LinkNote`). */
       link?: LinkNote }
-  | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' | 'erase'; /** pixelate / erase; default rect */ shape?: 'rect' | 'ellipse' }
+  | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' | 'blur' | 'erase'; /** not for solid; default rect */ shape?: 'rect' | 'ellipse' }
   | { kind: 'pen'; id: string; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color; draft?: number }
   /** A pasted or lifted picture drawn over the base image, stretched to `bounds`. `src` is a `data:image/png;base64,` URL.
    * `opacity` 0..1 (absent = 1). Pivot: center of `bounds`. See docs/layers-selection.md. */

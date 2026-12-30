@@ -9,12 +9,12 @@ import type { Rect } from '../lib/types';
  * `s` (a reduced frame of an animation rounds its width and its height apart). The scale has to be the one the copy
  * was made with: pixel i of it is made of the picture px i / s to (i + 1) / s. */
 export interface Pixels { px: Uint8ClampedArray; rw: number; rh: number; lx0: number; ly0: number; s: number; sy?: number }
-/** What a pixelate or "remove" redaction shows: `data` (dw x dh, straight RGBA) stretched over the box x, y, w, h
+/** What a pixelate, blur or "remove" redaction shows: `data` (dw x dh, straight RGBA) stretched over the box x, y, w, h
  * (document px). */
 export interface Fill { data: Uint8ClampedArray; dw: number; dh: number; x: number; y: number; w: number; h: number }
 /** A redaction to burn in. `fill`: what it shows (not for a solid block, which is black); without one the area is
  * emptied, so it shows nothing rather than the picture. `round`: only the ellipse inscribed in `bounds`. */
-export interface Burn { bounds: Rect; method: 'solid' | 'pixelate' | 'erase'; round?: boolean; fill?: Fill | null }
+export interface Burn { bounds: Rect; method: 'solid' | 'pixelate' | 'blur' | 'erase'; round?: boolean; fill?: Fill | null }
 
 /** The whole pixels a redaction with `bounds` hides (document px, x1 and y1 excluded), as the exporter snaps them:
  * outward, a negative size turned round. Null when it hides nothing (or is not made of numbers). */
@@ -26,7 +26,7 @@ export function hiddenArea(b: Rect): { x0: number; y0: number; x1: number; y1: n
 }
 
 /**
- * Burns `burns` into `p`, in the exporter's order: pixelate and "remove" first (in list order), then the solid blocks,
+ * Burns `burns` into `p`, in the exporter's order: pixelate, blur and "remove" first (in list order), then the solid blocks,
  * which always win. Every pixel of `p` that holds a part of a hidden area is replaced. In a coarser copy that is every
  * pixel that can hold one (`reach`): rather one too many than one too few.
  */

@@ -15,8 +15,14 @@ export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'triangle' | 'line';
 /** `smart`: a free drawing that becomes a clean arrow, rectangle, ellipse or triangle when it is recognized (annotate/recognize.ts). */
 export type PenVariant = 'pen' | 'highlighter' | 'smart';
-/** Obscure tool: pixelate or remove (blend of the surrounding colors), each as a rectangle or an ellipse. */
-export type RedactVariant = 'pixelate' | 'round' | 'erase' | 'eraseRound';
+/** Obscure tool: pixelate, blur or remove (blend of the surrounding colors), each as a rectangle or an ellipse. */
+export type RedactVariant = 'pixelate' | 'round' | 'blur' | 'blurRound' | 'erase' | 'eraseRound';
+export type RedactEffect = 'pixelate' | 'blur' | 'erase';
+/** The variant with this effect and shape. */
+export const redactVariant = (effect: RedactEffect, round: boolean): RedactVariant => (!round ? effect : effect === 'pixelate' ? 'round' : effect === 'blur' ? 'blurRound' : 'eraseRound');
+/** What a variant draws. */
+export const redactOf = (v: RedactVariant): { method: RedactEffect; shape: 'rect' | 'ellipse' } =>
+  ({ method: v.startsWith('erase') ? 'erase' : v.startsWith('blur') ? 'blur' : 'pixelate', shape: v === 'round' || v.endsWith('Round') ? 'ellipse' : 'rect' });
 export type SizeId = 's' | 'm' | 'l' | 'xl' | 'xxl';
 
 export interface ToolStyle {

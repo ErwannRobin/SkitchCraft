@@ -113,18 +113,20 @@ pub enum RedactionMethod {
     Solid,
     /// Block averaging (obscure, not secure).
     Pixelate,
+    /// The same block averages as `Pixelate`, blended smoothly into each other (obscure, not secure).
+    Blur,
     /// Makes the content disappear: a smooth blend of the colors around the area replaces it.
     Erase,
 }
 
-/// Outline of a pixelated area.
+/// Outline of a pixelated, blurred or erased area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RedactionShape {
     /// The whole rectangle.
     #[default]
     Rect,
-    /// The ellipse inscribed in the rectangle (pixelate only; solid redactions stay rectangular).
+    /// The ellipse inscribed in the rectangle (solid redactions stay rectangular).
     Ellipse,
 }
 
@@ -440,7 +442,7 @@ pub enum Annotation {
         bounds: Rect,
         /// Method.
         method: RedactionMethod,
-        /// Outline (pixelate only).
+        /// Outline (not for solid).
         #[serde(default)]
         shape: RedactionShape,
     },

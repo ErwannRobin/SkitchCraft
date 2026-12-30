@@ -4,7 +4,7 @@
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, STAMPS, fillFor, shapeFillOf, shapeFillPatch, shapeFills, sizeVariant, takesFill, type AnnotatorApi, type PlaceItem, type ShapeFill, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, STAMPS, fillFor, redactVariant, shapeFillOf, shapeFillPatch, shapeFills, sizeVariant, takesFill, type AnnotatorApi, type PlaceItem, type RedactEffect, type ShapeFill, type StampId } from '../annotate/toolState';
 import { dimLayer, dimSlider } from '../annotate/spotlight';
 import { clampZoom, isMagnifier, zoomSlider, zoomsLabel } from '../annotate/magnifier';
 import { SCALE_CHOICES, TOLERANCE, clampTolerance, formatLength } from '../annotate/ruler';
@@ -458,22 +458,21 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
         onPick={(c) => annot.updateSelected((a) => (a.kind === 'text' ? { ...a, background: c } : a))} />}
       {!simple && sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
       {redaction && (() => {
-        const round = redaction.shape === 'ellipse', erase = redaction.method === 'erase';
-        const set = (patch: { shape?: 'rect' | 'ellipse'; method?: 'pixelate' | 'erase' }) =>
+        const round = redaction.shape === 'ellipse', effect = redaction.method === 'solid' ? 'pixelate' : redaction.method;
+        const set = (patch: { shape?: 'rect' | 'ellipse'; method?: RedactEffect }) =>
           annot.updateSelected((a) => (a.kind === 'redaction' && a.method !== 'solid' ? { ...a, ...patch } : a));
-        const glyph = (e: boolean, r: boolean) => REDACT_GLYPH[e ? (r ? 'eraseRound' : 'erase') : (r ? 'round' : 'pixelate')];
         return (
           <>
             <div className="ctx-group" role="radiogroup" aria-label={t('Effect')}>
-              {([false, true] as const).map((e) => (
-                <button key={String(e)} type="button" role="radio" aria-checked={erase === e} className="ctx-icon" title={t(e ? 'Remove' : 'Pixelate')} aria-label={t(e ? 'Remove' : 'Pixelate')}
-                  onClick={() => set({ method: e ? 'erase' : 'pixelate' })}><GlyphIcon g={glyph(e, round)} size={18} /></button>
+              {([['pixelate', 'Pixelate'], ['blur', 'Blur'], ['erase', 'Remove']] as const).map(([e, name]) => (
+                <button key={e} type="button" role="radio" aria-checked={effect === e} className="ctx-icon" title={t(name)} aria-label={t(name)}
+                  onClick={() => set({ method: e })}><GlyphIcon g={REDACT_GLYPH[redactVariant(e, round)]} size={18} /></button>
               ))}
             </div>
             <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
               {(['rect', 'ellipse'] as const).map((sh) => (
                 <button key={sh} type="button" role="radio" aria-checked={(redaction.shape ?? 'rect') === sh} className="ctx-icon" title={t(sh === 'rect' ? 'Rectangle' : 'Round')} aria-label={t(sh === 'rect' ? 'Rectangle' : 'Round')}
-                  onClick={() => set({ shape: sh })}><GlyphIcon g={glyph(erase, sh === 'ellipse')} size={18} /></button>
+                  onClick={() => set({ shape: sh })}><GlyphIcon g={REDACT_GLYPH[redactVariant(effect, sh === 'ellipse')]} size={18} /></button>
               ))}
             </div>
           </>

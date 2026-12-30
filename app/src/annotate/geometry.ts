@@ -523,11 +523,11 @@ export function hitTopmost(list: Annotation[], p: Point, tol: number, measure: M
 }
 
 /**
- * Image layers are part of the picture: they go first (array order), then the redactions (pixelate previews, then solid
+ * Image layers are part of the picture: they go first (array order), then the redactions (pixelate, blur and "remove" previews, then solid
  * blocks, solid always wins), then everything else in order.
  */
 export function paintOrder(list: Annotation[]): Annotation[] {
-  const rank = (a: Annotation) => (a.kind === 'image' ? 0 : a.kind === 'redaction' ? (a.method === 'pixelate' ? 1 : 2) : 3);
+  const rank = (a: Annotation) => (a.kind === 'image' ? 0 : a.kind === 'redaction' ? (a.method === 'solid' ? 2 : 1) : 3);
   return [...list].sort((a, b) => rank(a) - rank(b)); // stable: array order within a rank
 }
 

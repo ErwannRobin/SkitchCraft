@@ -25,6 +25,7 @@ const FILL_LABEL: Record<ShapeFill, string> = { outline: 'Outline', filled: 'Fil
 const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }, { id: 'smart', label: 'Smart draw' }];
 const REDACTS: { id: RedactVariant; label: string }[] = [
   { id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' },
+  { id: 'blur', label: 'Obscure: rectangle (blur, not secure)' }, { id: 'blurRound', label: 'Obscure: round (blur, not secure)' },
   { id: 'erase', label: 'Remove: rectangle (blend of the colors around)' }, { id: 'eraseRound', label: 'Remove: round (blend of the colors around)' },
 ];
 

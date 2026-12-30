@@ -83,12 +83,12 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
     const list = annotations.filter((a): a is Redaction => a.kind === 'redaction');
     return draftRedaction ? [...list, draftRedaction] : list;
   }, [annotations, draftRedaction]);
-  // where the draft goes in paint order: after the last image layer and the last pixelate (pixelate draft) or the last
+  // where the draft goes in paint order: after the last image layer and the last one that is not solid (draft of such a redaction) or the last
   // redaction (solid draft)
   const solidDraft = draftRedaction?.method === 'solid';
   const lastRedaction = useMemo(() => {
     let at = -1;
-    ordered.forEach((a, i) => { if (a.kind === 'image' || (a.kind === 'redaction' && (solidDraft || a.method === 'pixelate'))) at = i; });
+    ordered.forEach((a, i) => { if (a.kind === 'image' || (a.kind === 'redaction' && (solidDraft || a.method !== 'solid'))) at = i; });
     return at;
   }, [ordered, solidDraft]);
   // everything drawn, from the bottom up; a magnifier draws what is behind it a second time, enlarged

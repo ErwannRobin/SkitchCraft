@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { EMPTY_HISTORY, historyPush, historyUndo } from './history';
-import { STAMPS, TRANSPARENT, stepSizeId, type PlaceItem } from './toolState';
+import { STAMPS, TRANSPARENT, stepSizeId, type PlaceItem, redactOf } from './toolState';
 import { armedOfKind, armedShowsKind, boxShapeOf, convertBoxShape, fillAnnotation, highlightAnnotation, restyleAnnotation, stampOfKind, stampShowsKind, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
@@ -173,6 +173,11 @@ describe('stepAnnotationSize (Shift + wheel on a selection)', () => {
     expect(stepAnnotationSize(small, -1, base)).toBe(small);
     const box: Annotation = { kind: 'redaction', id: 'x', bounds: { x: 0, y: 0, width: 4, height: 4 }, method: 'pixelate' };
     expect(stepAnnotationSize(box, 1, base)).toBe(box);
+  });
+  it('makes the obscure variant of an element the one for the next, and draws the same again', () => {
+    for (const v of ['pixelate', 'round', 'blur', 'blurRound', 'erase', 'eraseRound'] as const) {
+      expect(toolStyleFromAnnotation({ kind: 'redaction', id: 'x', bounds: { x: 0, y: 0, width: 4, height: 4 }, ...redactOf(v) }, base).redact).toBe(v);
+    }
   });
 });
 

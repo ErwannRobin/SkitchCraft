@@ -1,11 +1,11 @@
-// Live preview of an obscured area (pixelated squares, or "removed": a blend of the colors around it), computed from
+// Live preview of an obscured area (pixelated squares, the same blurred, or "removed": a blend of the colors around it), computed from
 // the image's own tiles so it matches the export. Tiles are cached and shared, so once they are loaded the preview
 // follows the pointer frame by frame; while the first tiles load, the last preview stays (stretched) instead of a
 // placeholder.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { Annotation, ImageSummary, Rect } from '../lib/types';
 import { annotationBounds, pivotOf, snapRect } from './geometry';
-import { blockAverages, blockSizeFor, eraseFill, eraseFillRound, pickLevel } from './pixelate';
+import { blockAverages, blockSizeFor, blurBlocks, eraseFill, eraseFillRound, pickLevel } from './pixelate';
 import { burnRedactions, hiddenArea, spread, type Burn, type Fill } from './patch';
 import { patchLoading, patchWaiting } from './patchPending';
 import { pngDataUrl, storedPng } from './storedPng';
@@ -13,7 +13,9 @@ import type { AnimationPlayer, FrameData } from './animationPlayer';
 
 export type Fetch = (docId: number, level: number, col: number, row: number, signal?: AbortSignal) => Promise<ArrayBuffer>;
 export type FetchRef = MutableRefObject<Fetch | undefined>;
-export type RedactMode = 'pixelate' | 'erase';
+export type RedactMode = 'pixelate' | 'blur' | 'erase';
+/** A blurred area is made of this many pixels for each block, on each side, and at most BLUR_MAX across; the browser smooths between them. */
+const BLUR_SUB = 8, BLUR_MAX = 4096;
 export type ImageLayer = Extract<Annotation, { kind: 'image' }>;
 export type Redaction = Extract<Annotation, { kind: 'redaction' }>;
 /** What an obscured area shows, and the same as a picture (`url`). */
@@ -168,8 +170,12 @@ function compute(fetch: Fetch, job: Job, frame: FrameData | null): (Fill & { smo
   const g = raw.ready ? withLayers(raw, job.layers) : raw;
   if (!g.ready) return { wait: g.wait };
   const { region, mode, block } = job;
-  if (mode === 'pixelate') {
-    const { bw, bh, data } = blockAverages(g.px, g.rw, g.rh, g.lx0, g.ly0, g.s, region, block);
+  if (mode !== 'erase') {
+    const blocks = blockAverages(g.px, g.rw, g.rh, g.lx0, g.ly0, g.s, region, block), { bw, bh, data } = blocks;
+    if (mode === 'blur') {
+      const b = blurBlocks(blocks, Math.max(1, Math.min(BLUR_SUB, block, Math.floor(BLUR_MAX / Math.max(bw, bh)))));
+      return { data: b.data, dw: b.w, dh: b.h, x: region.x, y: region.y, w: bw * block, h: bh * block, smooth: true };
+    }
     return { data, dw: bw, dh: bh, x: region.x, y: region.y, w: bw * block, h: bh * block, smooth: false };
   }
   // erase: the area in level pixels, framed by the row / column just outside it when the image has one
@@ -322,7 +328,7 @@ export function buildPatch(fetch: Fetch, doc: ImageSummary, plan: PatchPlan, fra
   const burns: Burn[] = [], waits: Promise<unknown>[] = [];
   for (const a of plan.hidden) {
     if (a.method === 'solid') { burns.push({ bounds: a.bounds, method: 'solid' }); continue; }
-    const { job: j, key } = redactionJob(doc, a.bounds, a.method === 'erase' ? 'erase' : 'pixelate', a.shape === 'ellipse', plan.all, fi);
+    const { job: j, key } = redactionJob(doc, a.bounds, a.method, a.shape === 'ellipse', plan.all, fi);
     // what the redaction itself shows on the picture (its own preview, when it is built already)
     const fill = done.get(key) ?? (j.region.width >= 1 && j.region.height >= 1 ? compute(fetch, j, frame) : null);
     if (fill && 'wait' in fill) { waits.push(fill.wait); continue; }

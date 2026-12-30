@@ -41,6 +41,29 @@ export function blockAverages(src: Uint8ClampedArray, w: number, h: number, ox: 
   return { bw, bh, data: out };
 }
 
+/** The four blocks (of `count`) a blur mixes at `u` (in blocks, from the start of the area) and their weights: a cubic
+ *  B-spline over the centers of the blocks (mirrors `spline_weights` in sc-annotate). */
+function splineWeights(u: number, count: number): [number, number][] {
+  const v = u - 0.5, first = Math.floor(v), t = v - first;
+  return [(1 - t) ** 3, 3 * t ** 3 - 6 * t * t + 4, -3 * t ** 3 + 3 * t * t + 3 * t + 1, t ** 3]
+    .map((w, k) => [Math.min(Math.max(first - 1 + k, 0), count - 1), w / 6]);
+}
+
+/** Blur: the block averages blended smoothly into each other, `sub` x `sub` pixels for each block. It holds nothing more than the blocks do. */
+export function blurBlocks({ bw, bh, data }: { bw: number; bh: number; data: Uint8ClampedArray }, sub: number): { w: number; h: number; data: Uint8ClampedArray } {
+  const w = bw * sub, h = bh * sub, out = new Uint8ClampedArray(w * h * 4);
+  const across = Array.from({ length: w }, (_, x) => splineWeights((x + 0.5) / sub, bw)), down = Array.from({ length: h }, (_, y) => splineWeights((y + 0.5) / sub, bh));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4;
+    for (let k = 0; k < 4; k++) {
+      let v = 0;
+      for (const [j, wy] of down[y]) for (const [i, wx] of across[x]) v += data[(j * bw + i) * 4 + k] * wx * wy;
+      out[o + k] = v;
+    }
+  }
+  return { w, h, data: out };
+}
+
 type Px = [number, number, number, number];
 /** One side of the frame around an erased area, lightly smoothed (mirrors `erase_side`). */
 function smoothSide(raw: Px[]): Px[] {
