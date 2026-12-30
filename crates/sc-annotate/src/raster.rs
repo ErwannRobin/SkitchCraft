@@ -625,7 +625,7 @@ fn polys<L: AsRef<[Point]>>(lines: &[L], close: bool) -> Option<sk::Path> {
 /// Renders `annotations` onto `pixels` (RGBA8, straight alpha, tightly packed,
 /// modified in place).
 ///
-/// Pass 0 draws the image layers (array order), which are part of the picture; pass 1 applies every pixelate and then
+/// Pass 0 draws the image layers (array order), which are part of the picture; pass 1 applies every pixelate, blur and erase and then
 /// every solid redaction (array order each) and then verifies every solid one; pass 2 draws all other annotations in
 /// array order, so a redaction never alters an annotation. The spotlights share one dim layer, drawn in pass 2 just under
 /// the first of them ([`dim_layer_at`]): it darkens what was drawn before it, once, with a hole for every spotlight.
@@ -718,7 +718,7 @@ fn render_impl(
             draw_one(&mut cv, a, fonts, &mut report, &mut warned_font);
         }
     }
-    // Pixelate first, then solid, so a solid redaction always wins where they overlap.
+    // Pixelate, blur and erase first, then solid, so a solid redaction always wins where they overlap.
     for pass_solid in [false, true] {
         for a in annotations {
             let Annotation::Redaction {
@@ -2383,7 +2383,7 @@ fn redact(
 ) -> Draw {
     let solid = matches!(method, RedactionMethod::Solid);
     let (x, y, bw, bh) = normalize(bounds);
-    // Round pixelation: only pixels whose center lies in the inscribed ellipse change.
+    // Round: only pixels whose center lies in the inscribed ellipse change.
     let (ecx, ecy, erx, ery) = (x + bw / 2.0, y + bh / 2.0, bw / 2.0, bh / 2.0);
     let inside = |px: usize, py: usize| {
         let dx = (px as f64 + 0.5 - ecx) / erx;
@@ -2438,45 +2438,101 @@ fn redact(
                 erase_fill(data, stride, w, h, (x0, y0, x1, y1));
             }
         }
-        RedactionMethod::Pixelate => {
+        RedactionMethod::Pixelate | RedactionMethod::Blur => {
             let span = (x1 - x0).max(y1 - y0);
             // squares follow the smaller side, so a thin strip still gets several rows
             let want = (bw.min(bh) / 6.0).ceil().max(4.0);
             let block = want.min(span as f64).max(1.0) as usize;
-            let mut by = y0;
-            while by < y1 {
-                let ey = by.saturating_add(block).min(y1);
-                let mut bx = x0;
-                while bx < x1 {
-                    let ex = bx.saturating_add(block).min(x1);
-                    let n = ((ex - bx) * (ey - by)) as u64;
-                    let mut sum = [0u64; 4];
-                    for y in by..ey {
-                        for px in data[y * stride + bx * 4..y * stride + ex * 4]
-                            .as_chunks::<4>()
-                            .0
-                        {
-                            for k in 0..4 {
-                                sum[k] += px[k] as u64;
-                            }
-                        }
+            let area = (x0, y0, x1, y1);
+            let (cols, blocks) = block_averages(data, stride, area, block);
+            let smooth = matches!(method, RedactionMethod::Blur);
+            let across = smooth.then(|| spline_weights(x1 - x0, block, cols));
+            let down = smooth.then(|| spline_weights(y1 - y0, block, blocks.len() / cols));
+            for y in y0..y1 {
+                let row = &mut data[y * stride + x0 * 4..y * stride + x1 * 4];
+                for (i, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    if round && !inside(x0 + i, y) {
+                        continue;
                     }
-                    let avg = sum.map(|s| ((s + n / 2) / n) as u8);
-                    for y in by..ey {
-                        let row = &mut data[y * stride + bx * 4..y * stride + ex * 4];
-                        for (i, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                            if !round || inside(bx + i, y) {
-                                px.copy_from_slice(&avg);
-                            }
-                        }
-                    }
-                    bx = ex;
+                    *px = match (&across, &down) {
+                        (Some(a), Some(d)) => blend_blocks(&blocks, cols, &a[i], &d[y - y0]),
+                        _ => blocks[(y - y0) / block * cols + i / block],
+                    };
                 }
-                by = ey;
             }
         }
     }
     Draw::Done
+}
+
+/// The mean color of each `block` x `block` square of `area` (x0, y0, x1, y1), row by row, and the number of columns.
+/// The last column and row can be narrower.
+fn block_averages(
+    data: &[u8],
+    stride: usize,
+    (x0, y0, x1, y1): (usize, usize, usize, usize),
+    block: usize,
+) -> (usize, Vec<[u8; 4]>) {
+    let mut out = Vec::new();
+    for by in (y0..y1).step_by(block) {
+        let ey = by.saturating_add(block).min(y1);
+        for bx in (x0..x1).step_by(block) {
+            let ex = bx.saturating_add(block).min(x1);
+            let n = ((ex - bx) * (ey - by)) as u64;
+            let mut sum = [0u64; 4];
+            for y in by..ey {
+                for px in data[y * stride + bx * 4..y * stride + ex * 4]
+                    .as_chunks::<4>()
+                    .0
+                {
+                    for k in 0..4 {
+                        sum[k] += px[k] as u64;
+                    }
+                }
+            }
+            out.push(sum.map(|s| ((s + n / 2) / n) as u8));
+        }
+    }
+    ((x1 - x0).div_ceil(block), out)
+}
+
+/// For each of `len` pixels along one axis, the four blocks (of `count`) that a blur mixes there and their weights: a
+/// cubic B-spline over the centers of the blocks (mirrors `splineWeights` in app/src/annotate/pixelate.ts).
+fn spline_weights(len: usize, block: usize, count: usize) -> Vec<[(usize, f32); 4]> {
+    (0..len)
+        .map(|i| {
+            let u = (i as f32 + 0.5) / block as f32 - 0.5;
+            let (first, t) = (u.floor() as i64 - 1, u - u.floor());
+            let w = [
+                (1.0 - t).powi(3),
+                3.0 * t.powi(3) - 6.0 * t * t + 4.0,
+                -3.0 * t.powi(3) + 3.0 * t * t + 3.0 * t + 1.0,
+                t.powi(3),
+            ];
+            [0, 1, 2, 3].map(|k| {
+                let at = (first + k as i64).clamp(0, count as i64 - 1);
+                (at as usize, w[k] / 6.0)
+            })
+        })
+        .collect()
+}
+
+/// The color of a blurred pixel: the blocks around it, by weight.
+fn blend_blocks(
+    blocks: &[[u8; 4]],
+    cols: usize,
+    across: &[(usize, f32); 4],
+    down: &[(usize, f32); 4],
+) -> [u8; 4] {
+    let mut acc = [0f32; 4];
+    for (row, wy) in down {
+        for (col, wx) in across {
+            for (a, v) in acc.iter_mut().zip(blocks[row * cols + col]) {
+                *a += v as f32 * wx * wy;
+            }
+        }
+    }
+    acc.map(|v| v.round() as u8)
 }
 
 type Px = [f32; 4];

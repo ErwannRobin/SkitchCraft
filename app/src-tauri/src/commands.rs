@@ -4912,6 +4912,26 @@ pub async fn recognize_text(
     blocking(move || recognize_text_impl(&state, doc_id)).await
 }
 
+/// The faces of a picture, found on device (Apple Vision), in pixels of the picture.
+fn detect_faces_impl(
+    state: &AppState,
+    doc_id: u64,
+) -> Result<Vec<sc_edit::vision::FaceBox>, CmdError> {
+    let r = state.store.full_image(doc_id)?;
+    let img = sc_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
+        .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))?;
+    sc_edit::vision::detect_faces(&img).map_err(|e| CmdError::new("unavailable", e.to_string()))
+}
+
+#[tauri::command]
+pub async fn detect_faces(
+    state: Shared<'_>,
+    doc_id: u64,
+) -> Result<Vec<sc_edit::vision::FaceBox>, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || detect_faces_impl(&state, doc_id)).await
+}
+
 /// The QR codes and barcodes of a picture, read on device (the same decoder on every platform).
 fn read_codes_impl(
     state: &AppState,

@@ -18,7 +18,7 @@
 // The cases:
 //   1. a second file: a first document of another picture with the same objects is opened and shown, then the one
 //      checked; nothing of the first may be in the export of the second;
-//   2. every redaction: solid, pixelated and "remove", as a box and as an ellipse (one of them thin), a solid one over
+//   2. every redaction: solid, pixelated, blurred and "remove", as a box and as an ellipse (one of them thin), a solid one over
 //      a pasted layer, one under a turned round magnifier, and one under four magnifiers on top of each other. Every pixel
 //      of the export is read;
 //   3. after edits: a magnifier moved (exported so), put back with undo, a redaction moved and put back with undo;
@@ -63,6 +63,8 @@ const objects = [
   magnifier('m7', [230, 300], [160, 48], 2), // the thin round one
   magnifier('m8', [230, 400], [100, 70], 1.5, { kind: 'ellipse', rotation: 30 }), // a turned ellipse
   magnifier('m9', [510, 435], [100, 80], 2), // a redaction that sticks out above and below it
+  magnifier('m10', [360, 492], [120, 80], 2), // the blurred one
+  magnifier('m11', [622, 492], [128, 80], 2), // the round blurred one
   magnifier('n1', [500, 195], [120, 100], 1.5), // four on top of each other: each shows those under it
   magnifier('n2', [500, 195], [160, 140], 1.5),
   magnifier('n3', [500, 195], [200, 180], 1.5),
@@ -78,6 +80,8 @@ const objects = [
   redaction('r8', [215, 390, 30, 20], 'solid'),
   redaction('r9', [500, 380, 20, 110], 'solid'),
   redaction('r10', [480, 180, 40, 30], 'solid'),
+  redaction('r11', [340, 480, 40, 24], 'blur'), // the same squares, blended
+  redaction('r12', [600, 480, 44, 24], 'blur', 'ellipse'),
 ];
 const lenses = objects.filter((a) => a.magnify);
 /** What is painted under the redactions: each hidden area in a hidden color, up to its last hidden pixel. */
@@ -91,6 +95,8 @@ const hiddenPaint = [
   { box: [215, 390, 30, 20], color: CYAN },
   { box: [500, 380, 20, 110], color: MAGENTA },
   { box: [480, 180, 40, 30], color: CYAN },
+  { checker: [340, 480, 40, 24] },
+  { ellipse: [600, 480, 44, 24], quads: true },
 ];
 const layerPaint = [{ box: [10, 10, 40, 30], color: CYAN }];
 const samples = {
@@ -99,6 +105,7 @@ const samples = {
   'm4: the "remove" redaction': { at: [80, 300], shows: GROUND }, 'm5: the round "remove" redaction': { at: [80, 415], shows: GROUND }, 'm6: the round pixelated redaction': { at: [230, 200], shows: MEAN },
   'm7: the thin round redaction': { at: [230, 300], shows: GROUND }, 'm8: the solid redaction': { at: [230, 400], shows: BLACK }, 'm9: enlarged': { at: [493, 435], shows: BLACK },
   'the redaction beside m9': { at: [510, 385], shows: BLACK }, 'n4: the redaction': { at: [500, 195], shows: BLACK }, 'n4: enlarged at least twice': { at: [460, 195], shows: BLACK }, 'n4: the picture around it': { at: [385, 90], shows: GROUND },
+  'the blurred redaction': { at: [360, 492], shows: MEAN }, 'the blurred redaction, enlarged': { at: [330, 492], shows: MEAN }, 'the round blurred redaction': { at: [622, 492], shows: MEAN },
   'the picture': { at: [700, 300], shows: GROUND },
   // smoothing across the edge of the solid redaction (between the centers of the rows 59 and 60) blends the picture
   // with the black of the redaction, as the desktop exporter does: a quarter and three quarters of the way

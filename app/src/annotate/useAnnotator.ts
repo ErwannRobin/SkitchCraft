@@ -41,7 +41,7 @@ import type { Fetch } from './PixelatePreview';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCenter, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, topCornerAt, type HandleDrag, type HandleKind,
 } from './selection';
-import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, borderFor, highlightInk, sizeVariant, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
+import { ADVANCED_TOOLS, DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, borderFor, highlightInk, redactOf, sizeVariant, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
@@ -355,7 +355,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         const bounds = docR.current ? clipRectToDoc(normRect(a, b), docR.current) : normRect(a, b);
         // the live drawing overlay has no pixels under it to blur: it covers with a solid box
         if (docR.current?.format === 'live') return { kind: 'redaction', id, bounds, method: 'solid' };
-        return { kind: 'redaction', id, bounds, method: s.redact.startsWith('erase') ? 'erase' : 'pixelate', shape: s.redact === 'round' || s.redact === 'eraseRound' ? 'ellipse' : 'rect' };
+        return { kind: 'redaction', id, bounds, ...redactOf(s.redact) };
       }
       default: return null;
     }

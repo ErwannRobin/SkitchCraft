@@ -92,7 +92,8 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Unlimited undo**, plus an **action history** timeline: jump back to any step, or fork a past version into a new window.
 
 ### 🕶️ Redact safely
-- **Pixelate**, **solid block** or **erase**, in rectangles or ellipses, with a live preview.
+- **Pixelate**, **blur**, **solid block** or **erase**, in rectangles or ellipses, with a live preview.
+- **Redact sensitive info** finds e-mail addresses, phone numbers, card numbers, IBANs, keys and passwords, and faces, and hides the ones you accept: solid blocks over cards, keys and passwords, pixels over the rest (faces in an oval). Advanced mode can change this for each group. It works on any picture on macOS, and on the text of PDFs with real text everywhere. It can miss some: always check the picture yourself.
 - Redactions are **burned into the exported pixels and verified**, never left as a removable layer. Saving an editable document that still holds the hidden pixels shows a privacy warning.
 
 ### 📄 PDFs

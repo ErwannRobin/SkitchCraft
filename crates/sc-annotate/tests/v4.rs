@@ -49,6 +49,57 @@ fn round_pixelate_leaves_the_corners_alone() {
 }
 
 #[test]
+fn blur_is_smooth_and_holds_no_more_than_the_blocks() {
+    // black and white stripes, one pixel each: every block has the same mean, so nothing of them is left
+    let (w, h) = (96u32, 48u32);
+    let stripes: Vec<u8> = (0..w * h)
+        .flat_map(|i| [[0, 0, 0, 255], [255, 255, 255, 255]][(i % w % 2) as usize])
+        .collect();
+    let blur = |src: &[u8], shape| {
+        let mut b = src.to_vec();
+        let a = [Annotation::Redaction {
+            id: "b".into(),
+            bounds: Rect {
+                x: 0.0,
+                y: 0.0,
+                width: w as f64,
+                height: h as f64,
+            },
+            method: RedactionMethod::Blur,
+            shape,
+        }];
+        render(w, h, &mut b, &a, &FontSet::empty()).unwrap();
+        b
+    };
+    let b = blur(&stripes, RedactionShape::Rect);
+    assert!(b.chunks(4).all(|p| p == [128, 128, 128, 255]));
+    // a hard edge in the middle becomes a ramp: no step larger than a few levels, from one color to the other
+    let edge: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            [if i % w < w / 2 { 0 } else { 240 }; 3]
+                .into_iter()
+                .chain([255])
+        })
+        .collect();
+    let b = blur(&edge, RedactionShape::Rect);
+    let row: Vec<i32> = (0..w).map(|x| px(&b, w, x, 20)[0] as i32).collect();
+    assert_eq!((row[0], row[95]), (0, 240));
+    assert!(
+        row.windows(2).all(|p| (0..=24).contains(&(p[1] - p[0]))),
+        "{row:?}"
+    );
+    // the values app/src/annotate/pixelate.test.ts expects too
+    assert_eq!(
+        [row[36], row[44], row[47], row[48], row[51], row[59]],
+        [0, 48, 109, 131, 192, 240]
+    );
+    // round: the corners stay
+    let b = blur(&edge, RedactionShape::Ellipse);
+    assert_eq!(px(&b, w, 95, 0), px(&edge, w, 95, 0));
+    assert_eq!(px(&b, w, 47, 24)[0] as i32, row[47]);
+}
+
+#[test]
 fn new_stamp_symbols_draw() {
     for symbol in [
         StampSymbol::Flag,

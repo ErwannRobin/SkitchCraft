@@ -31,6 +31,13 @@ async function openBackdrop(p) {
   await p.waitForSelector('.backdrop-bar');
 }
 
+/** Opens "Redact sensitive info" with the keyboard and waits for what it finds. */
+async function openSensitive(p) {
+  await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0');
+  await p.keyboard.type('Redact sensitive'); await p.keyboard.press('Enter');
+  await p.waitForSelector('.sensitive-list');
+}
+
 /** Advanced mode, the shape tool with its magnifier option, then with `draw` a magnifier drawn with a drag in the middle of
  * the picture and picked with a click inside it. */
 async function magnifier(p, draw) {
@@ -103,6 +110,47 @@ const SCENES = [
     { name: `magnifier ${draw ? 'selected' : 'option'}, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme }, act: (p) => magnifier(p, draw) }))),
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
+  // "Redact sensitive info" from the palette: the finds outlined and listed, one switched off; then applied: nothing is
+  // hidden before that, and one undo takes all of it away.
+  ...[['light', {}], ['dark', { colorScheme: 'dark' }], ['Arabic', { locale: 'ar' }]].map(([how, context]) => ({
+    name: `redact sensitive info, ${how}`, url: IMAGE, ready: '.gl-canvas', context,
+    act: async (p) => { await openSensitive(p); await p.click('.sensitive-list li input'); await p.waitForSelector('.sensitive-marks .off'); },
+  })),
+  { name: 'redact sensitive info, applied and undone', url: IMAGE, ready: '.gl-canvas', act: async (p) => {
+    await openSensitive(p);
+    // text is pixelated (a preview clipped to a rectangle), faces too in an oval, and the card gets a solid block
+    const count = (shape) => p.locator(`.annot-layer clipPath[id^="cp-"] > ${shape}`).count();
+    if (await count('*')) throw new Error('something was hidden before the user accepted');
+    if (await p.locator('.sensitive-preview > *').count() !== 5) throw new Error('the picture does not show what would be hidden');
+    if (await p.locator('.sensitive-choice').count()) throw new Error('simple mode shows the advanced options');
+    await p.click('.sensitive-actions .primary');
+    await p.waitForSelector('.annot-layer clipPath[id^="cp-"]', { state: 'attached' });
+    const got = [await count('rect'), await count('ellipse'), await p.locator('.redaction-solid').count()].join();
+    if (got !== '2,2,1') throw new Error(`${got} rectangles, ovals and solid blocks instead of 2,2,1`);
+    await p.keyboard.press('Control+z');
+    await p.waitForSelector('.annot-layer clipPath[id^="cp-"]', { state: 'detached' });
+  } },
+  // Advanced mode chooses how each group is hidden; with everything hidden, there is nothing left to choose.
+  { name: 'redact sensitive info, advanced options', url: IMAGE, ready: '.gl-canvas', act: async (p) => {
+    await p.click('.adv-switch');
+    await openSensitive(p);
+    await p.getByRole('radiogroup', { name: 'Faces' }).waitFor();
+    if (await p.locator('.sensitive-choice').count() !== 3) throw new Error('a choice is missing');
+  } },
+  { name: 'redact sensitive info, solid blocks', url: IMAGE, ready: '.gl-canvas', act: async (p) => {
+    await p.click('.adv-switch');
+    await openSensitive(p);
+    for (const name of ['Text', 'Faces']) await p.getByRole('radiogroup', { name }).getByRole('radio', { name: 'Solid block' }).click();
+    if (await p.locator('.sensitive-preview .redaction-solid').count() !== 5) throw new Error('the preview does not follow the choice');
+    await p.click('.sensitive-actions .primary');
+    await p.waitForSelector('.annot-layer .redaction-solid');
+    const blocks = await p.locator('.annot-layer .redaction-solid').count();
+    if (blocks !== 5) throw new Error(`${blocks} solid blocks instead of 5`);
+    await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0');
+    await p.keyboard.type('Redact sensitive'); await p.keyboard.press('Enter');
+    await p.getByText('Nothing was found.').waitFor();
+    if (await p.locator('.sensitive-choice').count()) throw new Error('an effect is offered with nothing to hide');
+  } },
   // The Backdrop panel, opened from the command palette like a keyboard user does; then with a color picker open.
   ...['light', 'dark'].map((colorScheme) => ({
     name: `backdrop panel, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme }, act: openBackdrop,

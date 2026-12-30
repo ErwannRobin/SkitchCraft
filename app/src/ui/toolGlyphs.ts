@@ -64,11 +64,17 @@ export const SMART_GLYPH: Record<SmartShape, Glyph> = {
 const CELL = 4.4, ORIGIN = 3.2;
 const cell = (c: number, r: number, o: number): GlyphPart => ({ d: `M${ORIGIN + c * CELL} ${ORIGIN + r * CELL}h${CELL}v${CELL}h${-CELL}z`, opacity: o });
 const cells = (spec: [number, number, number][]): Glyph => spec.map(([c, r, o]) => cell(c, r, o));
+const dots = (keep: (c: number, r: number) => boolean): Glyph => [0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3].filter((c) => keep(c, r)).map((c) => {
+  const edge = Number(c % 3 === 0) + Number(r % 3 === 0);
+  return { d: circle(4.5 + c * 5, 4.5 + r * 5, [2.2, 1.7, 1.2][edge]), opacity: [1, 0.75, 0.55][edge] };
+}));
 export const REDACT_GLYPH: Record<RedactVariant, Glyph> = {
   // a loose cluster of squares (after the original's pixelate icon)
   pixelate: cells([[0, 0, 0.85], [2, 0, 0.55], [1, 1, 0.55], [2, 1, 1], [3, 1, 0.4], [1, 2, 1], [2, 2, 0.45], [0, 3, 0.7], [1, 3, 0.4], [3, 3, 0.9]]),
   // the same squares filling a round shape, without an outline
   round: cells([[1, 0, 0.6], [2, 0, 0.9], [0, 1, 0.5], [1, 1, 1], [2, 1, 0.55], [3, 1, 0.8], [0, 2, 0.85], [1, 2, 0.45], [2, 2, 1], [3, 2, 0.5], [1, 3, 0.75], [2, 3, 0.45]]),
+  // dots that get smaller away from the middle: out of focus
+  blur: dots(() => true), blurRound: dots((c, r) => c % 3 !== 0 || r % 3 !== 0),
   // "remove": the area fades into its surroundings
   erase: [3, 7.5, 12, 16.5].map((x, k) => ({ d: `M${x} 6.5h4.5v11h-4.5z`, opacity: [0.25, 0.5, 0.75, 1][k] })),
   eraseRound: [{ d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', opacity: 0.3 }, { d: 'M5.8 12a6.2 6.2 0 1 0 12.4 0a6.2 6.2 0 1 0 -12.4 0', opacity: 0.45 }, { d: 'M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0', opacity: 0.9 }],

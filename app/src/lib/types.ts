@@ -84,7 +84,7 @@ export type Annotation =
   | { kind: 'highlight'; id: string; bounds: Rect; color: Color; rotation?: number;
       /** Makes it a link note, not something the user sees (see `LinkNote`). */
       link?: LinkNote }
-  | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' | 'erase'; /** pixelate / erase; default rect */ shape?: 'rect' | 'ellipse' }
+  | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' | 'blur' | 'erase'; /** not for solid; default rect */ shape?: 'rect' | 'ellipse' }
   | { kind: 'pen'; id: string; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color; draft?: number }
   /** A pasted or lifted picture drawn over the base image, stretched to `bounds`. `src` is a `data:image/png;base64,` URL.
    * `opacity` 0..1 (absent = 1). Pivot: center of `bounds`. See docs/layers-selection.md. */
@@ -327,7 +327,13 @@ export interface MediaProbe {
 /** A word of text found in a picture (document px, top-left origin). */
 export interface TextWord { text: string; x: number; y: number; w: number; h: number }
 /** A line of text recognized on a picture. */
-export interface TextLine { text: string; x: number; y: number; w: number; h: number; words: TextWord[] }
+export interface TextLine {
+  text: string; x: number; y: number; w: number; h: number; words: TextWord[];
+  /** The boxes of the words are a guess: only the box of the line was read. */
+  approx?: boolean;
+}
+/** A face found in a picture (document px). */
+export interface FaceBox { x: number; y: number; w: number; h: number }
 /** A QR code or barcode read in a picture: what it says, its kind ("QR code", "EAN-13"…) and where it is (document px). */
 export interface CodeHit { text: string; format: string; x: number; y: number; w: number; h: number }
 /**

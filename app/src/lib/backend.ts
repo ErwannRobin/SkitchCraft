@@ -1,4 +1,4 @@
-import type { Backdrop, TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
+import type { Backdrop, TextLine, FaceBox, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, ScrollCapture, ScrollInfo, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
@@ -133,6 +133,11 @@ export interface Backend {
   preparePdfDrag?(sourcePath: string, pages: PdfPageSpec[], fileName: string): Promise<DragFile>;
   /** The text of a picture, recognized on the device (lines with their words, document px). */
   recognizeText(docId: number): Promise<TextLine[]>;
+  /** Whether `recognizeText` can work here (desktop: macOS only). */
+  canRecognizeText(docId: number): boolean;
+  /** The faces of a picture, found on the device (document px), and whether that can work here (desktop: macOS only). */
+  detectFaces(docId: number): Promise<FaceBox[]>;
+  canDetectFaces(docId: number): boolean;
   /** The QR codes and barcodes of a picture, read on the device (top to bottom; none found = empty). */
   readCodes(docId: number): Promise<CodeHit[]>;
   /** Window: fill the screen (or back), real full screen (or back), center. */
@@ -588,6 +593,9 @@ class TauriBackend implements Backend {
   }
   exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string) { return this.inv!<PdfSaveNotes>('export_pdf', { sourcePath, pages, outPath }); }
   preparePdfDrag(sourcePath: string, pages: PdfPageSpec[], fileName: string) { return this.inv!<DragFile>('prepare_pdf_drag', { sourcePath, pages, fileName }); }
+  canRecognizeText() { return isMacPlatform(); }
+  canDetectFaces() { return isMacPlatform(); }
+  detectFaces(docId: number) { return this.inv!<FaceBox[]>('detect_faces', { docId }); }
   recognizeText(docId: number) { return this.inv!<TextLine[]>('recognize_text', { docId }); }
   readCodes(docId: number) { return this.inv!<CodeHit[]>('read_codes', { docId }); }
   toggleFillScreen() { return this.inv!<boolean>('toggle_fill_screen', {}); }
@@ -989,7 +997,7 @@ async function detectText(p: Picture): Promise<TextLine[]> {
       const text = rawValue.trim().replace(/\s+/g, ' '), per = b.width / text.length;
       let at = b.x;
       const words = text.split(' ').map((w) => { const o = { text: w, x: at, y: b.y, w: w.length * per, h: b.height }; at += (w.length + 1) * per; return o; });
-      return { text, x: b.x, y: b.y, w: b.width, h: b.height, words };
+      return { text, x: b.x, y: b.y, w: b.width, h: b.height, words, approx: true };
     });
   } catch { return []; }
 }
@@ -1601,7 +1609,8 @@ class MockBackend implements Backend {
   }
   async menuStrings() { return []; }
   async setMenuLabels() {}
-  /** A real picture: the browser's text detector where it has one (else no text); the mock's: three lines of "recognized" text, one with an address. */
+  canRecognizeText(docId: number) { return !this.docs.get(docId)?.picture || 'TextDetector' in window; }
+  /** A real picture: the browser's text detector where it has one (else no text); the mock's: lines of "recognized" text, one with an address, two with private values. */
   async recognizeText(docId: number): Promise<TextLine[]> {
     const picture = this.docs.get(docId)?.picture;
     if (picture) return detectText(picture);
@@ -1611,7 +1620,14 @@ class MockBackend implements Backend {
       const words = text.split(' ').map((w) => { const o = { text: w, x: at, y, w: w.length * h * 0.55, h }; at += o.w + h * 0.3; return o; });
       return { text, x, y, w: at - x, h, words };
     };
-    return [line('Recognized text on the mock picture', 1500, 1200, 700), line('Select words and copy them', 1500, 2200, 700), line('Links work too: example.com', 1500, 3200, 700)];
+    return [line('Recognized text on the mock picture', 1500, 1200, 700), line('Select words and copy them', 1500, 2200, 700), line('Links work too: example.com', 1500, 3200, 700),
+      line('Private: ana@example.com +33 6 12 34 56 78', 1500, 4400, 500), line('Card 4111 1111 1111 1111', 1500, 5400, 500)];
+  }
+  /** Two faces on the mock's picture; a real picture is not searched in the browser. */
+  canDetectFaces(docId: number) { return !this.docs.get(docId)?.picture; }
+  async detectFaces(docId: number): Promise<FaceBox[]> {
+    await sleep(40);
+    return this.canDetectFaces(docId) ? [{ x: 3000, y: 8000, w: 1600, h: 1600 }, { x: 6500, y: 8200, w: 1400, h: 1400 }] : [];
   }
   /** A real picture: the browser's barcode detector where it has one (else none); the mock's: a QR code with a link. */
   async readCodes(docId: number): Promise<CodeHit[]> {

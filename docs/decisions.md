@@ -58,7 +58,9 @@ The first deliverable is therefore a **two-platform technical prototype**: open 
 - **Redaction:**
   - Bounds are snapped outward to whole pixels and painted without anti-aliasing.
   - The fill is verified in the output buffer before any file is written.
+  - `blur` blends the block averages of `pixelate` smoothly (a cubic B-spline over the centers of the blocks): it holds the same information, no more.
   - Only `solid` counts as secure redaction. Pixelate and blur are labeled "obscure", because known techniques can partially reverse them.
+  - "Redact sensitive info" (`annotate/sensitive.ts`) only proposes: the user reviews the finds, and those accepted become ordinary redactions in one undo step: by default `solid` for cards, keys and passwords and `pixelate` for the rest (owner's choice, faces in an ellipse); advanced mode chooses per group, with `blur` and `erase` too for text. Because pixelated text is not secure, the panel says so. It hides whole words, never a part of one. The interface never calls a picture safe: it says what was found and asks to check the rest.
 
 ## D7 — Layered documents are OpenRaster only
 

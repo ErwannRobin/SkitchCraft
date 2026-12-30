@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockAverages, blockSizeFor, eraseFill, eraseFillRound, pickLevel } from './pixelate';
+import { blockAverages, blockSizeFor, blurBlocks, eraseFill, eraseFillRound, pickLevel } from './pixelate';
 
 describe('pixelate', () => {
   it('block size', () => {
@@ -20,6 +20,17 @@ describe('pixelate', () => {
     const levels = [0, 1, 2, 3, 4].map((i) => ({ width: 8000 >> i, height: 6000 >> i, cols: 1, rows: 1 }));
     expect(pickLevel(levels, 8000, 512, { x: 0, y: 0, width: 800, height: 800 }, 100)).toBeGreaterThanOrEqual(3);
     expect(pickLevel(levels, 8000, 512, { x: 0, y: 0, width: 80, height: 80 }, 16)).toBe(2);
+  });
+});
+
+describe('blurBlocks', () => {
+  it('blends the blocks as the exporter does, and keeps an even color as it is', () => {
+    const data = new Uint8ClampedArray(12 * 6 * 4).map((_, o) => (o % 4 === 3 ? 255 : Math.floor(o / 4) % 12 < 6 ? 0 : 240));
+    const out = blurBlocks({ bw: 12, bh: 6, data }, 8), row = (x: number) => out.data[(20 * out.w + x) * 4];
+    expect([out.w, out.h]).toEqual([96, 48]);
+    expect([row(0), row(95)]).toEqual([0, 240]);
+    expect([36, 44, 47, 48, 51, 59].map(row)).toEqual([0, 48, 109, 131, 192, 240]); // crates/sc-annotate/tests/v4.rs
+    expect(out.data.every((v, o) => o % 4 !== 3 || v === 255)).toBe(true);
   });
 });
 

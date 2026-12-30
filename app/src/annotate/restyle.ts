@@ -1,6 +1,6 @@
 import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH, roundedCornerRadius } from './geometry';
-import { SIZE_FACTORS, STAMPS, borderFor, highlightInk, shapeFillPatch, stepSizeId, type PlaceItem, type SizeId, type StampId, type ToolStyle } from './toolState';
+import { SIZE_FACTORS, STAMPS, borderFor, highlightInk, redactVariant, shapeFillPatch, stepSizeId, type PlaceItem, type SizeId, type StampId, type ToolStyle } from './toolState';
 import { canBeDraft, draftSeed } from './draft';
 import { isHighlight } from './highlight';
 import { iconOf } from '../lib/stampIcons';
@@ -232,7 +232,7 @@ export function toolStyleFromAnnotation(a: Annotation, base: number): Partial<To
     case 'highlight': if (!a.link) out.shape = 'rect'; break;
     case 'pen': out.pen = a.highlighter ? 'highlighter' : 'pen'; break;
     case 'redaction':
-      if (a.method !== 'solid') out.redact = a.method === 'erase' ? (a.shape === 'ellipse' ? 'eraseRound' : 'erase') : (a.shape === 'ellipse' ? 'round' : 'pixelate');
+      if (a.method !== 'solid') out.redact = redactVariant(a.method, a.shape === 'ellipse');
       break;
     default: break;
   }
