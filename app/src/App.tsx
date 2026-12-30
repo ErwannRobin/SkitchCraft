@@ -101,6 +101,8 @@ import { NotificationCenter } from './ui/NotificationCenter';
 import { HistoryPanel } from './ui/HistoryPanel';
 import { AboutSheet } from './ui/AboutSheet';
 import { CodesSheet } from './ui/CodesSheet';
+import { SensitiveOutlines, SensitivePanel, type SensitiveReview } from './ui/SensitivePanel';
+import { faceFinds, findSensitive, notHidden, redactionsFor, SENSITIVE_STYLE, type SensitiveStyle } from './annotate/sensitive';
 import { linkAt, pictureLinks, shortLink, type PictureLink } from './viewer/pictureLinks';
 import { useSupport } from './support/useSupport';
 import { record, useNotifications } from './ui/notifications';
@@ -221,6 +223,11 @@ function WindowEdges({ native = false }: { native?: boolean }) {
 interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null; backdrop?: Backdrop | null; /** `path` is a PDF: the page shown (0-based); the annotations and crop are that page's. */ page?: number }
 /** Where a PDF opens: a page, with the annotations it had (a restart). */
 interface PdfStart { page: number; annotations: Annotation[]; crop: Rect | null }
+const SENSITIVE_STYLE_KEY = 'sc.sensitiveStyle';
+const isSensitiveStyle = (v: unknown): v is SensitiveStyle => {
+  const s = v as Partial<SensitiveStyle> | null, methods = ['pixelate', 'blur', 'erase', 'solid'];
+  return !!s && methods.includes(s.text ?? '') && methods.includes(s.secret ?? '') && ['ellipse', 'rect', 'solid'].includes(s.face ?? '');
+};
 const LAST_IMAGE_KEY = 'sc.lastImage';
 function loadLastImage(): LastImage | null {
   try {
@@ -2741,26 +2748,34 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, lang]);
 
   // ---- text in the picture: select and copy it (any picture), click to edit it (a PDF's own text)
-  const ocrCache = useRef(new Map<number, TextLine[] | 'pending' | 'none'>());
+  const ocrCache = useRef(new Map<number, TextLine[]>());
+  const ocrReads = useRef(new Map<number, Promise<TextLine[]>>());
   const [ocrTick, setOcrTick] = useState(0);
   /** The recognized text of the picture shown: any picture, and a PDF page with no text of its own (a scan). A PDF
    * page's own text is its text layer, see PdfTextLayer. */
   const pictureText = useMemo((): TextLine[] | null => {
     if (!displayDoc || (pdfPage && !ann.image && pdfText.current.has(displayDoc.path))) return null;
     const c = ocrCache.current.get(displayDoc.docId);
-    return Array.isArray(c) ? readingOrder(c) : null;
+    return c ? readingOrder(c) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [displayDoc?.docId, displayDoc?.path, ann.image, ocrTick, pdfPage]);
+  /** The recognized text of a picture, read once. */
+  const textOf = useCallback((id: number): Promise<TextLine[]> => {
+    let p = ocrReads.current.get(id);
+    if (!p) {
+      p = backend.recognizeText(id).then((lines) => { ocrCache.current.set(id, lines); setOcrTick((n) => n + 1); return lines; });
+      p.catch(() => { ocrReads.current.delete(id); }); // tried again next time
+      ocrReads.current.set(id, p);
+    }
+    return p;
+  }, [backend]);
   // recognition runs when no tool is picked (that is when text can be selected), once per picture
   useEffect(() => {
     if (!displayDoc || ann.tool !== 'select' || media) return;
     if (pdfPage && !ann.image && pdfText.current.has(displayDoc.path)) return;
     const id = displayDoc.docId;
-    if (ocrCache.current.has(id)) return;
-    ocrCache.current.set(id, 'pending');
-    backend.recognizeText(id).then((lines) => { ocrCache.current.set(id, lines); setOcrTick((n) => n + 1); },
-      () => { ocrCache.current.set(id, 'none'); });
-  }, [backend, displayDoc, ann.tool, ann.image, media, pdfPage]);
+    if (backend.canRecognizeText(id)) textOf(id).catch(() => {});
+  }, [backend, textOf, displayDoc, ann.tool, ann.image, media, pdfPage]);
   const words = useMemo(() => (pictureText ? flatWords(pictureText) : []), [pictureText]);
   const [textSel, setTextSel] = useState<{ a: number; b: number } | null>(null);
   useEffect(() => { setTextSel(null); }, [displayDoc?.docId, ann.tool]);
@@ -2816,6 +2831,38 @@ export default function App({ backend }: { backend: Backend }) {
       (e) => { setCodesView((v) => (v?.docId === id ? null : v)); fail(e); });
   }, [codesOf, fail]);
   const readCodesRef = useRef(readCodes); readCodesRef.current = readCodes;
+  // ---- "Redact sensitive info": the private text and the faces found in the picture, reviewed before any of it is hidden
+  const [sensitive, setSensitive] = useState<SensitiveReview | null>(null);
+  // how it is hidden is an advanced option: simple mode always uses the defaults
+  const [sensitivePref, setSensitivePref] = useState(() => loadJson(SENSITIVE_STYLE_KEY, SENSITIVE_STYLE, isSensitiveStyle));
+  const sensitiveStyle = advancedUi ? sensitivePref : SENSITIVE_STYLE;
+  const ownPdfText = displayDoc && pdfPage && !ann.image && pdfText.current.has(displayDoc.path) ? pdfProxy : null;
+  const sensitiveBlocked = !displayDoc ? 'Open an image first' : media || animated.current.has(displayDoc.path) ? 'Not available for animations and videos'
+    : edits.modeBar || edits.busy || busy ? 'Another edit is running'
+    : ownPdfText || backend.canRecognizeText(displayDoc.docId) ? null : 'Finding text in a picture works on macOS only for now';
+  const redactSensitive = () => {
+    if (!displayDoc || sensitiveBlocked || covered) return;
+    const { docId, width, height } = displayDoc, proxy = ownPdfText;
+    setSensitive({ docId, finds: null, faces: false, off: new Set(), hot: null });
+    const text = proxy && pdfPage ? import('./viewer/pdfTextLines').then((m) => m.pdfTextLines(proxy, pdfPage.index, pdfPage.scale)) : textOf(docId);
+    // faces that cannot be looked for do not stop the rest: the panel says so
+    const faces = backend.canDetectFaces(docId) ? backend.detectFaces(docId).catch((e) => { console.error('faces could not be looked for', e); return null; }) : Promise.resolve(null);
+    Promise.all([text, faces]).then(([lines, found]) => {
+      const finds = [...findSensitive(lines, { width, height }), ...faceFinds(found ?? [], { width, height })];
+      setSensitive((v) => (v?.docId === docId && !v.finds ? { ...v, finds, faces: !!found } : v));
+    }).catch((e) => { setSensitive((v) => (v?.docId === docId ? null : v)); fail(e); });
+  };
+  const closeSensitive = useCallback(() => setSensitive(null), []);
+  const applySensitive = () => {
+    const v = reviewed;
+    setSensitive(null);
+    if (v?.finds && annot.current.displayDoc?.docId === v.docId) annot.current.insertAnnotations(redactionsFor(v.finds.filter((f) => !v.off.has(f)), sensitiveStyle, newId));
+  };
+  // the finds are of the picture as it was read: another one, or an edit of it, closes the review
+  const reviewed = sensitive && !covered && !media && !edits.modeBar && displayDoc?.docId === sensitive.docId
+    ? { ...sensitive, finds: sensitive.finds && notHidden(sensitive.finds, ann.annotations, sensitiveStyle) } : null;
+  const reviewGone = !!sensitive && !reviewed;
+  useEffect(() => { if (reviewGone) setSensitive(null); }, [reviewGone]);
   const openLink = useCallback((url: string) => { backend.openUrl(url).catch(fail); }, [backend, fail]);
   const copyPlainText = useCallback((text: string) => {
     void navigator.clipboard?.writeText(text).catch(() => {
@@ -3118,7 +3165,7 @@ export default function App({ backend }: { backend: Backend }) {
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.some((a) => !isLinkNote(a)), hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
     inPdf: !!pdfPage, showFind, findCount: find.matches.length, findStep: find.step, stepPage: stepPdfPage, goToPage: askPdfPage,
-    readCodes,
+    readCodes, redactSensitive, redactSensitiveBlocked: sensitiveBlocked,
     editPdfText: () => { editSelectedPdfLine(true); }, addPdfLink: () => { startAddLink(selectedPdfBoxes()); }, pdfTextEditable: !!pdfPage && !ann.image && !warp && !!pdfSelectionStart(),
     unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved, lastOpenPath: lastOpen?.path ?? null, reopenLast,
     setTool: ann.setTool, smartDraw: () => { ann.setStyle({ pen: 'smart' }); ann.setTool('pen'); }, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage, openPath,
@@ -3203,7 +3250,7 @@ export default function App({ backend }: { backend: Backend }) {
         {/* the band above the image is always there: switching advanced mode moves nothing below it */}
         <main className="stage-col">
         <StageBand imageCommands={imageItems} onImageCommand={runImage}
-          options={compareInBand ? <div className="compare-band" ref={setCompareBand} /> : optionsInBand && <ContextBar annot={annBar} rotation={cropRotation} inBand modeOptions={edits.options} />} tall={optionsInBand && cropping} />
+          options={compareInBand ? <div className="compare-band" ref={setCompareBand} /> : optionsInBand && <ContextBar annot={annBar} rotation={cropRotation} inBand modeOptions={edits.options} onRedactSensitive={sensitiveBlocked ? undefined : redactSensitive} />} tall={optionsInBand && cropping} />
         <div className="stage" {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
@@ -3217,9 +3264,12 @@ export default function App({ backend }: { backend: Backend }) {
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
-            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.tool === 'measure' && <RulerReadout annotator={ann} view={view} vp={vp} />}{ann.shapeSuggestion && <ShapeSuggestions annotator={ann} view={view} vp={vp} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, backdropBox?.frame ?? shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
+            })()}{reviewed && <SensitiveOutlines review={reviewed} style={sensitiveStyle} annotations={ann.annotations} doc={ctx.doc} fetchTile={ctx.fetchTile} view={view} vp={vp} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.tool === 'measure' && <RulerReadout annotator={ann} view={view} vp={vp} />}{ann.shapeSuggestion && <ShapeSuggestions annotator={ann} view={view} vp={vp} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, backdropBox?.frame ?? shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned modeOptions={edits.options} />}
+          {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned modeOptions={edits.options} onRedactSensitive={sensitiveBlocked ? undefined : redactSensitive} />}
+          {reviewed && <SensitivePanel key={reviewed.docId} review={reviewed} hasLayers={ann.annotations.some((a) => a.kind === 'image')} onOff={(off) => setSensitive((v) => v && { ...v, off })}
+            style={sensitiveStyle} onStyle={advancedUi ? (s) => { setSensitivePref(s); saveJson(SENSITIVE_STYLE_KEY, s); } : undefined}
+            onHot={(hot) => setSensitive((v) => (v && v.hot !== hot ? { ...v, hot } : v))} onApply={applySensitive} onClose={closeSensitive} />}
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
           {backdropDraft && backdropAllowed && !edits.modeBar && (
             <div className="mode-bar-slot">

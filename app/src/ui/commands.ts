@@ -51,6 +51,8 @@ export interface CommandHost {
   addPdfLink(): void;
   /** Reads the QR codes and barcodes of the picture shown and lists them (Copy, Open link). */
   readCodes?(): void;
+  /** Looks for private text (addresses, numbers, keys) and faces to redact, for the user to review; `redactSensitiveBlocked`: why it cannot. */
+  redactSensitive?(): void; redactSensitiveBlocked?: string | null;
   /** A page of a PDF is shown (find and page commands work on it). */
   inPdf: boolean;
   /** Opens the find bar (focusing it); `findCount` is how many matches are found now. */
@@ -262,6 +264,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('edit.pdfLink', 'Add link…', 'Edit', h.addPdfLink, { keywords: ['pdf', 'hyperlink', 'url', 'address', 'page'], disabled: lock ?? (h.pdfTextEditable ? null : 'Select some text of a PDF page first') }),
     c('edit.pdfText', 'Edit text', 'Edit', h.editPdfText, { keywords: ['pdf', 'line', 'change text', 'modify'], disabled: lock ?? (h.pdfTextEditable ? null : 'Select some text of a PDF page first') }),
     ...(h.readCodes ? [c('edit.readCodes', 'Read QR codes and barcodes', 'Edit', h.readCodes, { keywords: ['qr', 'qr code', 'barcode', 'scan', 'link', 'url', 'decode'], disabled: onDoc ?? (h.hasMedia ? 'Not available for animations and videos' : null) })] : []),
+    ...(h.redactSensitive ? [c('edit.redactSensitive', 'Redact sensitive info…', 'Edit', h.redactSensitive, { keywords: ['redact', 'privacy', 'private', 'hide', 'blur', 'censor', 'mask', 'email', 'phone', 'credit card', 'iban', 'password', 'api key', 'token', 'secret', 'face', 'people'], disabled: onDoc ?? (h.hasMedia ? 'Not available for animations and videos' : h.redactSensitiveBlocked ?? null) })] : []),
     c('edit.find', 'Find…', 'Edit', h.showFind, { shortcut: '⌘F', keywords: ['search', 'pdf', 'text', 'look for'], disabled: needPdf }),
     c('edit.findNext', 'Find Next', 'Edit', () => h.findStep(1), { shortcut: '⌘G', keywords: ['search', 'pdf', 'next match'], disabled: needPdf ?? (h.findCount ? null : 'Find some text first') }),
     c('edit.findPrevious', 'Find Previous', 'Edit', () => h.findStep(-1), { shortcut: '⇧⌘G', keywords: ['search', 'pdf', 'previous match'], disabled: needPdf ?? (h.findCount ? null : 'Find some text first') }),

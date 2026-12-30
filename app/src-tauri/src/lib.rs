@@ -260,6 +260,7 @@ pub fn run() {
             commands::export_pdf,
             commands::prepare_pdf_drag,
             commands::recognize_text,
+            commands::detect_faces,
             commands::read_codes,
             windows::set_window_frame,
             windows::toggle_fill_screen,

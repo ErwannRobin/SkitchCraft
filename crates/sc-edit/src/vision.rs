@@ -1,11 +1,11 @@
-//! Apple Vision bindings (macOS 14+): foreground instance mask for background removal.
+//! Apple Vision bindings: foreground instance mask for background removal (macOS 14+), text recognition and faces.
 //! On other platforms (and older macOS) `available()` is false and `foreground_mask` fails with `Unavailable`.
 
 #[cfg(target_os = "macos")]
-pub use macos::{available, foreground_mask, recognize_text};
+pub use macos::{available, detect_faces, foreground_mask, recognize_text};
 
 #[cfg(not(target_os = "macos"))]
-pub use fallback::{available, foreground_mask, recognize_text};
+pub use fallback::{available, detect_faces, foreground_mask, recognize_text};
 
 /// A word of recognized text: pixels of the image, top-left origin.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -28,6 +28,125 @@ pub struct TextLine {
     pub words: Vec<TextWord>,
 }
 
+/// A face in a picture: pixels of the image, top-left origin.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct FaceBox {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// Parts of a large picture are searched for faces one by one, at least this many pixels wide and tall.
+#[cfg(any(target_os = "macos", test))]
+const FACE_TILE: u32 = 1600;
+
+/// The parts of a picture to search for faces, as (x, y, w, h): all of it, then, when it is large, overlapping tiles
+/// (a detector works on a reduced copy, where the small faces of a large picture are lost). A bounded number of them,
+/// whatever the size.
+#[cfg(any(target_os = "macos", test))]
+fn face_tiles(w: u32, h: u32) -> Vec<(u32, u32, u32, u32)> {
+    let mut out = vec![(0, 0, w, h)];
+    let side = FACE_TILE.max(w.max(h).div_ceil(4));
+    if w.max(h) <= side {
+        return out;
+    }
+    // starts 3/4 of a tile apart, the last one against the far edge
+    let starts = |len: u32| -> Vec<u32> {
+        if len <= side {
+            return vec![0];
+        }
+        let n = (len - side).div_ceil(side * 3 / 4);
+        (0..=n)
+            .map(|i| (i * (side * 3 / 4)).min(len - side))
+            .collect()
+    };
+    for y in starts(h) {
+        for x in starts(w) {
+            out.push((x, y, side.min(w), side.min(h)));
+        }
+    }
+    out
+}
+
+/// One box per face: a face found in several parts gets the box around all of its finds.
+#[cfg(any(target_os = "macos", test))]
+fn merge_faces(found: Vec<FaceBox>) -> Vec<FaceBox> {
+    let mut out: Vec<FaceBox> = Vec::new();
+    for mut f in found {
+        // the grown box can reach another one: start again until it stands alone
+        while let Some(i) = out.iter().position(|o| {
+            let w = (f.x + f.w).min(o.x + o.w) - f.x.max(o.x);
+            let h = (f.y + f.h).min(o.y + o.h) - f.y.max(o.y);
+            w > 0.0 && h > 0.0 && w * h > 0.5 * (f.w * f.h).min(o.w * o.h)
+        }) {
+            let o = out.swap_remove(i);
+            let (x, y) = (f.x.min(o.x), f.y.min(o.y));
+            f = FaceBox {
+                x,
+                y,
+                w: (f.x + f.w).max(o.x + o.w) - x,
+                h: (f.y + f.h).max(o.y + o.h) - y,
+            };
+        }
+        out.push(f);
+    }
+    out.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+    out
+}
+
+#[cfg(test)]
+mod face_tests {
+    use super::*;
+
+    #[test]
+    fn tiles_cover_the_picture_and_stay_few() {
+        assert_eq!(face_tiles(1600, 900), vec![(0, 0, 1600, 900)]);
+        for (w, h) in [(1601, 900), (3840, 2160), (900, 20_000), (20_000, 15_000)] {
+            let tiles = face_tiles(w, h);
+            assert_eq!(tiles[0], (0, 0, w, h));
+            assert!((3..=40).contains(&tiles.len()), "{w}x{h}: {}", tiles.len());
+            assert!(
+                tiles
+                    .iter()
+                    .all(|t| t.2 > 0 && t.3 > 0 && t.0 + t.2 <= w && t.1 + t.3 <= h)
+            );
+            for (x, y) in [(0, 0), (w - 1, h - 1), (w / 2, h / 2), (w / 3, h - 1)] {
+                assert!(
+                    tiles[1..]
+                        .iter()
+                        .any(|t| x >= t.0 && x < t.0 + t.2 && y >= t.1 && y < t.1 + t.3),
+                    "{w}x{h}: ({x}, {y})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_face_found_twice_is_one_and_neighbors_stay_apart() {
+        let f = |x: f64, y: f64, s: f64| FaceBox { x, y, w: s, h: s };
+        let merged = merge_faces(vec![
+            f(100.0, 100.0, 50.0),
+            f(160.0, 100.0, 50.0),
+            f(98.0, 102.0, 50.0),
+            f(110.0, 110.0, 20.0),
+        ]);
+        assert_eq!(
+            merged,
+            vec![
+                FaceBox {
+                    x: 98.0,
+                    y: 100.0,
+                    w: 52.0,
+                    h: 52.0
+                },
+                f(160.0, 100.0, 50.0)
+            ]
+        );
+        assert!(merge_faces(Vec::new()).is_empty());
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 mod fallback {
     use crate::{EditError, Progress, RgbaImage};
@@ -43,6 +162,12 @@ mod fallback {
         Err(EditError::Unavailable(
             "text recognition needs macOS".into(),
         ))
+    }
+
+    /// Finding faces needs Apple Vision.
+    pub fn detect_faces(img: &RgbaImage) -> Result<Vec<super::FaceBox>, EditError> {
+        let _ = img;
+        Err(EditError::Unavailable("finding faces needs macOS".into()))
     }
 
     /// Foreground probability per pixel (0..=1, row-major, `width * height` values) at full resolution.
@@ -277,6 +402,65 @@ mod macos {
         Ok(lines)
     }
 
+    /// Finds the faces of the image (on device, Apple Vision), top to bottom.
+    pub fn detect_faces(img: &RgbaImage) -> Result<Vec<super::FaceBox>, EditError> {
+        let (w, h) = img.dimensions();
+        if w == 0 || h == 0 {
+            return Ok(Vec::new());
+        }
+        let mut found = Vec::new();
+        for (x, y, tw, th) in super::face_tiles(w, h) {
+            let faces = if (tw, th) == (w, h) {
+                autoreleasepool(|_| faces_in(img))?
+            } else {
+                let tile = image::imageops::crop_imm(img, x, y, tw, th).to_image();
+                autoreleasepool(|_| faces_in(&tile))?
+            };
+            found.extend(faces.into_iter().map(|f| super::FaceBox {
+                x: f.x + f64::from(x),
+                y: f.y + f64::from(y),
+                ..f
+            }));
+        }
+        Ok(super::merge_faces(found))
+    }
+
+    fn faces_in(img: &RgbaImage) -> Result<Vec<super::FaceBox>, EditError> {
+        use objc2_vision::VNDetectFaceRectanglesRequest;
+        let cg = cg_image(img)?;
+        let (iw, ih) = (f64::from(img.width()), f64::from(img.height()));
+        let options: Retained<NSDictionary<VNImageOption, AnyObject>> = NSDictionary::new();
+        // SAFETY: standard Vision usage; all objects outlive the calls.
+        unsafe {
+            let handler = VNImageRequestHandler::initWithCGImage_options(
+                VNImageRequestHandler::alloc(),
+                &cg,
+                &options,
+            );
+            let request = VNDetectFaceRectanglesRequest::new();
+            let as_request: &VNRequest = &request;
+            handler
+                .performRequests_error(&NSArray::from_slice(&[as_request]))
+                .map_err(|e| failed(&e))?;
+            let Some(results) = request.results() else {
+                return Ok(Vec::new());
+            };
+            // Vision boxes are normalized with the origin at the bottom left
+            Ok(results
+                .iter()
+                .map(|face| {
+                    let b = face.boundingBox();
+                    super::FaceBox {
+                        x: b.origin.x * iw,
+                        y: (1.0 - b.origin.y - b.size.height) * ih,
+                        w: b.size.width * iw,
+                        h: b.size.height * ih,
+                    }
+                })
+                .collect())
+        }
+    }
+
     fn no_subject() -> EditError {
         EditError::Failed("No foreground subject found".into())
     }
@@ -356,6 +540,12 @@ mod macos {
                     image::Rgba([g, g, g - 5, 255])
                 }
             })
+        }
+
+        #[test]
+        fn no_face_in_a_plain_picture() {
+            let img = RgbaImage::from_pixel(2400, 1200, image::Rgba([200, 210, 220, 255]));
+            assert_eq!(detect_faces(&img).unwrap(), Vec::new());
         }
 
         #[test]

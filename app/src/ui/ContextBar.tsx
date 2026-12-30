@@ -604,7 +604,7 @@ function Dock({ children }: { children: ReactNode }) {
 }
 
 /** The settings new elements get from the current tool (shown in the pinned band when nothing is selected). */
-function StyleBar({ annot }: { annot: AnnotatorApi }) {
+function StyleBar({ annot, onRedactSensitive }: { annot: AnnotatorApi; onRedactSensitive?(): void }) {
   const st = annot.style, tool = annot.tool;
   // measure: only what changes the measurement, not the look of a stamped one
   const sizeCtx = tool === 'measure' ? null : sizeContext(tool, sizeVariant(tool, st));
@@ -614,11 +614,17 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
       {tool === 'marker' && <StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} />}
       {tool === 'shape' && <ShapeToolChoices annot={annot} />}
       {tool === 'measure' && <MeasureChoices annot={annot} />}
+      {tool === 'redact' && onRedactSensitive && <RedactSensitive onRun={onRedactSensitive} />}
       {sizeCtx && <SizeChips ctx={sizeCtx} value={size} onPick={(size) => annot.setStyle({ size })} />}
       {tool === 'text' && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={annot.textBackground} onPick={(c) => annot.setTextBackground(c)} />}
     </div>
   );
 }
+
+/** Redact tool: finds the private text of the picture instead of drawing over each by hand. */
+const RedactSensitive = ({ onRun }: { onRun(): void }) => (
+  <button type="button" className="ctx-btn" title={t('Finds e-mail addresses, phone numbers, cards and keys; you choose what to hide')} onClick={onRun}>{t('Redact sensitive info…')}</button>
+);
 
 const EyeIcon = () => <Svg size={18}><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" /><circle cx="12" cy="12" r="2.8" /></Svg>;
 
@@ -679,8 +685,10 @@ function TextBackgroundBar({ annot, value }: { annot: AnnotatorApi; value: Color
   );
 }
 
-export function ContextBar({ annot, rotation, pinned = false, inBand = false, modeOptions }: {
+export function ContextBar({ annot, rotation, pinned = false, inBand = false, modeOptions, onRedactSensitive }: {
   annot: AnnotatorApi; rotation?: CropRotation;
+  /** "Redact sensitive info", in the options of the Redact tool; absent where it cannot run. */
+  onRedactSensitive?(): void;
   /** The settings of an open image-edit mode (make transparent), shown instead of the tool's. */
   modeOptions?: ReactNode;
   /** Advanced mode: the options sit on their own line in the band above the image. */
@@ -693,7 +701,7 @@ export function ContextBar({ annot, rotation, pinned = false, inBand = false, mo
   const crop = annot.tool === 'crop' && annot.cropDraft;
   if (pinned) {
     const content = modeOptions ? modeOptions : crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
-      : annot.tool === 'select' ? <SelectBar annot={annot} /> : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} /> : <StyleBar annot={annot} />;
+      : annot.tool === 'select' ? <SelectBar annot={annot} /> : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} /> : <StyleBar annot={annot} onRedactSensitive={onRedactSensitive} />;
     return <Dock>{content}</Dock>;
   }
   if (!inBand) return null;
@@ -701,6 +709,7 @@ export function ContextBar({ annot, rotation, pinned = false, inBand = false, mo
     : annot.tool === 'select' ? <SelectBar annot={annot} />
     : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} simple />
     : annot.tool === 'marker' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} /></div>
+    : annot.tool === 'redact' && onRedactSensitive ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><RedactSensitive onRun={onRedactSensitive} /></div>
     : annot.tool === 'text' ? <TextBackgroundBar annot={annot} value={annot.textBackground} />
     : annot.tool === 'shape' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><ShapeToolChoices annot={annot} /></div>
     : null;

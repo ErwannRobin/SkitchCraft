@@ -680,6 +680,31 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
 .codes-card .codes-text { font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 9em; overflow: auto; user-select: text; -webkit-user-select: text; }
 .codes-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .codes-actions .ctx-btn { white-space: nowrap; }
+/* Redact sensitive info: the review panel, and the outlines on the picture */
+.sensitive-panel { position: absolute; top: 48px; right: 12px; z-index: 12; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 60px); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  border: 1px solid var(--pop-border); border-radius: 12px; background: var(--pop); box-shadow: var(--shadow); color: var(--text); outline: 0; font-size: 12.5px; }
+.sensitive-panel h2 { margin: 0; font-size: 14px; }
+.sensitive-panel p { margin: 0; color: var(--muted); line-height: 1.4; }
+.sensitive-list { min-height: 0; overflow: auto; display: grid; gap: 8px; }
+.sensitive-list ul { list-style: none; margin: 0; padding: 0; padding-inline-start: 20px; }
+.sensitive-list label { display: flex; align-items: flex-start; gap: 7px; min-height: 24px; padding: 3px 0; box-sizing: border-box; cursor: pointer; }
+.sensitive-list input { flex: none; margin: 2px 0 0; accent-color: var(--accent); }
+.sensitive-list li span { min-width: 0; overflow-wrap: anywhere; max-height: 4.2em; overflow: hidden; unicode-bidi: plaintext; }
+.sensitive-kind { font-weight: 600; }
+.sensitive-choice { display: grid; gap: 4px; }
+.sensitive-choice .seg { flex: none; }
+.sensitive-choice .seg-btn { min-height: 28px; height: auto; padding: 4px 8px; }
+.sensitive-choice .seg.two { display: grid; grid-template-columns: 1fr 1fr; }
+.sensitive-choice .seg.two .seg-btn:nth-child(odd) { border-left: 0; }
+.sensitive-choice .seg.two .seg-btn:nth-child(n + 3) { border-top: 1px solid var(--border); }
+.sensitive-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.sensitive-marks { position: absolute; left: 0; top: 0; pointer-events: none; }
+.sensitive-marks :is(.under, .line) { fill: none; stroke-width: 2; }
+.sensitive-marks .under { stroke: #fff; stroke-width: 4; }
+.sensitive-marks .line { stroke: #d6003c; }
+.sensitive-marks .off .line { stroke: #555; stroke-dasharray: 5 4; }
+.sensitive-marks .hot .line { stroke-width: 4; }
+.sensitive-marks .hot .under { stroke-width: 7; }
 .panel-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
 .panel-count { color: var(--muted); font-size: 11px; }
 .notif-center { display: flex; flex-direction: column; min-height: 0; }

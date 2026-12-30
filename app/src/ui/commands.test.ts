@@ -320,3 +320,17 @@ describe('SkitchCraft Cloud commands', () => {
     expect(cmds.some((c) => c.id === 'file.sharedLinks')).toBe(true);
   });
 });
+
+describe('redact sensitive info', () => {
+  const cmd = (over: Partial<CommandHost>) => buildCommands(host({ redactSensitive: noop, ...over })).find((c) => c.id === 'edit.redactSensitive')!;
+  it('runs, and is found by what it hides', () => {
+    expect(cmd({}).disabled).toBeNull();
+    for (const q of ['redact sens', 'credit card', 'api key']) expect(rankCommands(buildCommands(host({ redactSensitive: noop })), q)[0].id).toBe('edit.redactSensitive');
+  });
+  it('says why it cannot run', () => {
+    expect(cmd({ redactSensitiveBlocked: 'why' }).disabled).toBe('why');
+    expect(cmd({ hasDoc: false }).disabled).toBe('Open an image first');
+    expect(cmd({ hasMedia: true, redactSensitiveBlocked: 'why' }).disabled).toBe('Not available for animations and videos');
+    expect(cmd({ covered: COVERED_REASON }).disabled).toBe(COVERED_REASON);
+  });
+});
