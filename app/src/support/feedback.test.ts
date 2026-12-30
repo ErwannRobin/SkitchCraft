@@ -67,6 +67,7 @@ describe('feedback page link', () => {
     const url = await feedbackPageUrl(data, 100_000);
     expect(url.startsWith('https://skitchcraft.com/fr/feedback#feedback=z')).toBe(true);
     expect(await decode(url)).toEqual(data);
+    expect((await feedbackPageUrl({ ...data, locale: 'pt-PT' }, 100_000)).startsWith('https://skitchcraft.com/pt/feedback#')).toBe(true);
     expect((await feedbackPageUrl({ ...data, locale: 'en' }, 100_000)).startsWith('https://skitchcraft.com/feedback#')).toBe(true);
     expect((await feedbackPageUrl({ ...data, locale: 'xx' }, 100_000)).startsWith('https://skitchcraft.com/feedback#')).toBe(true);
   });

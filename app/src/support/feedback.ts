@@ -2,6 +2,8 @@
 // pressing Send, and only what the sheet shows: their message, their e-mail if they typed one, and the diagnostics
 // if the box is ticked.
 
+import { baseLang } from '../i18n';
+
 export const FEEDBACK_URL = 'https://skitchcraft.com/api/feedback';
 export const MAX_MESSAGE_LENGTH = 5000;
 /** The Worker refuses bigger diagnostics; keep the end (the newest log lines). */
@@ -160,7 +162,7 @@ async function largest(max: number, fits: (n: number) => Promise<boolean>): Prom
 /** The page's address for `data`, at most `maxLength` long: the oldest log lines go first, then the end of the
  * diagnostics, then the end of the message. */
 export async function feedbackPageUrl(data: FeedbackLinkData, maxLength = maxLinkLength(data.platform)): Promise<string> {
-  const base = SITE_LANGS.has(data.locale) ? FEEDBACK_PAGE_URL.replace('/feedback', `/${data.locale}/feedback`) : FEEDBACK_PAGE_URL;
+  const base = SITE_LANGS.has(baseLang(data.locale)) ? FEEDBACK_PAGE_URL.replace('/feedback', `/${baseLang(data.locale)}/feedback`) : FEEDBACK_PAGE_URL;
   const url = async (d: FeedbackLinkData) => base + await encodeFeedbackLink(d);
   const fits = async (d: FeedbackLinkData) => (await url(d)).length <= maxLength;
   let d = data;

@@ -12,11 +12,13 @@ import ko from './ko';
 import nl from './nl';
 import pl from './pl';
 import pt from './pt';
+import ptPT from './pt-PT';
 import ru from './ru';
 import th from './th';
 import tr from './tr';
 import uk from './uk';
 import vi from './vi';
 import zh from './zh';
+import zhHant from './zh-Hant';
 
-export const LOCALES: Record<string, Record<string, string>> = { ar, bn, de, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, uk, vi, zh };
+export const LOCALES: Record<string, Record<string, string>> = { ar, bn, de, es, fr, hi, id, it, ja, ko, nl, pl, pt, 'pt-PT': ptPT, ru, th, tr, uk, vi, zh, 'zh-Hant': zhHant };

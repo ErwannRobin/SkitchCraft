@@ -42,6 +42,8 @@ describe('release notes', () => {
   it('shows the notes in the interface language, or in English without a translation', () => {
     expect(localNotes('- en', { fr: '- fr' }, 'fr')).toBe('- fr');
     expect(localNotes('- en', { fr: '- fr' }, 'de')).toBe('- en');
+    expect(localNotes('- en', { zh: '- zh', 'zh-Hant': '- hant' }, 'zh-Hant')).toBe('- hant');
+    expect(localNotes('- en', { zh: '- zh' }, 'zh-Hant')).toBe('- zh');
     expect(localNotes('- en', undefined, 'fr')).toBe('- en');
     expect(localNotes('- en', { fr: '  ' }, 'fr')).toBe('- en');
   });

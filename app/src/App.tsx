@@ -93,7 +93,7 @@ import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
 import { cutsVideo, VideoTransport, VideoUnderlay, useVideoJob, type VideoCut } from './annotate/VideoUnderlay';
 import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
-import { currentLang, t, useLang } from './i18n';
+import { baseLang, currentLang, t, useLang } from './i18n';
 import { ContextBar, type CropRotation } from './ui/ContextBar';
 import { ToolKeys } from './ui/ToolKeys';
 import { StageCorners, useBackgroundControls, type LocalRect } from './ui/StageCorners';
@@ -3410,7 +3410,7 @@ export default function App({ backend }: { backend: Backend }) {
       {accountOpen && cloud && <AccountSheet reload={linksReload} account={cloudAccount} config={cloudConfig}
         devices={async () => (backend.cloudDevices ? devicesFromWire(await backend.cloudDevices()) : null)}
         disconnect={(id) => backend.cloudDeviceSignOut!(id)}
-        signIn={async (email) => signInStartFromWire(await backend.cloudSignIn!(email, currentLang()))}
+        signIn={async (email) => signInStartFromWire(await backend.cloudSignIn!(email, baseLang(currentLang())))}
         signInStatus={async (request) => signInStatusFromWire(await backend.cloudSignInStatus!(request))}
         signInCode={async (request, code) => codeResultFromWire(await backend.cloudSignInCode!(request, code))}
         cancelSignIn={(request) => backend.cloudSignInCancel!(request)}
