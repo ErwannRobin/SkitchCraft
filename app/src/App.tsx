@@ -2734,6 +2734,13 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, fail]);
   const forkStateRef = useRef(forkState); forkStateRef.current = forkState;
   const historyNow = stickers && panelTab === 'history' ? ann.timeline() : null;
+  // The sticker panel looks at what the system's emoji font can draw: it joins the window right after its first paint
+  const [stickersReady, setStickersReady] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => { timer = setTimeout(() => setStickersReady(true)); });
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, []);
   // changing a past step: keep going (the later steps go), cancel, or fork (the change goes to a new window)
   useEffect(() => {
     ann.setFutureGuard((q) => {
@@ -3340,7 +3347,7 @@ export default function App({ backend }: { backend: Backend }) {
           <div className="panel-shell">
             <PanelTabs tab={panelTab} onClose={() => showPanel(null)} />
             <div className="panel-body" id="panel-body-stickers" hidden={panelTab !== 'stickers'}>
-              <StickerPanel annotator={ann} canvas={canvas} hasDoc={hasDoc && !covered} />
+              {stickersReady && <StickerPanel annotator={ann} canvas={canvas} hasDoc={hasDoc && !covered} />}
             </div>
             <div className="panel-body" id="panel-body-notifications" hidden={panelTab !== 'notifications'}>
               {stickers && panelTab === 'notifications' && <NotificationCenter onReport={support.reportError} />}

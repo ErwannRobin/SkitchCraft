@@ -75,10 +75,11 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
   };
 
   const setDragState = (d: Drag | null) => { dragRef.current = d; setDrag(d); };
-  const onDown = (e: ReactPointerEvent<HTMLButtonElement>, item: Item, label: string, src: string | null) => {
+  const onDown = (e: ReactPointerEvent<HTMLButtonElement>, item: Item, label: string) => {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDragState({ item, label, src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, started: false, px: dropPx(item) });
+    // an emoji's picture is made here, when it may be dragged: making those of a whole category takes a good part of a second
+    setDragState({ item, label, src: item.type === 'emoji' ? emojiImage(item.glyph) : null, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, started: false, px: dropPx(item) });
   };
   const onMove = (e: ReactPointerEvent) => {
     const d = dragRef.current; if (!d) return;
@@ -101,21 +102,21 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     return () => window.removeEventListener('keydown', esc, true);
   }, [drag]);
 
-  const handlers = (item: Item, label: string, src: string | null) => ({
-    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => onDown(e, item, label, src),
+  const handlers = (item: Item, label: string) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => onDown(e, item, label),
     onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: () => setDragState(null),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); place(item); } },
   });
   /** The platform draws color emoji: show them as text (crisp at any size). */
   const native = useMemo(hasColorEmoji, []);
   const emojiItem = (id: string) => {
-    const info = emojiInfo(id); const src = emojiImage(id);
-    if (!info || !src) return null;
+    const info = emojiInfo(id);
+    if (!info || !emojiAvailable(id)) return null;
     return (
       <button key={id} type="button" className="sticker" aria-label={emojiTitle(id, false)} title={emojiTitle(id)} disabled={!hasDoc}
         aria-pressed={armed?.type === 'emoji' && armed.glyph === id}
-        {...handlers({ type: 'emoji', glyph: id }, info.name, src)}>
-        {native ? <span className="emoji-char" aria-hidden="true">{info.char}</span> : <img src={src} alt="" draggable={false} />}
+        {...handlers({ type: 'emoji', glyph: id }, info.name)}>
+        {native ? <span className="emoji-char" aria-hidden="true">{info.char}</span> : <img src={emojiImage(id) ?? undefined} alt="" draggable={false} />}
       </button>
     );
   };
@@ -151,14 +152,14 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
             const st = STAMPS[id];
             return (
               <button key={id} type="button" className="stamp-btn" disabled={!hasDoc} aria-pressed={armedShowsKind(armed, id)} title={t('{name} stamp (double-click it on the image to change its text)', { name: t(st.label) })}
-                style={{ '--stamp': css(st.color) } as CSSProperties} {...handlers({ type: 'stamp', stamp: id }, t(st.label), null)}>
+                style={{ '--stamp': css(st.color) } as CSSProperties} {...handlers({ type: 'stamp', stamp: id }, t(st.label))}>
                 <span className="stamp-disc" aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={12} /></span>{t(st.label)}
               </button>
             );
           })}
         </div>
         <button type="button" className="step-tool" disabled={!hasDoc} aria-pressed={annotator.tool === 'marker'} title={keysShown() ? t('Step numbers: click the image to place 1, 2, 3… (Esc stops)') : t('Step numbers: click the image to place 1, 2, 3…')}
-          {...handlers({ type: 'marker' }, 'Step numbers', null)}>
+          {...handlers({ type: 'marker' }, 'Step numbers')}>
           <span className="step-num" aria-hidden="true">1</span><span className="step-num" aria-hidden="true">2</span><span className="step-num" aria-hidden="true">3</span>
           <span>{t('Step numbers')}</span>
         </button>
