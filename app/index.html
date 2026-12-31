@@ -9,6 +9,63 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // The start screen: an empty window in the app's shape and colors, painted while the app loads (on Windows and Linux
+      // the window has no system frame: it would show nothing at all). React's first render replaces it.
+      // It repeats what the app is about to draw, and startScreen.test.ts checks it against theme.ts, main.tsx and styles.css.
+      // Styles are set from here on purpose: Tauri gives a style element of this page a nonce, and with a nonce in the content
+      // security policy 'unsafe-inline' no longer counts. The script itself is allowed by a hash Tauri adds when it builds.
+      (() => {
+        const tauri = window.__TAURI_INTERNALS__;
+        const label = tauri ? tauri.metadata.currentWindow.label : new URLSearchParams(location.search).get('window') ?? 'main';
+        // recording helpers and pinned pictures are see-through: nothing may show before their own view
+        if (/^(rec|pin)-/.test(label)) return;
+
+        const saved = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+        const theme = saved('sc.theme');
+        const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        const c = dark
+          ? { window: '#1c1c1e', barTop: '#323236', bar: 'linear-gradient(#323236, #28282b)', foot: 'linear-gradient(#2c2c2f, #232326)', sep: '#131314', line: 'rgba(255,255,255,.06)',
+            strip: 'linear-gradient(90deg, #2e2e31, #262628)', stripEdge: '#111112', canvas: '#2b2b2b', palette: '#252527', tabStrip: '#1c1c1f' }
+          : { window: '#dedede', barTop: '#f3f3f3', bar: 'linear-gradient(#f3f3f3, #d5d5d5)', foot: 'linear-gradient(#e6e6e6, #cbcbcb)', sep: '#a5a5a8', line: 'rgba(255,255,255,.75)',
+            strip: 'linear-gradient(90deg, #ececee, #dcdcde)', stripEdge: '#a5a5a8', canvas: '#939396', palette: '#ececec', tabStrip: '#c4c4c9' };
+
+        // as in App.tsx: its own title bar, see-through below the status bar (the drag tab hangs there) or a strip instead
+        const ua = navigator.userAgent;
+        const mac = /Mac|iPhone|iPad/.test(ua), linux = /Linux/.test(ua) && !/Android/.test(ua);
+        const chrome = !!tauri && (/Windows/.test(ua) || linux);
+        const overhang = !!tauri && (mac || (chrome && (!linux || window.__SC_SEE_THROUGH__ === true)));
+        const strip = !overhang && (!tauri || linux);
+        const root = document.documentElement;
+        root.dataset.theme = dark ? 'dark' : 'light';
+        root.classList.toggle('overhang', overhang);
+        root.classList.toggle('win-chrome', chrome);
+        root.classList.toggle('tab-strip', strip);
+        root.classList.toggle('web', !tauri);
+
+        const box = (parent, css) => {
+          const el = document.createElement('div');
+          el.style.cssText = `box-sizing: border-box; flex: none; ${css}`;
+          return parent.appendChild(el);
+        };
+        const tabStrip = tauri ? c.tabStrip : '#000';
+        const shape = overhang ? `inset: 0 0 22px; border-radius: ${chrome ? 8 : 14}px; background: ${c.window};`
+          : strip ? `inset: 0; padding-bottom: 22px; background: linear-gradient(to top, ${tabStrip} 22px, ${c.window} 22px);`
+          : `inset: 0; background: ${c.window};`;
+        const start = box(document.getElementById('root'), `position: fixed; overflow: hidden; display: flex; flex-direction: column; ${shape}`);
+        start.id = 'start-screen';
+        start.setAttribute('aria-hidden', 'true');
+        if (chrome) box(start, `height: 32px; background: ${c.barTop};`);
+        box(start, `height: 50px; background: ${c.bar}; border-bottom: 1px solid ${c.sep};${chrome ? '' : ` box-shadow: inset 0 1px 0 ${c.line};`}`);
+        const work = box(start, 'flex: 1; min-height: 0; display: flex;');
+        box(work, `width: 64px; background: ${c.strip}; border-right: 1px solid ${c.stripEdge}; box-shadow: inset -1px 0 0 rgba(255,255,255,.05);`);
+        box(work, `flex: 1; background: ${c.canvas};`);
+        // the right panel: as it was left, else open in a wide window
+        const panel = saved('skitch.stickersOpen');
+        if (panel === 'true' || (panel !== 'false' && innerWidth >= 1000)) box(work, `width: 264px; background: ${c.palette}; border-left: 1px solid ${c.sep}; box-shadow: inset 1px 0 0 ${c.line};`);
+        box(start, `height: 30px; background: ${c.foot}; border-top: 1px solid ${c.sep}; box-shadow: inset 0 1px 0 ${c.line}${strip ? `, 0 1px 0 ${c.sep}` : ''};`);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

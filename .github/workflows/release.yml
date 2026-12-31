@@ -13,8 +13,9 @@ name: Release
 # A version is published only once, and must be newer than the release online (scripts/release/check-version.mjs):
 # `make version` makes the next one.
 #
-# Missing secrets never fail the build: macOS is then signed ad hoc (not notarized), and without the updater key no
-# update bundle is made (the installers still work, the in-app update does not see the release).
+# Missing secrets never fail the build: macOS is then signed ad hoc (not notarized), Windows is not signed, and without the
+# updater key no update bundle is made (the installers still work, the in-app update does not see the release). Only a
+# half set up Windows signing does (scripts/release/windows-signing.sh).
 on:
   push:
     tags: ["v*"]
@@ -173,6 +174,7 @@ jobs:
           # Windows Server may come without Media Foundation; the app then records MPEG-4
           clip -c:v h264_mf -b:v 5M && echo "h264_mf works" || echo "::warning::h264_mf does not work on this runner"
       - name: Build and sign the installers
+        id: build
         shell: bash
         working-directory: app
         env:
@@ -187,6 +189,12 @@ jobs:
           SECRET_APPLE_ID: ${{ secrets.APPLE_ID }}
           SECRET_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           SECRET_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         run: |
           # Export a secret only when it is set: the Tauri CLI treats an empty variable as a value.
           use() { if [ -n "${!2}" ]; then export "$1=${!2}"; fi; }
@@ -212,9 +220,28 @@ jobs:
             fi
           fi
 
+          signing=()
+          if [ "$RUNNER_OS" = Windows ]; then
+            ../scripts/release/windows-signing.sh "$RUNNER_TEMP/signing"
+            if [ -f "$RUNNER_TEMP/signing/config.json" ]; then
+              signing=(--config "$RUNNER_TEMP/signing/config.json")
+              echo "windows_signed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::No Azure Artifact Signing (AZURE_* secrets and variables): the installer is not signed. Windows warns testers about it (docs/beta.md, step 5)."
+            fi
+          fi
+
           echo "$overrides" > "$RUNNER_TEMP/release-config.json"
           echo "configuration overrides: $overrides"
-          npm run tauri -- build ${{ matrix.args }} --config "$RUNNER_TEMP/release-config.json"
+          npm run tauri -- build ${{ matrix.args }} --config "$RUNNER_TEMP/release-config.json" "${signing[@]}"
+      - name: The Windows installer and the programs inside are signed
+        if: steps.build.outputs.windows_signed == 'true'
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem "${{ matrix.bundle }}/nsis/*-setup.exe")
+          if ($setup.Count -ne 1) { throw "one installer expected, found $($setup.Count)" }
+          scripts/release/windows-verify.ps1 -Setup $setup[0].FullName -Install
       - name: Build the Flatpak (from the .deb)
         if: runner.os == 'Linux'
         run: |

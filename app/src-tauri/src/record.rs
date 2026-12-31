@@ -1285,7 +1285,7 @@ fn open_studio(
     let ui = studio_window(app, UI_LABEL, "Selection", area, false, true, None)?;
     let _ = ui.set_ignore_cursor_events(true);
     // macOS draws the big pointer itself (the system pointer, scaled); elsewhere the overlay draws it
-    if sc_capture::capabilities().video_hide_pointer && !sc_capture::record::system_big_pointer() {
+    if sc_capture::record::can_hide_pointer() && !sc_capture::record::system_big_pointer() {
         follow_pointer(app.clone(), &draw, state.pointer.clone());
     }
     if camera && let Err(e) = open_camera(app, area) {

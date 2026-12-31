@@ -83,5 +83,5 @@ matrix.
   `ProgressView` (label "Saving video…", Cancel → `backend.cancelEdit`).
 - Copy (⌘C) on a video: the current poster flattened is fine; keep existing behavior.
 - Strings: new user-facing strings go through `t()`; add them to every locale file the way existing keys are.
-- Mock backend (`lib/backend.ts` mock): `probeMedia` reports `.mov/.mp4` as video; `openImage` on one returns a summary
+- Mock backend (`lib/backendMock.ts`): `probeMedia` reports `.mov/.mp4` as video; `openImage` on one returns a summary
   sized like the mock video; a sample `app/public/mock/sample.mp4` only if one is already there or tiny (<300 KB).

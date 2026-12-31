@@ -42,6 +42,7 @@ mod session;
 mod share;
 mod shortcuts;
 mod shutter;
+mod startup;
 mod state;
 mod store_review;
 mod support;
@@ -101,12 +102,32 @@ pub fn initial_paths_from_args(args: impl IntoIterator<Item = OsString>) -> Vec<
         .collect()
 }
 
+/// Deletes what earlier runs left (old recovery snapshots, temp folders of edits) and the thumbnails over the cache's
+/// limit, on a thread of its own: nothing at start needs it, and the temp folder can hold thousands of entries. Called
+/// once the window shows. A second launch never gets here (the single-instance plugin ends it before `setup`), and
+/// quitting in the middle is harmless: the next run deletes the rest.
+fn start_cleanup(app: tauri::AppHandle) {
+    let cleanup = move || {
+        let started = std::time::Instant::now();
+        session::purge_recovery(&app);
+        sc_engine::ImageStore::purge_stale_temp_dirs();
+        if let Some(thumbs) = app.state::<Arc<AppState>>().thumbs.get() {
+            let _ = thumbs.prune();
+        }
+        log::info!("cleanup took {} ms", started.elapsed().as_millis());
+    };
+    let thread = std::thread::Builder::new().name("cleanup".into());
+    if let Err(e) = thread.spawn(cleanup) {
+        log::warn!("no cleanup: {e}");
+    }
+}
+
 /// Builds and runs the application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    startup::begin();
     // First: the updater and SkitchCraft Cloud build TLS clients with this provider, and panic without one (tls.rs).
     tls::install_provider();
-    sc_engine::ImageStore::purge_stale_temp_dirs();
     let state = Arc::new(AppState::new(state::budget_bytes_from_env()));
     let exit_state = state.clone();
     *state
@@ -159,6 +180,8 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            // the webview of the main window exists by now (not on Linux, see below)
+            startup::log_step("setup begins");
             support::setup(app);
             // Linux: whether the window may be transparent is known only now (it needs GTK)
             #[cfg(target_os = "linux")]
@@ -168,12 +191,6 @@ pub fn run() {
             match sc_folder::ThumbCache::open(dir, THUMB_CACHE_BYTES) {
                 Ok(cache) => {
                     let _ = state.thumbs.set(cache);
-                    let st = state.clone();
-                    std::thread::spawn(move || {
-                        if let Some(c) = st.thumbs.get() {
-                            let _ = c.prune();
-                        }
-                    });
                 }
                 Err(e) => log::warn!("thumbnail cache disabled: {e}"),
             }
@@ -190,8 +207,10 @@ pub fn run() {
             scroll::setup(app)?;
             files::setup(app)?;
             windows::setup(app)?;
-            // last: the menu icon lists the capture modes and shortcuts, then the first window shows
+            // last: the first window shows (its size is known now), then the menu icon, which lists the capture modes and
+            // shortcuts
             tray::setup(app)?;
+            start_cleanup(app.handle().clone());
             // a skitchcraft:// link that started the app (Windows, Linux; macOS gives it as an `Opened` event)
             deep_link::register_appimage(app);
             deep_link::handle_args(app.handle(), std::env::args());

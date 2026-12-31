@@ -17,8 +17,8 @@ The repository is private, so nothing is downloaded from GitHub: the Worker serv
 
 ## One-time setup
 
-Do these in order. Steps 1 to 3 are needed for the first release; 4 and 5 remove the security warnings testers
-otherwise see.
+Do these in order. Steps 1 to 3 are needed for the first release; 4 removes the security warnings of macOS, and 5 makes
+those of Windows rarer over time.
 
 ### 1. Cloudflare: bucket, deploy, token
 
@@ -131,10 +131,91 @@ there.
 
 ### 5. Windows signing (recommended for the public beta)
 
-The workflow does not sign the Windows installer yet. Testers see "Windows protected your PC": they click **More
-info**, then **Run anyway**. To remove it later, the cheapest route today is Azure Trusted Signing (about 10 USD a
-month); it plugs into Tauri through `bundle.windows.signCommand`. Classic OV certificates now live on hardware
-tokens, which does not fit a CI runner well.
+Until this is set up, the Windows installer is not signed (the workflow says so in a warning). Testers see "Windows
+protected your PC": they click **More info**, then **Run anyway**. Windows 11 PCs with Smart App Control can block the
+app altogether.
+
+The workflow is ready for [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/overview)
+(Microsoft's service, called Trusted Signing before). With it, the app, `ffmpeg.exe`, the uninstaller and the installer
+carry your name.
+
+**Signing does not remove the warning at once.** SmartScreen shows it, with your name, until enough people have
+installed the app: [Microsoft says](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
+several weeks and hundreds of installs. Signed releases then pass their reputation on to the next ones; unsigned ones
+start again from zero each time. A more expensive EV certificate is no faster.
+
+**Who can use it, and the cost** (checked in December 2026; read the
+[current list](https://learn.microsoft.com/azure/artifact-signing/quickstart#prerequisites) before paying):
+
+- An individual developer: only in the United States or Canada.
+- A registered organization: also in the European Union, the United Kingdom, Australia, New Zealand, Japan, South Korea,
+  Singapore, Switzerland, Norway and Israel.
+- [9.99 USD a month](https://azure.microsoft.com/pricing/details/artifact-signing/) (Basic, 5,000 signatures a month; a
+  release takes about 10), on a paid Azure subscription: free, trial and sponsored ones are refused.
+
+**Not eligible?** Leave this step out: releases work as they do today. The other ways need work here first:
+
+- An OV certificate from a certificate authority (DigiCert, Sectigo…): sold worldwide, 150 to 300 USD a year according to
+  [Microsoft](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options). Its key lives on a USB
+  token or in the seller's cloud. Choose a cloud that can sign without a person entering a code, and replace
+  `scripts/release/windows-signing.sh` with the seller's tool.
+- [SignPath Foundation](https://signpath.org/terms.html) signs open source projects for free, under its own name. It builds
+  trust on public source code, and this repository is private.
+- The Microsoft Store signs MSIX packages for free, but Tauri does not make them. An `.exe` must be signed before it goes
+  to the Store.
+
+**Set it up**, in the [Azure portal](https://portal.azure.com):
+
+1. **Subscription.** Create a pay-as-you-go subscription. For an individual, the billing account must be of the type
+   Individual, with the legal name and address of your ID. Then Subscriptions, yours, Resource providers,
+   **Microsoft.CodeSigning**, Register.
+2. **Account.** Search for **Artifact Signing Accounts**, Create: a new resource group, an account name, a region near you,
+   pricing **Basic**. Note the account name and its endpoint (such as `https://eus.codesigning.azure.net` for East US; the
+   [list](https://learn.microsoft.com/azure/artifact-signing/quickstart#azure-regions-that-support-artifact-signing)).
+3. **Identity.** In the account, Access control (IAM), Add role assignment: give yourself **Artifact Signing Identity
+   Verifier**. Then Identity validations, choose Individual or Organization, New identity, **Public**. When the status is
+   "Action Required", open the link: it asks for a government ID and a phone with Microsoft Authenticator. For an
+   organization it takes 1 to 30 business days. The certificate shows your legal name, city, state and country to
+   everyone who looks at the signature.
+4. **Certificate profile.** Certificate profiles, Create, **Public Trust**, with that identity. Note its name.
+5. **App registration**, the login of the workflow. Microsoft Entra ID, App registrations, New registration (name it
+   "SkitchCraft signing", no redirect URI). Note the **Application (client) ID** and the **Directory (tenant) ID**. Then
+   Certificates & secrets, New client secret: copy its **Value** now, it is shown only once. Put its end date in your
+   calendar: after it, Windows releases fail until you make a new one.
+6. **Permission.** Back in the signing account, Access control (IAM), Add role assignment, **Artifact Signing Certificate
+   Profile Signer**, to the member "SkitchCraft signing" (type its name, it is not in the list).
+7. **GitHub**, Settings, Secrets and variables, Actions. All six are needed: with only some, the Windows build fails.
+
+| Secret | Value |
+| --- | --- |
+| `AZURE_TENANT_ID` | the Directory (tenant) ID of step 5 |
+| `AZURE_CLIENT_ID` | the Application (client) ID of step 5 |
+| `AZURE_CLIENT_SECRET` | the client secret's Value of step 5 |
+
+| Variable (Variables tab) | Value |
+| --- | --- |
+| `AZURE_SIGNING_ENDPOINT` | the endpoint of step 2 |
+| `AZURE_SIGNING_ACCOUNT` | the account name of step 2 |
+| `AZURE_SIGNING_PROFILE` | the certificate profile name of step 4 |
+
+8. **Test.** Actions, Release, "Run workflow", "publish" unticked. The step "The Windows installer and the programs inside
+   are signed" installs the app on the runner and fails if one signature or time stamp is missing. Then download the
+   installer from the run and check it on a Windows PC (or right-click, Properties, Digital Signatures):
+
+   ```powershell
+   Get-AuthenticodeSignature .\SkitchCraft_*-setup.exe | Format-List Status, SignerCertificate, TimeStamperCertificate   # Status: Valid
+   ```
+
+A "403 Forbidden" while signing usually means a wrong endpoint for the account's region, a wrong account or profile name, or
+the role of step 6 missing. Once releases are signed, keep signing all of them, with the same identity.
+
+The workflow logs in with a client secret, not with GitHub's own tokens (OIDC): those last five minutes, less than the
+build before the first signature, and Azure would need a rule for each release tag.
+
+On a Windows PC, `make release-windows` signs too when the three `AZURE_SIGNING_*` variables are set. Run `az login` first
+(your user needs the role of step 6), or set the three `AZURE_*` secrets as variables. It needs the Windows SDK, the .NET 10
+runtime (x64) and, for `az login`, the Azure CLI. A Mac cannot sign, because Microsoft's client only runs on Windows: once
+your releases are signed, publish Windows from the workflow or a PC.
 
 ## Making a release
 
@@ -283,9 +364,9 @@ make release-windows-upload            # upload that build later, without buildi
 ```
 
 It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`; its password is asked, or read from
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and `npx wrangler login`. The installer is not code-signed (step 5), so testers
-see "Windows protected your PC". The same rules as for macOS apply: only Windows is built, the new `latest.json` keeps
-the other systems' download links but gives them no update, a version is published only once per system (Windows can
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and `npx wrangler login`. Without the variables of step 5 the installer is not
+code-signed, so testers see "Windows protected your PC". The same rules as for macOS apply: only Windows is built, the new
+`latest.json` keeps the other systems' download links but gives them no update, a version is published only once per system (Windows can
 join the macOS release of the same version, and the reverse), and the `v<version>` tag is pushed only once every
 upload is done.
 
@@ -300,8 +381,8 @@ PUBLISH=0 make release-windows         # build only: target/release-windows/<ver
 ```
 
 The first build downloads Microsoft's CRT and Windows SDK (cargo-xwin accepts Microsoft's license for them). The
-updater key password comes from the keychain when `make release-mac-setup` saved it. Install and start the installer
-on a real Windows PC or VM before publishing it.
+updater key password comes from the keychain when `make release-mac-setup` saved it. The installer is never code-signed
+(step 5). Install and start it on a real Windows PC or VM before publishing it.
 
 #### Linux
 

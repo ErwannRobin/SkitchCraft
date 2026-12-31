@@ -138,7 +138,7 @@ fn label_of(action: Action) -> (&'static str, Option<ShortcutKey>) {
 /// The menu: Open SkitchCraft, the capture modes this system has, the recordings, then "Open at login"
 /// (a tick), Settings and Quit. Each capture item shows its global shortcut.
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let caps = sc_capture::capabilities();
+    let caps = sc_capture::available_modes();
     let shortcuts = crate::shortcuts::current(app);
     let menu = Menu::new(app)?;
     menu.append(&MenuItem::with_id(
@@ -311,7 +311,7 @@ fn workspace(app: &AppHandle) -> Option<WebviewWindow> {
 /// The capture or recording can start without showing anything first: the tools are there and the Screen Recording
 /// permission is not refused (otherwise the window has help to show).
 fn quiet(mode: CaptureMode, record: bool) -> bool {
-    let caps = sc_capture::capabilities();
+    let caps = sc_capture::available_modes();
     let modes = if record {
         &caps.video_modes
     } else {
@@ -488,22 +488,23 @@ fn launched_in_background() -> bool {
     std::env::args_os().skip(1).any(|a| a == BACKGROUND_ARG)
 }
 
-/// Called once from `lib.rs` setup, after the preferences: shows the icon and the first window, unless the app was
-/// launched at login in background mode (then the window stays hidden until it is asked for).
+/// Called once from `lib.rs` setup, after the preferences: shows the first window, unless the app was launched at login
+/// in background mode (then it stays hidden until it is asked for), then the icon.
 pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     let handle = app.handle().clone();
     BACKGROUND.store(
         background_mode(stored_background(&handle), BACKGROUND_DEFAULT),
         Ordering::SeqCst,
     );
-    set_tray(&handle, pref_bool(&handle, TRAY_PREF, true));
-    // the first window is created hidden (tauri.*.conf.json): it is shown here
+    // the first window is created hidden (tauri.*.conf.json): it is shown here, before the icon, which it does not need
     if !(background() && launched_in_background())
         && let Some(w) = app.get_webview_window("main")
     {
         let _ = w.show();
         let _ = w.set_focus();
+        crate::startup::log_step("window shown");
     }
+    set_tray(&handle, pref_bool(&handle, TRAY_PREF, true));
     sync_dock(&handle);
     Ok(())
 }

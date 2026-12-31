@@ -91,9 +91,10 @@ pub(crate) fn capture_error(e: CaptureError) -> CmdError {
     }
 }
 
+/// Off the main thread: it runs ffmpeg on Windows, and the UI asks for it while the app starts.
 #[tauri::command]
-pub fn capture_capabilities() -> Capabilities {
-    sc_capture::capabilities()
+pub async fn capture_capabilities() -> Result<Capabilities, CmdError> {
+    blocking(|| Ok(sc_capture::capabilities())).await
 }
 
 /// What is missing for screenshots on this machine (Linux: the desktop's screenshot tool), and how to install it.

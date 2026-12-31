@@ -340,7 +340,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         if ((await backend.capturePermission()) === 'denied') { showPermission(mode, true, !!sized); return; }
         setRecording(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
-        const caps = capsRef.current;
+        // still being read just after the start: without them the recording would lose the sound and pointer options
+        const caps = capsRef.current ?? await backend.captureCapabilities().catch(() => null);
         let windowClosed = false, extrasLost = false;
         const off = await backend.onRecordState((s) => { if (s.windowClosed) windowClosed = true; if (s.extrasLost) extrasLost = true; });
         const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio, !!caps?.videoHidePointer), sized).finally(off);

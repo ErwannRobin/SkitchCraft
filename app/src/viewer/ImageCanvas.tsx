@@ -142,7 +142,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const dprR = useRef(window.devicePixelRatio || 1);
   const fitMode = useRef(true);
   const raf = useRef(0);
-  const lastInteract = useRef(0);
+  /** Never yet: a time of 0 would count as recent in the first moments of the page, which `performance.now()` counts from. */
+  const lastInteract = useRef(-Infinity);
   /** The view moved less than 400 ms ago (overlays may skip work meanwhile). */
   const interactingR = useRef(false);
   const space = useRef(false);

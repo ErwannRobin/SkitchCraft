@@ -223,7 +223,8 @@ pub fn rect_from_app() -> bool {
 
 /// True when a recording of a window ([`Area::Window`]) follows it and leaves out the windows over it: macOS 15+,
 /// Windows with an ffmpeg that has `gfxcapture` (8.1+), Linux X11 under a compositing manager (without one, X11 keeps
-/// no picture of a window's hidden parts). The ffmpeg lookups are cached.
+/// no picture of a window's hidden parts). The ffmpeg lookups are cached, but the first one runs it: call it off the main
+/// thread.
 pub fn follows_windows() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -245,7 +246,7 @@ pub fn follows_windows() -> bool {
     }
 }
 
-/// Modes that can be recorded on this machine (empty: no recorder found), with a note for Settings.
+/// Modes that can be recorded on this machine (empty: no recorder found), with a note for Settings. Never runs ffmpeg.
 pub(crate) fn modes() -> (Vec<CaptureMode>, Option<String>) {
     let (mut modes, note) = base_modes();
     // a window is picked on the app's own overlays
@@ -1038,10 +1039,11 @@ fn plan(
         // the computer's sound is captured beside ffmpeg (WASAPI loopback, see `sound_win`)
         let mut sounds = Vec::new();
         if audio.mic {
+            // a microphone may have been plugged in just now: an earlier "none" does not count
             let device = audio
                 .mic_device
                 .clone()
-                .or_else(|| dshow_audio_device(&exe));
+                .or_else(|| dshow_audio_device(&exe, Duration::ZERO));
             sounds.push(Sound::Dshow(device.ok_or_else(|| {
                 CaptureError::Unavailable("no microphone found".into())
             })?));
@@ -1622,31 +1624,71 @@ pub fn audio_inputs() -> Vec<AudioInput> {
     }
 }
 
-/// The first DirectShow audio device (ffmpeg lists them on stderr), looked up once per run.
-#[cfg(windows)]
-fn dshow_audio_device(ffmpeg: &Path) -> Option<String> {
-    // only a found device is kept: a microphone plugged in later is found next time
-    static DEVICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    if let Some(d) = DEVICE.get() {
-        return Some(d.clone());
+/// How long the answer "no microphone" is good for: the calls made while the app starts share one lookup, and a
+/// microphone plugged in later is still found soon.
+#[cfg_attr(not(windows), allow(dead_code))]
+const NO_MIC_AGE: Duration = Duration::from_secs(5);
+
+/// What the last lookup of the microphone found.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+enum Mic {
+    Unknown,
+    /// Kept for the run.
+    Found(String),
+    /// None was connected then.
+    NoneAt(Instant),
+}
+
+/// Remembers the microphone, as looking for it takes a while.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+struct MicCache(std::sync::Mutex<Mic>);
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+impl MicCache {
+    const fn new() -> Self {
+        Self(std::sync::Mutex::new(Mic::Unknown))
     }
-    let mut cmd = Command::new(ffmpeg);
-    cmd.args([
-        "-hide_banner",
-        "-list_devices",
-        "true",
-        "-f",
-        "dshow",
-        "-i",
-        "dummy",
-    ])
-    .stdin(Stdio::null())
-    .stdout(Stdio::null());
-    no_console(&mut cmd);
-    let out = cmd.output().ok()?;
-    let found = parse_dshow_audio(&String::from_utf8_lossy(&out.stderr))?;
-    let _ = DEVICE.set(found.clone());
-    Some(found)
+
+    /// The microphone: the one found before, else what `look` finds, unless it found none less than `max_age` ago (zero:
+    /// always looks again). A caller waits for a lookup that runs already, and shares its answer.
+    fn get(&self, max_age: Duration, look: impl FnOnce() -> Option<String>) -> Option<String> {
+        let mut mic = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        match &*mic {
+            Mic::Found(name) => return Some(name.clone()),
+            Mic::NoneAt(t) if t.elapsed() < max_age => return None,
+            _ => {}
+        }
+        let found = look();
+        *mic = match &found {
+            Some(name) => Mic::Found(name.clone()),
+            None => Mic::NoneAt(Instant::now()),
+        };
+        found
+    }
+}
+
+/// The first DirectShow audio device (ffmpeg lists them on stderr). A found one is kept for the run; that there is none,
+/// for `max_age` (see [`MicCache::get`]).
+#[cfg(windows)]
+fn dshow_audio_device(ffmpeg: &Path, max_age: Duration) -> Option<String> {
+    static MIC: MicCache = MicCache::new();
+    MIC.get(max_age, || {
+        let mut cmd = Command::new(ffmpeg);
+        cmd.args([
+            "-hide_banner",
+            "-list_devices",
+            "true",
+            "-f",
+            "dshow",
+            "-i",
+            "dummy",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null());
+        no_console(&mut cmd);
+        let out = cmd.output().ok()?;
+        parse_dshow_audio(&String::from_utf8_lossy(&out.stderr))
+    })
 }
 
 /// True when this ffmpeg can read from PulseAudio (looked up once per run).
@@ -1665,7 +1707,8 @@ fn pulse_available(ffmpeg: &Path) -> bool {
 }
 
 /// True when the microphone can be recorded here (macOS: the default input; Linux X11: ffmpeg with a pulse
-/// input; Wayland: wf-recorder; Windows: a DirectShow audio device). Cheap: the lookups are cached.
+/// input; Wayland: wf-recorder; Windows: a DirectShow audio device). The lookups are cached, but the first one runs
+/// ffmpeg: call it off the main thread.
 pub(crate) fn audio_available() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -1673,7 +1716,7 @@ pub(crate) fn audio_available() -> bool {
     }
     #[cfg(windows)]
     {
-        find_ffmpeg().is_some_and(|f| dshow_audio_device(&f).is_some())
+        find_ffmpeg().is_some_and(|f| dshow_audio_device(&f, NO_MIC_AGE).is_some())
     }
     #[cfg(target_os = "linux")]
     {
@@ -1690,7 +1733,7 @@ pub(crate) fn audio_available() -> bool {
 }
 
 /// True when the computer's own sound can be recorded here (macOS 13+: ScreenCaptureKit; Windows: ffmpeg mixes the
-/// WASAPI loopback capture in; Linux X11: ffmpeg with a pulse input; Wayland: wf-recorder). Cheap.
+/// WASAPI loopback capture in; Linux X11: ffmpeg with a pulse input, see [`audio_available`]; Wayland: wf-recorder).
 pub(crate) fn system_audio_available() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -2526,6 +2569,52 @@ mod tests {
         assert_eq!(parse_duration(log), Some(62.5));
         assert_eq!(parse_duration("Duration: N/A, bitrate"), None);
         assert_eq!(parse_duration("nothing"), None);
+    }
+
+    #[test]
+    fn a_found_microphone_is_kept() {
+        let cache = MicCache::new();
+        assert_eq!(
+            cache.get(NO_MIC_AGE, || Some("Mic".into())).as_deref(),
+            Some("Mic")
+        );
+        for age in [Duration::ZERO, NO_MIC_AGE] {
+            let again = cache.get(age, || panic!("looked up again"));
+            assert_eq!(again.as_deref(), Some("Mic"));
+        }
+    }
+
+    #[test]
+    fn no_microphone_is_remembered_for_a_short_time() {
+        let cache = MicCache::new();
+        let hour = Duration::from_secs(3600);
+        assert_eq!(cache.get(hour, || None), None);
+        assert_eq!(cache.get(hour, || panic!("looked up again")), None);
+        // the answer is too old, as for a recording that starts (age zero): the microphone plugged in since is found
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(cache.get(Duration::from_millis(1), || None), None);
+        assert_eq!(
+            cache.get(Duration::ZERO, || Some("Mic".into())).as_deref(),
+            Some("Mic")
+        );
+    }
+
+    #[test]
+    fn callers_at_the_same_time_share_one_lookup() {
+        let cache = MicCache::new();
+        let lookups = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    cache.get(Duration::from_secs(3600), || {
+                        lookups.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(50));
+                        None
+                    })
+                });
+            }
+        });
+        assert_eq!(lookups.into_inner(), 1);
     }
 
     #[test]

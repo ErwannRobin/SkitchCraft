@@ -6,7 +6,7 @@ one person.
 
 What changed in the revision: the repository is now public, the `CI` workflow runs only by hand (`6b851c1`), an
 axe-core accessibility check runs on pull requests (`a11y.yml`, `ACCESSIBILITY.md`), dialogs give the focus back, and
-the browser demo runs the real UI on a mock backend (`MockBackend` in `lib/backend.ts`). Task 3 is now "turn CI back
+the browser demo runs the real UI on a mock backend (`MockBackend` in `lib/backendMock.ts`). Task 3 is now "turn CI back
 on", task 10 starts from `ACCESSIBILITY.md`, and tasks 6 and 9 reuse the mock and the Playwright setup of
 `app/e2e/a11y.mjs`.
 
@@ -254,7 +254,7 @@ only runs axe and the focus-return checks.
 1. Add `@testing-library/react`, `@testing-library/user-event` and `happy-dom` as dev dependencies.
 2. In `vite.config.ts`, widen `include` to `src/**/*.test.{ts,tsx}` and select the DOM environment per file with the
    `// @vitest-environment happy-dom` comment, so the existing tests keep running in `node`.
-3. Reuse `MockBackend` from `lib/backend.ts` (the browser demo's backend): wrap it so each call is recorded, rather
+3. Reuse `MockBackend` from `lib/backendMock.ts` (the browser demo's backend): wrap it so each call is recorded, rather
    than writing a second fake. `App` takes `backend` as a prop, so Tauri does not need mocking.
 4. First tests, in order of risk: `CommandPalette`, `ToolPalette`, `ContextBar`, `Toasts` and `NotificationCenter`,
    `Popover` and `ContextMenu` (focus return, Escape), then one `App` smoke test: open a document, save, check the
@@ -271,10 +271,10 @@ Set up the tooling in one commit: dev dependencies, the widened `include` in app
 environment so the existing node tests are untouched. Confirm the existing suite still passes and report its run time
 before and after.
 
-Reuse the MockBackend class in app/src/lib/backend.ts (it backs the browser demo): write a small wrapper in a test
+Reuse the MockBackend class in app/src/lib/backendMock.ts (it backs the browser demo): write a small wrapper in a test
 helper that records every call and delegates to it. Write a separate fake only if MockBackend cannot run under
-happy-dom, and say why. Do not read backend.ts whole: rg for `class MockBackend` and the Backend interface and read
-those ranges.
+happy-dom, and say why. Do not read backendMock.ts or backend.ts whole: rg for `class MockBackend` and the Backend
+interface and read those ranges.
 
 Then write the tests in the order the task lists, one commit per component. Test behavior a user can see (roles,
 names, keyboard, focus), not implementation details. The App smoke test must mount the real App with the fake backend,
