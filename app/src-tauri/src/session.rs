@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Once};
 
 use sc_db::{
     Db, Manifest, ManifestItem, RecentEntry, RecoveryRow, RecoveryStore, StoredImage,
@@ -18,7 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use crate::commands::{Shared, blocking};
 use crate::error::CmdError;
 
-/// Recovery snapshots older than this are deleted at startup (PRD §9.6).
+/// Recovery snapshots older than this are deleted once per run, after the start (PRD §9.6).
 const RECOVERY_MAX_AGE_MS: u64 = 30 * 24 * 3600 * 1000;
 /// Unsaved sessions offered at startup; older orphans are deleted, since nothing could reach them any more.
 const RECOVERY_LISTED: usize = 10;
@@ -99,6 +99,8 @@ struct Inner {
     /// Owner locks of this process's sessions (`owner.lock`, held while the session exists). The mutex also
     /// serializes saves and deletes: a manifest write prunes images that a concurrent save may just have added.
     owned: Mutex<HashMap<String, File>>,
+    /// The cleanup of old snapshots, done once per run (`purge_once`).
+    purged: Once,
 }
 
 type Owned = HashMap<String, File>;
@@ -106,6 +108,27 @@ type Owned = HashMap<String, File>;
 impl Inner {
     fn lock_owned(&self) -> MutexGuard<'_, Owned> {
         self.owned.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Deletes the snapshots that are too old and the rows without one, the first time only. Two callers: the cleanup
+    /// after the start, and the list of unsaved sessions, which does it itself or waits until it is done, so that a
+    /// session being deleted is never offered.
+    fn purge_once(&self) {
+        self.purged.call_once(|| self.purge(now_ms()));
+    }
+
+    fn purge(&self, now: u64) {
+        // no save or delete meanwhile (sessions of this run)
+        let _owned = self.lock_owned();
+        for id in &self.store.purge_older_than(RECOVERY_MAX_AGE_MS, now) {
+            let _ = self.db.recovery_delete(id);
+        }
+        // Rows whose snapshot directory is gone are stale.
+        for row in self.db.recovery_list().unwrap_or_default() {
+            if !Path::new(&row.recovery_path).exists() {
+                let _ = self.db.recovery_delete(&row.id);
+            }
+        }
     }
 
     /// Deletes a session: releases our owner lock first (Windows cannot delete an open file), then the
@@ -146,20 +169,11 @@ fn open_inner(app: &tauri::App) -> Result<Inner, String> {
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let db = Db::open(&dir.join("workspace.db")).map_err(|e| e.to_string())?;
     let store = RecoveryStore::new(dir.join("recovery"));
-    let removed = store.purge_older_than(RECOVERY_MAX_AGE_MS, now_ms());
-    for id in &removed {
-        let _ = db.recovery_delete(id);
-    }
-    // Rows whose snapshot directory is gone are stale.
-    for row in db.recovery_list().unwrap_or_default() {
-        if !Path::new(&row.recovery_path).exists() {
-            let _ = db.recovery_delete(&row.id);
-        }
-    }
     Ok(Inner {
         db,
         store,
         owned: Mutex::new(HashMap::new()),
+        purged: Once::new(),
     })
 }
 
@@ -198,6 +212,13 @@ fn menu_recents(inner: &Inner) -> Vec<String> {
 
 fn state_of(app: &AppHandle) -> Option<Arc<Inner>> {
     app.try_state::<SessionState>().and_then(|s| s.0.clone())
+}
+
+/// Deletes the old recovery snapshots (the cleanup thread of `lib.rs`).
+pub fn purge_recovery(app: &AppHandle) {
+    if let Some(inner) = state_of(app) {
+        inner.purge_once();
+    }
 }
 
 /// A preference value for other modules (shortcuts at startup). `None` when unset or the DB is unavailable.
@@ -626,7 +647,11 @@ pub async fn recovery_list(
     let Some(inner) = session.0.clone() else {
         return Ok(Vec::new());
     };
-    blocking(move || Ok(list_recoverable(&inner, RECOVERY_LISTED))).await
+    blocking(move || {
+        inner.purge_once();
+        Ok(list_recoverable(&inner, RECOVERY_LISTED))
+    })
+    .await
 }
 
 /// The `keep` newest orphaned sessions; the older ones are deleted.
@@ -731,6 +756,7 @@ mod tests {
             db: Db::open_in_memory().unwrap(),
             store: RecoveryStore::new(dir.join("recovery")),
             owned: Mutex::new(HashMap::new()),
+            purged: Once::new(),
         }
     }
 
@@ -1057,5 +1083,68 @@ mod tests {
             .map(|m| m.session_id)
             .collect();
         assert_eq!(left, ids);
+    }
+
+    #[test]
+    fn old_snapshots_and_stale_rows_are_purged_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = inner(dir.path());
+        let dead = 0x7fff_fff0;
+        let now = now_ms();
+        let snapshot = |id: &str, updated_ms: u64| {
+            s.store
+                .save_manifest(&Manifest {
+                    version: sc_db::MANIFEST_VERSION,
+                    session_id: id.into(),
+                    pid: dead,
+                    window: "main".into(),
+                    created_ms: updated_ms,
+                    updated_ms,
+                    items: vec![],
+                })
+                .unwrap();
+        };
+        let row = |id: &str| {
+            s.db.recovery_upsert(&RecoveryRow {
+                id: id.into(),
+                source_path: None,
+                recovery_path: s.store.session_dir(id).unwrap().display().to_string(),
+                created_ms: now,
+                updated_ms: now,
+            })
+            .unwrap();
+        };
+        let old = make_session_id(dead, "main", 1);
+        let recent = make_session_id(dead, "main", 2);
+        let gone = make_session_id(dead, "main", 3);
+        snapshot(&old, now - RECOVERY_MAX_AGE_MS - 60_000);
+        snapshot(&recent, now - RECOVERY_MAX_AGE_MS + 60_000);
+        for id in [&old, &recent, &gone] {
+            row(id);
+        }
+        // a session this run began before the list was asked for
+        let own = sid();
+        save_session(&s, &own, vec![item("a", Some(1), None)], &|d| px(d)).unwrap();
+
+        s.purge_once();
+        assert!(!s.store.session_dir(&old).unwrap().exists());
+        let listed: Vec<_> = list_recoverable(&s, 10).into_iter().map(|x| x.id).collect();
+        assert_eq!(listed, std::slice::from_ref(&recent));
+        assert_eq!(load_session(&s, &own, u64::MAX).unwrap().len(), 1);
+        let mut rows: Vec<_> =
+            s.db.recovery_list()
+                .unwrap()
+                .into_iter()
+                .map(|r| r.id)
+                .collect();
+        rows.sort();
+        let mut kept = vec![recent, own];
+        kept.sort();
+        assert_eq!(rows, kept);
+
+        // the second list of the run (another window) deletes nothing more
+        snapshot(&old, now - RECOVERY_MAX_AGE_MS - 60_000);
+        s.purge_once();
+        assert!(s.store.session_dir(&old).unwrap().exists());
     }
 }

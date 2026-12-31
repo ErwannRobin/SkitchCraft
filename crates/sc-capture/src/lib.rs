@@ -122,7 +122,29 @@ pub enum CaptureError {
     Failed(String),
 }
 
-/// Capabilities of this machine.
+/// The part of [`Capabilities`] that the menus and the shortcuts need.
+#[derive(Debug, Clone)]
+pub struct AvailableModes {
+    /// See [`Capabilities::platform`].
+    pub platform: &'static str,
+    /// See [`Capabilities::modes`].
+    pub modes: Vec<CaptureMode>,
+    /// See [`Capabilities::video_modes`].
+    pub video_modes: Vec<CaptureMode>,
+}
+
+/// The capture modes of this machine. Never runs ffmpeg (it only looks for the file), so the main thread may call it.
+pub fn available_modes() -> AvailableModes {
+    let c = image_capabilities();
+    AvailableModes {
+        platform: c.platform,
+        modes: c.modes,
+        video_modes: record::modes().0,
+    }
+}
+
+/// Capabilities of this machine. Slow on Windows and Linux X11 (it runs ffmpeg to know what that can do): call it off
+/// the main thread, or use [`available_modes`].
 pub fn capabilities() -> Capabilities {
     let mut c = image_capabilities();
     let (video_modes, note) = record::modes();
@@ -434,6 +456,14 @@ mod tests {
             serde_json::to_string(&CaptureMode::Region).unwrap(),
             "\"region\""
         );
+    }
+
+    #[test]
+    fn available_modes_agree_with_the_capabilities() {
+        let (a, c) = (available_modes(), capabilities());
+        assert_eq!(a.platform, c.platform);
+        assert_eq!(a.modes, c.modes);
+        assert_eq!(a.video_modes, c.video_modes);
     }
 
     #[test]

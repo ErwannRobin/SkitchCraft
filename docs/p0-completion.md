@@ -99,7 +99,7 @@ Times are Unix milliseconds. `favorites` and `thumbnails` are created but unused
 - `manifest.json`, written atomically (temp file + rename): `{ "version": 1, "sessionId", "pid", "window", "createdMs", "updatedMs", "items": [RecoveryItem + "imageFile": "img-<docId>.png" | null] }`.
 - `img-<docId>.png`: lossless PNG of the document's full image, written once per docId. Later saves reuse it; files no longer referenced are deleted.
 
-A session is **orphaned** when its `pid` is not a running process (reuse the liveness check of `sc-engine`'s temp-dir purge, made public, or an equivalent). Sessions of live processes, including this one, are never listed. Sessions older than 30 days are deleted at startup. The crate API is the session agent's design; it takes RGBA pixels from the caller and never depends on `sc-engine`.
+A session is **orphaned** when its `pid` is not a running process (reuse the liveness check of `sc-engine`'s temp-dir purge, made public, or an equivalent). Sessions of live processes, including this one, are never listed. Sessions older than 30 days are deleted once per run, in the background after the window shows; `recovery_list` waits for it. The crate API is the session agent's design; it takes RGBA pixels from the caller and never depends on `sc-engine`.
 
 ### sc-edit: new operations
 

@@ -244,7 +244,7 @@ fn on_shortcut(app: &AppHandle, key: ShortcutKey) {
         return;
     };
     let quiet = record
-        && sc_capture::capabilities().video_modes.contains(&mode)
+        && sc_capture::available_modes().video_modes.contains(&mode)
         && sc_capture::permission() != sc_capture::Permission::Denied;
     let hidden = !window.is_visible().unwrap_or(true);
     let minimized = window.is_minimized().unwrap_or(false);

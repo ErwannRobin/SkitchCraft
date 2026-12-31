@@ -533,6 +533,7 @@ pub fn take_initial_paths(
 /// The calling window now listens for `open-paths`; returns (and clears) the paths queued for it.
 #[tauri::command]
 pub fn ui_ready(window: WebviewWindow, state: tauri::State<'_, WindowsState>) -> Vec<String> {
+    crate::startup::log_step("UI ready");
     let paths = state.mark_ready(window.label());
     crate::tray::window_ready(&window);
     paths

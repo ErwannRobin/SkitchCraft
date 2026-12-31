@@ -632,9 +632,14 @@ impl ImageStore {
         let _ = std::fs::remove_dir(derived_dir());
     }
 
-    /// Removes `sc-<pid>` temp directories left by processes that are no longer running (best effort).
+    /// Removes `sc-<pid>` temp directories left by processes that are no longer running (best effort). Safe
+    /// while stores are in use: the directory with the id of this process is never touched, whoever made it.
     pub fn purge_stale_temp_dirs() {
-        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        Self::purge_stale_dirs_in(&std::env::temp_dir());
+    }
+
+    fn purge_stale_dirs_in(temp: &Path) {
+        let Ok(entries) = std::fs::read_dir(temp) else {
             return;
         };
         for entry in entries.flatten() {
@@ -927,5 +932,43 @@ mod tests {
         std::fs::create_dir_all(&dead).unwrap();
         ImageStore::purge_stale_temp_dirs();
         assert!(!dead.exists());
+    }
+
+    #[test]
+    fn purge_keeps_live_processes_and_other_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut kept = vec![
+            format!("sc-{}", std::process::id()),
+            "sc-test-4000000".into(),
+            "sc-".into(),
+            "4000000".into(),
+        ];
+        #[cfg(unix)]
+        kept.push(format!("sc-{}", std::os::unix::process::parent_id()));
+        for name in kept.iter().map(String::as_str).chain(["sc-4000000"]) {
+            std::fs::create_dir(temp.path().join(name)).unwrap();
+            std::fs::write(temp.path().join(name).join("derived-0.png"), b"x").unwrap();
+        }
+        // a file is not a run's directory
+        std::fs::write(temp.path().join("sc-4000001"), b"x").unwrap();
+        ImageStore::purge_stale_dirs_in(temp.path());
+        for name in &kept {
+            assert!(
+                temp.path().join(name).join("derived-0.png").exists(),
+                "{name}"
+            );
+        }
+        assert!(temp.path().join("sc-4000001").exists());
+        assert!(!temp.path().join("sc-4000000").exists());
+    }
+
+    #[test]
+    fn purge_leaves_the_edits_of_this_run() {
+        let store = ImageStore::new(1 << 30, DecodeOptions::default());
+        let purge = std::thread::spawn(ImageStore::purge_stale_temp_dirs);
+        let s = store.insert_derived(gradient(4, 4), "x.png").unwrap();
+        purge.join().unwrap();
+        ImageStore::purge_stale_temp_dirs();
+        assert!(Path::new(&s.path).exists());
     }
 }
