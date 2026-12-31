@@ -1,7 +1,7 @@
 # README screenshots
 
 The pictures in `docs/screenshots/` are taken from the real UI running in headless Chrome on the browser mock backend,
-fed with sample pictures through the mock's `?showcase=<manifest>` parameter (see `app/src/lib/backend.ts`).
+fed with sample pictures through the mock's `?showcase=<manifest>` parameter (see `app/src/lib/backendMock.ts`).
 
 ```sh
 (cd app && npx vite build)                # the UI, built into app/dist
