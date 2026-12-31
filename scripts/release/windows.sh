@@ -15,8 +15,9 @@
 #
 # The upload is scripts/release/upload.sh: `make release-windows-upload` runs it alone, without building again.
 #
-# The installer is not signed with a code-signing certificate (docs/beta.md, step 5): Windows shows "Windows protected
-# your PC" until it is. The update bundle is signed with the updater key, so the in-app updater accepts it.
+# On Windows, the installer is signed when the AZURE_SIGNING_* variables of scripts/release/windows-signing.sh are set
+# (docs/beta.md, step 5). Without them, and always on a Mac, it is not: Windows shows "Windows protected your PC". The
+# update bundle is signed with the updater key either way, so the in-app updater accepts it.
 #
 # Only Windows is built. The new latest.json keeps the previous release's macOS and Linux download links, but the
 # in-app updater of those systems sees no update until a release for them is published. When the release online is
@@ -99,8 +100,13 @@ fi
 # The Tauri CLI treats an empty variable as a value: export the password only when there is one.
 if [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then export TAURI_SIGNING_PRIVATE_KEY_PASSWORD; else unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD; fi
 
-if [ -z "$(node -p "require('./$conf').bundle?.windows?.signCommand ?? ''")" ]; then
-  warn "no bundle.windows.signCommand in $conf: the installer is not code-signed, Windows warns testers (docs/beta.md, step 5)"
+# Code signing (Microsoft's client only runs on Windows)
+signing=()
+[ "$cross" = 1 ] || scripts/release/windows-signing.sh "$work/signing"
+if [ -f "$work/signing/config.json" ]; then
+  signing=(--config "../$work/signing/config.json")
+elif [ -z "$(node -p "require('./$conf').bundle?.windows?.signCommand ?? ''")" ]; then
+  warn "the installer is not code-signed: Windows warns testers (docs/beta.md, step 5)"
 fi
 
 # The ffmpeg.exe that ships next to the app (app/src-tauri/tauri.ffmpeg.conf.json)
@@ -113,13 +119,18 @@ if [ "$cross" = 1 ]; then
   (cd app && npm run tauri -- build --runner cargo-xwin --target "$TARGET" --bundles nsis --config src-tauri/tauri.ffmpeg.conf.json --config "../$work/config.json")
   bundle=${CARGO_TARGET_DIR:-target}/$TARGET/release/bundle
 else
-  (cd app && npm run tauri -- build --bundles nsis --config src-tauri/tauri.ffmpeg.conf.json --config "../$work/config.json")
+  (cd app && npm run tauri -- build --bundles nsis --config src-tauri/tauri.ffmpeg.conf.json --config "../$work/config.json" "${signing[@]}")
   bundle=${CARGO_TARGET_DIR:-target}/release/bundle
 fi
 
 # Only this version's installer: the folder keeps those of earlier builds.
 cp "$bundle"/nsis/*_"$version"_*-setup.exe "$bundle"/nsis/*_"$version"_*-setup.exe.sig "$out/windows/" ||
   die "no signed installer of $version in $bundle/nsis"
+if [ "${#signing[@]}" != 0 ]; then
+  for setup in "$out"/windows/*-setup.exe; do
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release/windows-verify.ps1 -Setup "$setup" || die "the code signature is not valid"
+  done
+fi
 # the source code of the ffmpeg inside, offered next to the installer as its license asks
 cp target/ffmpeg-windows/dist/source/*-source.tar "$out/windows/"
 
