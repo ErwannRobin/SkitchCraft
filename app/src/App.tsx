@@ -3209,7 +3209,8 @@ export default function App({ backend }: { backend: Backend }) {
   // Windows and Linux: the app's own title bar (no system frame), but not in full screen
   const winChrome = (windows || linux) && isTauri() && !fullScreen;
   // Linux: the window is see-through only when the desktop composites windows (X11 may not)
-  const [seeThrough, setSeeThrough] = useState(!linux);
+  // The page is told at once (windows.rs), so the first frame and the start screen have the right shape; the window has the last word
+  const [seeThrough, setSeeThrough] = useState(!linux || (window as { __SC_SEE_THROUGH__?: boolean }).__SC_SEE_THROUGH__ === true);
   useEffect(() => {
     if (!linux || !isTauri()) return;
     let live = true;

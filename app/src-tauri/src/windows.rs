@@ -582,7 +582,10 @@ pub(crate) fn open_window(
     // as on Windows: the UI draws the title bar with the menus; the window is transparent below the status bar when it
     // can be (linux_see_through), else the UI paints it whole
     #[cfg(target_os = "linux")]
-    let builder = builder.decorations(false).transparent(linux_see_through());
+    let builder = builder
+        .decorations(false)
+        .transparent(linux_see_through())
+        .initialization_script(see_through_script());
     match builder.build() {
         Ok(w) => {
             enable_full_screen(&w);
@@ -952,6 +955,14 @@ pub fn linux_see_through() -> bool {
     })
 }
 
+/// Linux: run in each workspace window before its page loads. Tells the page whether the window is see-through, so the
+/// start screen of `index.html` and the first frame of the UI have the window's shape (App.tsx asks
+/// [`window_transparent`] after that). macOS and Windows windows always are.
+#[cfg(target_os = "linux")]
+fn see_through_script() -> String {
+    format!("window.__SC_SEE_THROUGH__ = {};", linux_see_through())
+}
+
 /// Linux: builds the main window from the configuration (`create: false` in tauri.linux.conf.json), transparent
 /// only when [`linux_see_through`].
 #[cfg(target_os = "linux")]
@@ -968,6 +979,7 @@ pub fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     };
     WebviewWindowBuilder::from_config(app.handle(), &config)?
         .transparent(linux_see_through())
+        .initialization_script(see_through_script())
         .build()?;
     Ok(())
 }
