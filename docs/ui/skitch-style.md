@@ -171,7 +171,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
   | White | 255, 255, 255 |
 
 - **Border (halo) color:** White (default), Black, None, then the palette colors. It applies to new annotations and, like color and size, restyles the selection.
-- **Style** (advanced mode only): Clean (default) or Draft, which makes arrows, lines, shapes, pen strokes, step markers and stamps look drawn by hand, in chalk. It applies to new annotations and restyles the selection; both styles can be mixed in one picture. Text, highlights (the highlighter too), emoji, pictures and obscured areas do not change; the button is grayed out for them. In simple mode new annotations are clean, and the ones already in Draft keep their look.
+- **Style** (advanced mode only): Clean (default) or Draft, which makes arrows, lines, shapes, pen strokes, step markers and stamps look drawn by hand, in chalk, and writes texts, step numbers and stamp labels in a handwritten font (Community Sans). It applies to new annotations and restyles the selection; both styles can be mixed in one picture. Highlights (the highlighter too), emoji, pictures and obscured areas do not change; the button is grayed out for them. In simple mode new annotations are clean, and the ones already in Draft keep their look.
 - **Sizes** S, M, L, XL scale the base width w₀ = max(2, round(min(imageW, imageH) / 300)) by 0.6, 1, 1.6 and 2.4.
 - **Derived sizes:**
 

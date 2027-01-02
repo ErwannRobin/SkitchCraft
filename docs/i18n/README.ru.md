@@ -284,4 +284,4 @@ SkitchCraft стоит на плечах [Tauri](https://tauri.app/), [pdf.js](h
 
 ## Лицензия
 
-SkitchCraft распространяется по [лицензии MIT](../../LICENSE). Включённая графика сохраняет собственную лицензию: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT), [Fluent UI System Icons](../../assets/icons/LICENSE) (MIT) и [шрифт Gabarito](../../site/public/fonts/OFL.txt) сайта (SIL Open Font License 1.1).
+SkitchCraft распространяется по [лицензии MIT](../../LICENSE). Включённая графика сохраняет собственную лицензию: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT), [Fluent UI System Icons](../../assets/icons/LICENSE) (MIT), [Community Sans](../../assets/fonts/OFL.txt) (SIL Open Font License 1.1) и [шрифт Gabarito](../../site/public/fonts/OFL.txt) сайта (SIL Open Font License 1.1).
