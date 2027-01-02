@@ -11,6 +11,8 @@ publish.workspace = true
 base64 = "0.23"
 ab_glyph = "0.2.32"
 fontdb = "0.24.0"
+# already in the build (ab_glyph, fontdb): the kerning of the bundled font, which ab_glyph does not read
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std", "opentype-layout"] }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2"
 resvg = { version = "0.51.0", default-features = false }

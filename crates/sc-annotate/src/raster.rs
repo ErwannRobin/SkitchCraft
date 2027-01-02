@@ -1613,9 +1613,10 @@ fn draw(
             background,
             rotation,
             outline,
+            draft,
             ..
         } => {
-            let Some(font) = fonts.bold_or_regular() else {
+            let Some(font) = fonts.typeface(draft.is_some()) else {
                 font_warning(report, warned_font);
                 return Draw::Silent;
             };
@@ -1681,7 +1682,7 @@ fn draw(
                     disc_grain(*position, r, *draft),
                 );
             }
-            let Some(font) = fonts.bold_or_regular() else {
+            let Some(font) = fonts.typeface(draft.is_some()) else {
                 font_warning(report, warned_font);
                 return Draw::Done;
             };
@@ -1715,7 +1716,6 @@ fn draw(
             }
             let r = r.min(MAX_WIDTH);
             let (o, s) = ((0.1 * r).max(1.5), 0.08 * r);
-            let font = fonts.bold_or_regular();
             let label: Option<String> = label
                 .as_deref()
                 .filter(|l| !l.is_empty())
@@ -1724,7 +1724,7 @@ fn draw(
                 .map(|c| Finish::filled(c, *color, *outline, o, s));
             let mut label_path = None;
             if let Some(label) = &label {
-                match font {
+                match fonts.typeface(draft.is_some()) {
                     None => font_warning(report, warned_font),
                     Some(font) => {
                         let ts = (0.62 * r).min(MAX_FONT_SIZE as f32);
@@ -1794,7 +1794,10 @@ fn draw(
                         cv.fill_path(p, WHITE);
                     }
                 }
-                None => stamp_symbol(cv, *symbol, px, py, r, font, report, warned_font),
+                None => {
+                    let font = fonts.typeface(false);
+                    stamp_symbol(cv, *symbol, px, py, r, font, report, warned_font);
+                }
             }
             Draw::Done
         }
@@ -2203,7 +2206,7 @@ fn disc(center: Point, px: f32, py: f32, r: f32, draft: Option<u32>) -> Option<s
 /// Glyphs in `ink`, centered horizontally on `cx` with the given baseline.
 fn glyphs_centered(
     cv: &mut Canvas,
-    font: &ab_glyph::FontArc,
+    font: text::Typeface,
     size: f32,
     cx: f32,
     baseline: f32,
@@ -2235,7 +2238,7 @@ fn stamp_symbol(
     px: f32,
     py: f32,
     r: f32,
-    font: Option<&ab_glyph::FontArc>,
+    font: Option<text::Typeface>,
     report: &mut RenderReport,
     warned_font: &mut bool,
 ) {

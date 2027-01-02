@@ -8,6 +8,7 @@ import { adjustPixels } from '../../edit/layerEdits';
 import { mockEditDims, type EditFailure } from '../../edit/editDims';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, removeFlatBackground, warpPerspective, type Raster } from './pixels';
 import { writeZip, type ZipEntry } from './zip';
+import { embedHandFont, handFontSettled } from '../../annotate/handFont';
 import { patchesReady } from '../../annotate/patchPending';
 
 export type Picture = HTMLImageElement | HTMLCanvasElement;
@@ -274,6 +275,8 @@ export async function annotationLayer(width: number, height: number, ox: number,
   const layer = document.querySelector<SVGSVGElement>('svg.annot-layer');
   if (!layer) return null;
   await stampIconsDrawn(layer, warnings);
+  // texts written by hand are placed for good once their font is there; the page then draws them again at once
+  await handFontSettled();
   // a magnifier whose picture is still being read would be copied empty: wait for it, and fail rather than write a
   // picture without it
   if (!await patchesReady(PATCH_WAIT_MS)) throw { code: 'unavailable', message: t('A magnifier is still loading its picture. Try again in a moment.') };
@@ -296,6 +299,7 @@ export async function annotationLayer(width: number, height: number, ox: number,
     const blob = await (await fetch(href)).blob();
     img.setAttribute('href', await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsDataURL(blob); }));
   }));
+  await embedHandFont(svg);
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
   try {
     const out = new Image(); out.src = url; await out.decode(); return out;

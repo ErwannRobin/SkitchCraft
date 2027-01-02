@@ -4,3 +4,5 @@
 *.ico binary
 *.icns binary
 *.tiff binary
+*.ttf binary
+*.woff2 binary

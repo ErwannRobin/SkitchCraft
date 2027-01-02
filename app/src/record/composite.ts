@@ -18,7 +18,7 @@ export function shownDrawings(list: Annotation[], draft: Annotation | null, edit
   const content = typed ?? editor?.content ?? '';
   if (editor && content.trim()) {
     out.push({ kind: 'text', id: editor.id ?? 'typing', position: editor.at, content, color: editor.color, size: editor.size, background: editor.background ?? null,
-      rotation: editor.rotation, outline: editor.outline });
+      rotation: editor.rotation, outline: editor.outline, ...(editor.draft ? { draft: 0 } : {}) });
   }
   return out;
 }

@@ -4536,6 +4536,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.24",
  "tiny-skia",
+ "ttf-parser",
 ]
 
 [[package]]

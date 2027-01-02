@@ -31,6 +31,7 @@ import { pushSmartDrawing, suggestionAt, type ShapeSuggestion, type SmartScores 
 import { boundsOf, smartAnnotation, type SmartShape } from './recognize';
 import { dimForNew, joinDimLayer, setSpotlightDim } from './spotlight';
 import { draftAnnotation, newDraftSeed } from './draft';
+import { byHand } from './draftSeed';
 import { convertBoxShape, highlightAnnotation, magnifyAnnotation, resizeAnnotation, restyleAnnotation, spotlightAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import { canvasExtent } from './extent';
 import {
@@ -61,6 +62,8 @@ export interface TextEditorState {
   key: number; id: string | null; at: Point; content: string; size: number; color: Color; outline: Color; rotation: number;
   /** Background of the text (null or absent: none). */
   background?: Color | null;
+  /** Written by hand (Draft style). */
+  draft?: boolean;
   /** Editing a line of the PDF page's own text in place: the original is covered with its paper, the page's font is used. */
   line?: PdfLine;
   /** Where the caret goes (characters from the start); default the end. */
@@ -377,7 +380,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   };
   const closeEditor = () => { const n = pending.current; pending.current = null; setEditor(n); };
   const editExisting = (a: Extract<Annotation, { kind: 'text' }>) =>
-    openEditor({ id: a.id, at: a.position, content: a.content, size: a.size, color: a.color, outline: a.outline ?? DEFAULT_STYLE.outline, rotation: a.rotation ?? 0, line: a.line, background: a.background });
+    openEditor({ id: a.id, at: a.position, content: a.content, size: a.size, color: a.color, outline: a.outline ?? DEFAULT_STYLE.outline, rotation: a.rotation ?? 0, line: a.line, background: a.background, draft: byHand(a) });
 
   const clampToDoc = (p: Point): Point => {
     const d = docR.current; if (!d) return p;
@@ -706,7 +709,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (ex?.kind === 'text') editExisting(ex);
         else {
           const s = styleR.current, size = 8 * wOf(s);
-          openEditor({ id: null, at: { x: dg.at.x, y: dg.at.y - 0.5 * size }, content: '', size, color: s.color, outline: borderFor(s.color, s.outline), rotation: 0, background: textBgR.current });
+          openEditor({ id: null, at: { x: dg.at.x, y: dg.at.y - 0.5 * size }, content: '', size, color: s.color, outline: borderFor(s.color, s.outline), rotation: 0, background: textBgR.current, draft: drawsDraft(s) });
         }
         break;
       }
@@ -865,12 +868,12 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       if (content.trim() === '') push((l) => l.filter((a) => a.id !== ed.id));
       else {
         const cur = hR.current.list.find((a) => a.id === ed.id);
-        if (cur?.kind === 'text' && (cur.content !== content || cur.size !== ed.size || !sameBg(cur.background, background))) {
-          push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content, background, size: ed.size } : a)));
+        if (cur?.kind === 'text' && (cur.content !== content || cur.size !== ed.size || !sameBg(cur.background, background) || byHand(cur) !== !!ed.draft)) {
+          push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? draftAnnotation({ ...a, content, background, size: ed.size }, !!ed.draft) : a)));
         }
       }
     } else if (content.trim() !== '') {
-      push((l) => [...l, { kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: ed.background ?? null, outline: ed.outline }]);
+      push((l) => [...l, { kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: ed.background ?? null, outline: ed.outline, ...(ed.draft ? { draft: newDraftSeed() } : {}) }]);
     }
     closeEditor();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1094,7 +1097,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (patch.measureTolerance !== undefined && item?.kind === 'item') {
       probeRuler(item.at, (rect) => { if (rect) setRuler({ kind: 'item', rect, at: item.at }); }, patch.measureTolerance);
     }
-    // the text being typed takes the size at once
+    // the text being typed takes the style and the size at once
+    const typed = editorR.current;
+    if (patch.draft !== undefined && typed && !typed.line) { const n = { ...typed, draft: patch.draft }; editorR.current = n; setEditor(n); }
     const newW = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
     const w = newW !== undefined && resizeEditor((a) => resizeAnnotation(a, newW)) ? undefined : newW;
     // With a selection, color / border / size / style also restyle it: one undo step, and only when something changes.

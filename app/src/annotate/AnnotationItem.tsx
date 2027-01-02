@@ -12,6 +12,7 @@ import chalk from '../../../assets/textures/chalk.png?inline';
 import { iconOf, stampIconDrawing, useStampIcons } from '../lib/stampIcons';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { EditedLine } from './EditedLine';
+import { fontStack, useHandFont } from './handFont';
 import { measureText } from './measure';
 import { PixelatePreview, type FetchRef, type ImageLayer } from './PixelatePreview';
 
@@ -122,6 +123,7 @@ export interface ItemProps {
 export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, doc, fetchRef, live, player, layers }: ItemProps) {
   // a stamp with an icon fetches the icon set the first time one is drawn, and is drawn again when it is there
   const stampIcons = useStampIcons(a.kind === 'stamp' && iconOf(a) !== null);
+  useHandFont();
   if (isLinkNote(a)) return null; // a link note draws nothing
   const outline = ('outline' in a && a.outline) || OUTLINE_DEFAULT;
   const halo = outline.a > 0 ? col(outline) : null;
@@ -210,7 +212,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStamp(a.radius)} pad={o} filters={filters} alpha={alpha(a.color)}
           // without a disc under it, the number takes the border's color
-          top={<text x={a.position.x} y={m.baselineY} fontSize={m.fontSize} fontWeight="bold" textAnchor="middle" fill={hollow(a.color) && halo ? halo : WHITE} fontFamily={FONT_STACK}>{a.number}</text>}>
+          top={<text x={a.position.x} y={m.baselineY} fontSize={m.fontSize} fontWeight="bold" textAnchor="middle" fill={hollow(a.color) && halo ? halo : WHITE} fontFamily={fontStack(seed !== null)}>{a.number}</text>}>
           <HaloBody id={a.id} a={a} pad={o} hollow={hollow(a.color)} color={a.color}
             halo={halo && disc({ fill: 'none', stroke: halo, strokeWidth: 2 * o })}
             body={(c) => disc({ fill: c })} />
@@ -221,13 +223,13 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       const r = a.radius, o = haloStamp(r), c = a.position;
       const drawing = stampIconDrawing(iconOf(a), stampIcons.state, stampIcons.icons);
       const sym = drawing === 'symbol' ? stampSymbol(a.symbol, c, r) : null;
-      const lab = a.label ? stampLabelLayout(c, r, measureText(a.label, 0.62 * r)) : null;
+      const lab = a.label ? stampLabelLayout(c, r, measureText(a.label, 0.62 * r, seed !== null)) : null;
       const pill = lab && ((paint: React.SVGProps<SVGPathElement & SVGRectElement>) => seed === null
         ? <rect x={lab.pill.x} y={lab.pill.y} width={lab.pill.width} height={lab.pill.height} rx={lab.rx} {...(paint as object)} />
         : <path d={closed(draftPill(lab.pill, lab.rx, r, seed))} {...(paint as object)} />);
       const top = (
         <>
-          {lab && <text x={lab.textX} y={lab.baselineY} fontSize={lab.fontSize} fontWeight="bold" fill={WHITE} fontFamily={FONT_STACK}>{a.label}</text>}
+          {lab && <text x={lab.textX} y={lab.baselineY} fontSize={lab.fontSize} fontWeight="bold" fill={WHITE} fontFamily={fontStack(seed !== null)}>{a.label}</text>}
           {Array.isArray(drawing) && <g transform={stampIconTransform(c, r)} fill={WHITE}>{drawing.map((d, i) => <path key={i} d={d} />)}</g>}
           {sym?.type === 'polyline' && <polyline points={pts(sym.points)} fill="none" stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" strokeLinejoin="round" />}
           {sym?.type === 'lines' && sym.segments.map((s, i) => <line key={i} x1={s[0].x} y1={s[0].y} x2={s[1].x} y2={s[1].y} stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" />)}
@@ -252,10 +254,10 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
     }
     case 'text': {
       if (a.line) return <EditedLine a={a} line={a.line} />;
-      const l = textLayout(a.position, a.content, a.size, !!a.background, (s) => measureText(s, a.size));
+      const l = textLayout(a.position, a.content, a.size, !!a.background, (s) => measureText(s, a.size, seed !== null));
       const o = haloText(a.size);
       const text = (paint: React.SVGProps<SVGTextElement>) => l.lines.map((s, i) => (
-        <text key={i} x={a.position.x} y={l.baselines[i]} fontSize={a.size} fontWeight="bold" strokeLinejoin="round" fontFamily={FONT_STACK} style={{ whiteSpace: 'pre' }} {...paint}>{s}</text>
+        <text key={i} x={a.position.x} y={l.baselines[i]} fontSize={a.size} fontWeight="bold" strokeLinejoin="round" fontFamily={fontStack(seed !== null)} style={{ whiteSpace: 'pre' }} {...paint}>{s}</text>
       ));
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowText(a.size)} pad={o} filters={filters} alpha={alpha(a.color)}>

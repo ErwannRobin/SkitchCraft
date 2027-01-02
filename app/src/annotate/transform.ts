@@ -1,5 +1,6 @@
 // Point maps for image edits, and similarity transforms (rotate / scale about a pivot) for the selection.
 import type { Annotation, EditOp, Point, Rect } from '../lib/types';
+import { byHand } from './draftSeed';
 import { measureText } from './measure';
 import { boundsOfPoints, mapArrowPoints, rectCenter, rectCorners, rotatePoint, rotationOf, snapRect, triangleFrom, trianglePoints } from './geometry';
 import type { PointMap } from './toolState';
@@ -63,7 +64,7 @@ function mapBox(b: Rect, rot: number, map: PointMap): { bounds: Rect; rotation: 
  */
 function reflectedTextOrigin(a: Extract<Annotation, { kind: 'text' }>, map: PointMap, rotation: number): Point {
   const r = (rotationOf(a) * Math.PI) / 180, u = { x: Math.cos(r), y: Math.sin(r) }, v = { x: -u.y, y: u.x };
-  const w = Math.max(0, ...a.content.split('\n').map((l) => measureText(l, a.size)));
+  const w = Math.max(0, ...a.content.split('\n').map((l) => measureText(l, a.size, byHand(a))));
   const h = a.content.split('\n').length * 1.25 * a.size;
   const r2 = (rotation * Math.PI) / 180, axes = { x: Math.cos(r2) - Math.sin(r2), y: Math.sin(r2) + Math.cos(r2) }; // u' + v'
   let best = map(a.position), bestKey = Infinity;

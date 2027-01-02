@@ -15,6 +15,7 @@ import { isMagnifier, lensOf } from './magnifier';
 import { warmCells, type PictureSource } from './LivePicture';
 import { LiveEntries, type Scene } from './LiveScene';
 import { useLiveScene } from './useLiveScene';
+import { useHandFont } from './handFont';
 import { measureText } from './measure';
 import { MAX_NESTING, pageTextFirst, paintStack, shownBehind, type StackEntry } from './paintStack';
 import type { Annotator } from './useAnnotator';
@@ -94,7 +95,9 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   // everything drawn, from the bottom up; a magnifier draws what is behind it a second time, enlarged
   const stack = useMemo(() => paintStack(ordered, { dimAt: dim?.at, draft, draftAfter: lastRedaction, hidden: editor?.id }),
     [ordered, dim?.at, draft, lastRedaction, editor?.id]);
-  const behind = useMemo(() => shownBehind(stack, measureText), [stack]);
+  const handFont = useHandFont(); // texts have other widths once it is there
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const behind = useMemo(() => shownBehind(stack, measureText), [stack, handFont]);
   const draw = (e: StackEntry, i: number, depth: number, scope: string): ReactNode => {
     if (e.t === 'dim') return dim && <SpotlightLayer key={`dim${scope}`} layer={dim} area={dimArea} />;
     const a = copyFor(e.a, scope), under = depth < MAX_NESTING ? behind[i] : null;
