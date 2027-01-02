@@ -340,6 +340,13 @@ pub enum Annotation {
         /// Halo color.
         #[serde(default = "white")]
         outline: Color,
+        /// Draft style: written by hand. The seed changes nothing in the writing; absent = clean.
+        #[serde(
+            default,
+            deserialize_with = "draft_seed",
+            skip_serializing_if = "Option::is_none"
+        )]
+        draft: Option<u32>,
     },
     /// Numbered marker.
     Marker {

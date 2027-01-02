@@ -763,6 +763,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Text {
+            draft: None,
             id: "18".into(),
             position: p(nan, 0.0),
             content: "x".into(),
@@ -773,6 +774,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Text {
+            draft: None,
             id: "19".into(),
             position: p(0.0, 0.0),
             content: "x\n\n\r".into(),
@@ -783,6 +785,7 @@ fn degenerate_inputs_do_not_panic() {
             outline: WHITE,
         },
         Annotation::Text {
+            draft: None,
             id: "20".into(),
             position: p(0.0, 0.0),
             content: "".into(),
@@ -811,6 +814,7 @@ fn degenerate_inputs_do_not_panic() {
 fn empty_fontset_warns() {
     let mut b = canvas(30, 30);
     let a = [Annotation::Text {
+        draft: None,
         id: "t".into(),
         position: p(2.0, 2.0),
         content: "Hi".into(),
@@ -836,6 +840,7 @@ fn text_and_marker_with_system_font() {
     println!("system font family: {:?}", fonts.family());
     let mut b = canvas(120, 60);
     let a = [Annotation::Text {
+        draft: None,
         id: "t".into(),
         position: p(5.0, 5.0),
         content: "Hello\nWorld".into(),
@@ -872,6 +877,7 @@ fn text_and_marker_with_system_font() {
     // background box
     let mut b = canvas(100, 40);
     let a = [Annotation::Text {
+        draft: None,
         id: "t".into(),
         position: p(10.0, 10.0),
         content: "A".into(),

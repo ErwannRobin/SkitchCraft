@@ -70,6 +70,7 @@ impl PdfLineEdit {
         }];
         if !self.text.trim().is_empty() {
             out.push(Annotation::Text {
+                draft: None,
                 id: format!("pdf-line-{n}-text"),
                 position: Point {
                     x: self.x,

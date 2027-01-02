@@ -259,9 +259,9 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
   const { tool, style } = annot, picked = annot.annotations.filter((a) => annot.selectedIds.includes(a.id));
   const clearable = picked.length ? picked.some(canBeTransparent)
     : !(tool === 'pen' && style.pen === 'highlighter') && !(tool === 'shape' && drawsHighlight(style)) && tool !== 'stamp';
-  // the style is for arrows, lines, shapes (not highlights), pen strokes, steps and stamps; with no tool in hand it is set for the next ones
+  // the style is for arrows, lines, texts, shapes (not highlights), pen strokes, steps and stamps; with no tool in hand it is set for the next ones
   const styled = picked.length ? picked.some(canBeDraft)
-    : tool === 'select' || tool === 'arrow' || (tool === 'shape' && !drawsHighlight(style)) || (tool === 'pen' && style.pen !== 'highlighter') || tool === 'marker' || (tool === 'stamp' && annot.stampItem?.type !== 'emoji');
+    : tool === 'select' || tool === 'arrow' || tool === 'text' || (tool === 'shape' && !drawsHighlight(style)) || (tool === 'pen' && style.pen !== 'highlighter') || tool === 'marker' || (tool === 'stamp' && annot.stampItem?.type !== 'emoji');
   // a transparent element is only its border: "none" is not offered then
   const borders = shown.color.a === 0 ? OUTLINE_CHOICES.filter((c) => c.color.a > 0) : OUTLINE_CHOICES;
   const selected = annot.annotations.find((a) => annot.selectedIds.includes(a.id));

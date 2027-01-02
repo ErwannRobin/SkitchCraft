@@ -109,6 +109,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Text {
+            draft: None,
             id: "t1".into(),
             position: p(330.0, 640.0),
             content: "Blur tool".into(),
@@ -119,6 +120,7 @@ fn main() {
             outline: WHITE,
         },
         Annotation::Text {
+            draft: None,
             id: "t2".into(),
             position: p(880.0, 930.0),
             content: "Best screenshot editing app".into(),

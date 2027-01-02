@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Size, View } from '../viewer/viewport';
-import { FONT_STACK, haloText, rgba, shadowText } from './geometry';
+import { haloText, rgba, shadowText } from './geometry';
 import { lineBaseline, lineStyle, lineWidth } from './lineFont';
+import { fontStack, useHandFont } from './handFont';
 import { cssBaseline, measureText } from './measure';
 import type { TextEditorState } from './useAnnotator';
 import { t } from '../i18n';
@@ -37,10 +38,11 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
 
   const s = view.scale, size = ed.size;
   const lines = val.split('\n');
-  const line = ed.line;
-  const w = Math.max(size * 2, line?.box.width ?? 0, ...lines.map((l) => (line ? lineWidth(l || ' ', size, line) : measureText(l || ' ', size)))) + size * 0.3;
+  const line = ed.line, hand = !!ed.draft;
+  useHandFont();
+  const w = Math.max(size * 2, line?.box.width ?? 0, ...lines.map((l) => (line ? lineWidth(l || ' ', size, line) : measureText(l || ' ', size, hand)))) + size * 0.3;
   const o = haloText(size) * s;
-  const lead = ((line ? lineBaseline(size, line) : cssBaseline(size)) - 0.8 * size) * s;
+  const lead = ((line ? lineBaseline(size, line) : cssBaseline(size, hand)) - 0.8 * size) * s;
   const left = (ed.at.x - view.cx) * s + vp.width / 2;
   const top = (ed.at.y - view.cy) * s + vp.height / 2 - lead;
   const halo = ed.outline.a > 0 ? rgba(ed.outline) : 'transparent';
@@ -60,7 +62,7 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
         width: w * s, height: lines.length * 1.25 * size * s, background: !line && ed.background ? rgba(ed.background) : 'transparent', outline: `1px dashed ${ACCENT}`, outlineOffset: line ? 2 : 4,
         // a line of the page's own text keeps the page's font, weight, spacing, ink and size, with no halo or shadow: it is
         // the document's text
-        ...(line ? lineStyle(line, size * s, 1.25) : { font: `bold ${size * s}px/1.25 ${FONT_STACK}` }),
+        ...(line ? lineStyle(line, size * s, 1.25) : { font: `bold ${size * s}px/1.25 ${fontStack(hand)}` }),
         color: ink, caretColor: clear ? halo : ink,
         ...(line ? {} : { WebkitTextStroke: `${2 * o}px ${halo}`, paintOrder: 'stroke fill', textShadow: shadow }),
         // selected text keeps its ink, halo and shadow (see `.text-input::selection`): the browser default repaints it white

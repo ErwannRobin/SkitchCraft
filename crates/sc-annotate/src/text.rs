@@ -1,8 +1,101 @@
 //! Font loading, glyph layout and glyph outlines (as tiny-skia paths).
 
 use crate::AnnotateError;
-use ab_glyph::{Font, FontArc, FontVec, OutlineCurve, PxScale, ScaleFont};
+use ab_glyph::{
+    Font, FontArc, FontRef, FontVec, GlyphId, OutlineCurve, PxScale, ScaleFont, VariableFont,
+};
+use std::sync::LazyLock;
 use tiny_skia as sk;
+
+/// Community Sans (assets/fonts, SIL Open Font License 1.1): the writing of the Draft style. The interface has the same
+/// version of it (app/src/CommunitySans.woff2).
+static HAND: &[u8] = include_bytes!("../../../assets/fonts/CommunitySans.ttf");
+
+struct Hand {
+    font: FontArc,
+    kerning: ttf_parser::Face<'static>,
+}
+
+static HAND_FONT: LazyLock<Option<Hand>> = LazyLock::new(|| {
+    let mut font = FontRef::try_from_slice(HAND).ok()?;
+    // bold, as the text of every annotation
+    font.set_variation(b"wght", 700.0);
+    Some(Hand {
+        font: FontArc::new(font),
+        kerning: ttf_parser::Face::parse(HAND, 0).ok()?,
+    })
+});
+
+impl Hand {
+    /// What a browser moves `right` by after `left`, in font units (ab_glyph reads only the old `kern` table).
+    fn kern(&self, left: GlyphId, right: GlyphId) -> f32 {
+        use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
+        let (l, r) = (ttf_parser::GlyphId(left.0), ttf_parser::GlyphId(right.0));
+        let Some(gpos) = self.kerning.tables().gpos else {
+            return 0.0;
+        };
+        let pairs = gpos.lookups.into_iter().flat_map(|lookup| {
+            lookup
+                .subtables
+                .into_iter::<PositioningSubtable>()
+                .filter_map(|table| match table {
+                    PositioningSubtable::Pair(pair) => Some(pair),
+                    _ => None,
+                })
+        });
+        for pair in pairs {
+            let Some(at) = pair.coverage().get(l) else {
+                continue;
+            };
+            let values = match pair {
+                PairAdjustment::Format1 { sets, .. } => sets.get(at).and_then(|set| set.get(r)),
+                PairAdjustment::Format2 {
+                    classes, matrix, ..
+                } => matrix.get((classes.0.get(l), classes.1.get(r))),
+            };
+            if let Some((first, _)) = values {
+                return f32::from(first.x_advance);
+            }
+        }
+        0.0
+    }
+}
+
+/// What a line is written with.
+#[derive(Clone, Copy)]
+pub(crate) struct Typeface<'a> {
+    /// The handwriting of the Draft style; the letters it does not have are written with `base`.
+    hand: Option<&'static Hand>,
+    base: Option<&'a FontArc>,
+}
+
+impl Typeface<'_> {
+    /// Calls `each` with every glyph of `line`, its font and where it starts; returns the width of the line.
+    fn lay_out(self, size: f32, line: &str, mut each: impl FnMut(&FontArc, GlyphId, f32)) -> f32 {
+        let mut x = 0.0;
+        let mut prev: Option<(GlyphId, bool)> = None;
+        for ch in line.chars().filter(|c| *c != '\r') {
+            let hand = self
+                .hand
+                .filter(|h| self.base.is_none() || h.font.glyph_id(ch).0 != 0);
+            let Some(font) = hand.map(|h| &h.font).or(self.base) else {
+                continue;
+            };
+            let scaled = font.as_scaled(px_scale(font, size));
+            let id = font.glyph_id(ch);
+            if let Some((p, _)) = prev.filter(|(_, by_hand)| *by_hand == hand.is_some()) {
+                x += match hand {
+                    Some(h) => h.kern(p, id) * size / units_per_em(font),
+                    None => scaled.kern(p, id),
+                };
+            }
+            each(font, id, x);
+            x += scaled.h_advance(id);
+            prev = Some((id, hand.is_some()));
+        }
+        x
+    }
+}
 
 /// Fonts used for text and marker numbers. May be empty.
 #[derive(Clone, Default)]
@@ -128,6 +221,13 @@ impl FontSet {
     pub(crate) fn bold_or_regular(&self) -> Option<&FontArc> {
         self.bold.as_ref().or(self.regular.as_ref())
     }
+
+    /// What an annotation is written with, by hand in the Draft style; None when there is no font for it.
+    pub(crate) fn typeface(&self, draft: bool) -> Option<Typeface<'_>> {
+        let hand = HAND_FONT.as_ref().filter(|_| draft);
+        let base = self.bold_or_regular();
+        (hand.is_some() || base.is_some()).then_some(Typeface { hand, base })
+    }
 }
 
 fn units_per_em(font: &FontArc) -> f32 {
@@ -143,39 +243,21 @@ fn px_scale(font: &FontArc, size: f32) -> PxScale {
 }
 
 /// Width in pixels of one line at em size `size`.
-pub(crate) fn line_width(font: &FontArc, size: f32, line: &str) -> f32 {
-    let scaled = font.as_scaled(px_scale(font, size));
-    let mut x = 0.0;
-    let mut prev = None;
-    for ch in line.chars().filter(|c| *c != '\r') {
-        let id = font.glyph_id(ch);
-        if let Some(p) = prev {
-            x += scaled.kern(p, id);
-        }
-        x += scaled.h_advance(id);
-        prev = Some(id);
-    }
-    x
+pub(crate) fn line_width(face: Typeface, size: f32, line: &str) -> f32 {
+    face.lay_out(size, line, |_, _, _| {})
 }
 
 /// Appends the outlines of one line to `pb` (font curves become path segments).
 pub(crate) fn add_line_outline(
     pb: &mut sk::PathBuilder,
-    font: &FontArc,
+    face: Typeface,
     size: f32,
     x0: f32,
     baseline: f32,
     line: &str,
 ) {
-    let scaled = font.as_scaled(px_scale(font, size));
-    let k = size / units_per_em(font);
-    let mut x = x0;
-    let mut prev = None;
-    for ch in line.chars().filter(|c| *c != '\r') {
-        let id = font.glyph_id(ch);
-        if let Some(p) = prev {
-            x += scaled.kern(p, id);
-        }
+    face.lay_out(size, line, |font, id, x| {
+        let (k, x) = (size / units_per_em(font), x0 + x);
         if let Some(outline) = font.outline(id) {
             let tp = |p: ab_glyph::Point| (x + p.x * k, baseline - p.y * k);
             let mut end: Option<(f32, f32)> = None;
@@ -217,7 +299,5 @@ pub(crate) fn add_line_outline(
                 pb.close();
             }
         }
-        x += scaled.h_advance(id);
-        prev = Some(id);
-    }
+    });
 }

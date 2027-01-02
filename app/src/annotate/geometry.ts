@@ -1,4 +1,5 @@
 import type { Annotation, Color, Point, Rect, StampSymbol } from '../lib/types';
+import { byHand } from './draftSeed';
 import { isHighlight } from './highlight';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { lineWidth } from './lineFont';
@@ -328,7 +329,8 @@ export const newId = () => `a${Date.now().toString(36)}${(counter++).toString(36
 
 // ---------- rotation, bounds, hit-testing, editing (pure) ----------
 
-export type Measure = (line: string, size: number) => number;
+/** Width of a line of bold text; `hand`: in the handwriting of the Draft style. */
+export type Measure = (line: string, size: number, hand?: boolean) => number;
 export const approxMeasure: Measure = (s, size) => s.length * size * 0.58;
 
 export const padRect = (r: Rect, p: number): Rect => ({ x: r.x - p, y: r.y - p, width: r.width + 2 * p, height: r.height + 2 * p });
@@ -406,7 +408,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
     case 'text': {
       const l = textLayout(a.position, a.content, a.size, false, () => 0);
       const line = a.line;
-      let w = Math.max(0, ...l.lines.map((s) => (line ? lineWidth(s, a.size, line) : measure(s, a.size))));
+      let w = Math.max(0, ...l.lines.map((s) => (line ? lineWidth(s, a.size, line) : measure(s, a.size, byHand(a)))));
       // an edited line with nothing left in it keeps the place of the original (so it can still be selected)
       if (line && !a.content.trim()) w = line.box.width;
       return { x: a.position.x, y: a.position.y, width: w, height: l.lines.length * l.lineHeight };
@@ -415,7 +417,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
     case 'stamp': {
       const c = { x: a.position.x - a.radius, y: a.position.y - a.radius, width: 2 * a.radius, height: 2 * a.radius };
       if (!a.label) return c;
-      return union(c, stampLabelLayout(a.position, a.radius, measure(a.label, 0.62 * a.radius)).pill);
+      return union(c, stampLabelLayout(a.position, a.radius, measure(a.label, 0.62 * a.radius, byHand(a))).pill);
     }
     case 'emoji': return { x: a.center.x - a.size / 2, y: a.center.y - a.size / 2, width: a.size, height: a.size };
     case 'pen': {

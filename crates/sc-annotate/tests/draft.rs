@@ -272,6 +272,34 @@ fn a_draft_stroke_has_no_holes_and_follows_the_pointer() {
     }
 }
 
+/// Draft text, numbers and labels are in the bundled handwriting: the seed changes nothing in a text, and it needs no
+/// system font, but for the letters the handwriting lacks.
+#[test]
+fn draft_text_is_handwritten() {
+    let text = |content: &str, draft: Value| json!({"kind": "text", "id": "a", "position": p(20.0, 20.0), "content": content, "color": RED, "size": 60, "background": null, "draft": draft});
+    let with = |a: &Value, fonts: &FontSet| {
+        let list: Vec<Annotation> = serde_json::from_value(json!([a])).unwrap();
+        let mut px = vec![255; 400 * 300 * 4];
+        let report = render(400, 300, &mut px, &list, fonts).unwrap();
+        (px, report.drawn, report.warnings.len())
+    };
+    let (none, system) = (FontSet::empty(), FontSet::system());
+    let hand = with(&text("AVA Été", json!(7)), &none);
+    assert_eq!((hand.1, hand.2), (1, 0));
+    assert!(hand.0.chunks(4).any(|c| c[1] < 128));
+    assert!(hand == with(&text("AVA Été", json!(8)), &none));
+    assert!(hand == with(&text("AVA Été", json!(7)), &system));
+    // a clean text has no font here
+    assert_eq!(with(&text("AVA", json!(null)), &none).1, 0);
+    if system.is_empty() {
+        return;
+    }
+    assert!(hand.0 != with(&text("AVA Été", json!(null)), &system).0);
+    // not in the handwriting: as in a clean text
+    assert!(with(&text("Жя", json!(7)), &system) == with(&text("Жя", json!(null)), &system));
+    assert!(with(&text("aЖ", json!(7)), &system).0 != with(&text("aЖ", json!(null)), &system).0);
+}
+
 #[test]
 fn the_highlighter_stays_clean() {
     let mut a = json!({"kind": "pen", "id": "a", "points": [p(40.0, 40.0), p(350.0, 240.0)], "stroke": {"color": RED, "width": 30}, "highlighter": true});

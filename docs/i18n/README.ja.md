@@ -283,4 +283,4 @@ SkitchCraft は、[Tauri](https://tauri.app/)、[pdf.js](https://mozilla.github.
 
 ## ライセンス
 
-SkitchCraft は [MIT ライセンス](../../LICENSE)で公開されています。同梱の素材はそれぞれのライセンスに従います：[Fluent Emoji](../../assets/emoji/LICENSE)（MIT）、[Fluent UI System Icons](../../assets/icons/LICENSE)（MIT）と、ウェブサイトの [Gabarito フォント](../../site/public/fonts/OFL.txt)（SIL Open Font License 1.1）。
+SkitchCraft は [MIT ライセンス](../../LICENSE)で公開されています。同梱の素材はそれぞれのライセンスに従います：[Fluent Emoji](../../assets/emoji/LICENSE)（MIT）、[Fluent UI System Icons](../../assets/icons/LICENSE)（MIT）、[Community Sans](../../assets/fonts/OFL.txt)（SIL Open Font License 1.1）と、ウェブサイトの [Gabarito フォント](../../site/public/fonts/OFL.txt)（SIL Open Font License 1.1）。

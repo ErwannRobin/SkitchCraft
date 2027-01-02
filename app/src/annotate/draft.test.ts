@@ -113,7 +113,7 @@ describe('draft annotations', () => {
   it('goes on the kinds that have a draft look, and off again without a trace', () => {
     for (const a of demoAnnotations(1000, 800)) {
       const on = draftAnnotation(a, true);
-      expect(draftSeed(on) !== null, a.kind).toBe(['arrow', 'rect', 'ellipse', 'marker', 'stamp'].includes(a.kind));
+      expect(draftSeed(on) !== null, a.kind).toBe(['arrow', 'rect', 'ellipse', 'marker', 'stamp', 'text'].includes(a.kind));
       if (!canBeDraft(a)) { expect(on).toBe(a); expect(styleOfAnnotation(a, 3).draft).toBeUndefined(); continue; }
       expect(styleOfAnnotation(a, 3).draft).toBe(false);
       expect(styleOfAnnotation(on, 3).draft).toBe(true);
@@ -140,11 +140,23 @@ describe('draft annotations', () => {
     }
   });
 
+  it('measures what is written in the handwriting, and leaves the lines of a PDF page alone', () => {
+    const measure = (s: string, size: number, hand?: boolean) => s.length * size * (hand ? 2 : 1);
+    const text: Annotation = { kind: 'text', id: 't', position: { x: 0, y: 0 }, content: 'abc', color: RED, size: 10, background: null };
+    const stamp: Annotation = { kind: 'stamp', id: 's', position: { x: 0, y: 0 }, symbol: 'check', color: RED, radius: 10, label: 'abc' };
+    expect([text, draftAnnotation(text, true)].map((a) => annotationBounds(a, measure).width)).toEqual([30, 60]);
+    const [clean, hand] = [stamp, draftAnnotation(stamp, true)].map((a) => annotationBounds(a, measure).width);
+    expect(hand - clean).toBeCloseTo(3 * 6.2, 9);
+    const line = { ...text, line: { text: 'abc' } } as unknown as Annotation;
+    expect(draftAnnotation(line, true)).toBe(line);
+  });
+
   it('is drawn in chalk, which follows the element and leaves a clean one alone', () => {
     for (const a of demoAnnotations(1000, 800)) {
       expect(grainOf(a), a.kind).toBeNull();
       const on = draftAnnotation(a, true);
       if (!canBeDraft(a)) continue;
+      if (a.kind === 'text') { expect(grainOf(on)).toBeNull(); continue; } // only its font changes
       const g = grainOf(on)!, moved = grainOf(translateAnnotation(on, 30, -7))!;
       expect(moved.anchor.x).toBeCloseTo(g.anchor.x + 30, 9);
       expect(moved.anchor.y).toBeCloseTo(g.anchor.y - 7, 9);

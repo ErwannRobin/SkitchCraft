@@ -1,10 +1,11 @@
-// The Draft style: arrows, shapes, pen strokes, markers and stamps that look drawn by hand. An annotation with a `draft` seed is drawn
+// The Draft style: arrows, shapes, pen strokes, markers and stamps that look drawn by hand (what is written is in a handwritten
+// font: handFont.ts). An annotation with a `draft` seed is drawn
 // with a wobble that comes from that seed and from its size alone: the same on every redraw, wherever it is moved and
 // whatever its id, and changing smoothly while it is resized or bent. The clean geometry stays the one of the handles, the
 // snapping and the selection. The exporter draws the same points (crates/sc-annotate/src/draft.rs); both sides are tested
 // on crates/sc-annotate/tests/fixtures/draft_shapes.json, so a change here is a change there. Pure.
 import type { Annotation, Point, Rect } from '../lib/types';
-import { isHighlight } from './highlight';
+import { canBeDraft, draftSeed } from './draftSeed';
 import {
   annotationBounds, approxMeasure, arrowFrame, bezier2, boundsOfPoints, clampCornerRadius, padRect, pivotOf, rectCorners, rotatePoint, rotationOf, stampLabelLayout, trianglePoints,
   type Measure,
@@ -12,15 +13,7 @@ import {
 
 const TAU = 2 * Math.PI;
 
-export type Draftable = Extract<Annotation, { draft?: number }>;
-/** Whether the Draft style changes how `a` looks. */
-export const canBeDraft = (a: Annotation): a is Draftable => a.kind === 'arrow' || ((a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'triangle') && !isHighlight(a)) || a.kind === 'marker' || a.kind === 'stamp' || (a.kind === 'pen' && !a.highlighter);
-
-/** The seed of an annotation in the Draft style; null for a clean one (and for a value that is no seed: a file edited by hand). */
-export function draftSeed(a: Annotation): number | null {
-  const v = canBeDraft(a) ? a.draft : undefined;
-  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffffff ? v : null;
-}
+export { canBeDraft, draftSeed };
 export const newDraftSeed = (): number => Math.floor(Math.random() * 0x100000000);
 
 /** `a` in the Draft style (it keeps the wobble it has) or clean. Kinds the style does not change are returned as they are. */
@@ -333,7 +326,7 @@ function draftPoints(a: Annotation, measure: Measure = approxMeasure): Point[] |
     case 'stamp': {
       const disc = draftDisc(a.position, a.radius, seed);
       if (!a.label) return disc;
-      const { pill, rx } = stampLabelLayout(a.position, a.radius, measure(a.label, 0.62 * a.radius));
+      const { pill, rx } = stampLabelLayout(a.position, a.radius, measure(a.label, 0.62 * a.radius, true));
       return [...disc, ...draftPill(pill, rx, a.radius, seed)];
     }
     default: return null;

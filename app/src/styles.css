@@ -918,3 +918,12 @@ html.overhang .win-close { border-top-right-radius: var(--win-radius); }
 .shape-score { margin-inline-start: auto; padding-inline-start: 10px; font-variant-numeric: tabular-nums; }
 .px-bar .ctxbar { flex-wrap: nowrap; gap: 2px; padding: 4px 6px; }
 .px-bar .px-filters { width: auto; padding: 0 6px; display: inline-flex; align-items: center; gap: 3px; }
+
+/* Community Sans, drawn by 50,985 people at communitysans.com. SIL Open Font License 1.1 */
+@font-face {
+  font-family: "Community Sans";
+  src: url("./CommunitySans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: oblique 0deg 14deg;
+  font-display: swap;
+}
